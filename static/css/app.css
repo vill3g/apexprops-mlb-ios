@@ -596,14 +596,20 @@
     }
 
     /* iPad Mini 7 Dedicated Layout & Spacing Engine */
-    body.is-ipad-mini-7 #btcPreviousDaysAccuracy,
-    @media screen and (min-width: 740px) and (max-width: 760px) and (min-height: 1120px) and (max-height: 1150px) {
-      #btcPreviousDaysAccuracy {
-        display: none !important;
-      }
-    }
     body.is-ipad-mini-7 #btcPreviousDaysAccuracy {
       display: none !important;
+    }
+
+    /* Use the full iPad Mini width instead of the centred desktop column */
+    body.is-ipad-mini-7,
+    body.is-ipad-mini-7 .app-main-wrapper,
+    body.is-ipad-mini-7 #view_btc_analyzer,
+    body.is-ipad-mini-7 .btc-main-grid,
+    body.is-ipad-mini-7 .btc-chart-card {
+      max-width: none !important;
+      width: 100% !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
     }
 
     /* Expand remaining top-bar cards to comfortably fill the freed space */

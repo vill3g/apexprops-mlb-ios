@@ -1946,6 +1946,34 @@ def _is_cached_decision_valid(cached: Optional[Dict[str, Any]], sec_elapsed: flo
 
 
 
+LATEST_DECISION_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "backend", "data", "gemini_latest_decisions.json"
+)
+_LATEST_DECISION_LOCK = threading.Lock()
+
+
+def _persist_latest_decision(asset: str, interval_id: str, res: Dict[str, Any]) -> None:
+    """Mirror the newest decision per asset to disk.
+
+    The in-memory _MASTER_CACHE lives in one process. A second uvicorn process
+    serving the dashboard has its own empty cache, so it reports "Evaluating"
+    even while decisions are being made. The file lets any process read it.
+    """
+    try:
+        with _LATEST_DECISION_LOCK:
+            data: Dict[str, Any] = {}
+            if os.path.exists(LATEST_DECISION_PATH):
+                with open(LATEST_DECISION_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+            data[str(asset).upper()] = {"interval_id": interval_id, **res}
+            tmp_path = LATEST_DECISION_PATH + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, default=str)
+            os.replace(tmp_path, LATEST_DECISION_PATH)
+    except Exception as e:
+        logger.debug(f"[Gemini15mGate] latest decision persist skipped: {e}")
+
+
 def _with_panel(res: Dict[str, Any], dossier: Dict[str, Any], asset: str, interval_id: str) -> Dict[str, Any]:
     """Attach the dashboard card's dossier summary to a decision and log the call."""
     try:
@@ -1955,6 +1983,7 @@ def _with_panel(res: Dict[str, Any], dossier: Dict[str, Any], asset: str, interv
         record_call(asset, interval_id, res.get("direction"), res.get("confidence"))
     except Exception as e:
         logger.debug(f"[Gemini15mGate] panel summary skipped: {e}")
+    _persist_latest_decision(asset, interval_id, res)
     return res
 
 

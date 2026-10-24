@@ -172,6 +172,14 @@ def api_gemini_live_dossier(asset: str):
         with _CACHE_LOCK:
             # Find the newest entry for this asset
             matches = [v for k, v in _MASTER_CACHE.items() if k[0] == a_norm]
+        if not matches:
+            # This process may not have made the decision (several servers can run side by side).
+            from backend.btc.gemini_15m_gate import LATEST_DECISION_PATH
+            if os.path.exists(LATEST_DECISION_PATH):
+                with open(LATEST_DECISION_PATH, "r", encoding="utf-8") as f:
+                    stored = (json.load(f) or {}).get(a_norm)
+                if stored:
+                    matches = [stored]
         if matches:
             latest = max(matches, key=lambda v: v.get("timestamp") or v.get("ts") or 0)
             panel = dict(latest.get("panel") or {})
