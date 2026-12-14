@@ -1,132 +1,132 @@
 {
-  "updated": 1797281692.8675,
+  "updated": 1797281702.1419477,
   "results": {
     "AUTO|BLEND": {
-      "ts": 1797281692.8675,
+      "ts": 1797281702.1419477,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 253.17435026168823,
+      "sec_left": 243.7040536403656,
       "effective_style": "SNIPER",
       "direction": "NO",
-      "probability_percent": 58,
+      "probability_percent": 61,
       "ml_prob": 0.4829,
       "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 58.63,
+      "pre_gate_prob": 61.83,
       "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $46,535.00 (5.1x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -98%, Skew: -96%)",
         "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
-        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%",
-        "\ud83d\udcc8 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples)."
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (67%) to blended 57.8%"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46517.08,
-        "ema9": 46613.53677430845,
-        "ema21": 46686.57281382064,
-        "flow": -0.083
+        "close": 46530.99,
+        "ema9": 46616.318774308456,
+        "ema21": 46687.83735927519,
+        "flow": -0.051
       }
     },
     "BTC|AUTO|BLEND": {
-      "ts": 1797281692.8675,
+      "ts": 1797281702.1419477,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 253.17435026168823,
+      "sec_left": 243.7040536403656,
       "effective_style": "SNIPER",
       "direction": "NO",
-      "probability_percent": 58,
+      "probability_percent": 61,
       "ml_prob": 0.4829,
       "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 58.63,
+      "pre_gate_prob": 61.83,
       "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $46,535.00 (5.1x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -98%, Skew: -96%)",
         "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
-        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%",
-        "\ud83d\udcc8 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples)."
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (67%) to blended 57.8%"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46517.08,
-        "ema9": 46613.53677430845,
-        "ema21": 46686.57281382064,
-        "flow": -0.083
+        "close": 46530.99,
+        "ema9": 46616.318774308456,
+        "ema21": 46687.83735927519,
+        "flow": -0.051
       }
     },
     "AUTO|AUTO": {
-      "ts": 1797281692.8675,
+      "ts": 1797281702.1419477,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 253.17435026168823,
+      "sec_left": 243.7040536403656,
       "effective_style": "SNIPER",
-      "direction": "PASS",
-      "probability_percent": 50,
+      "direction": "NO",
+      "probability_percent": 64,
       "ml_prob": 0.4829,
-      "conviction_grade": "GRADE C / PASS",
+      "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 58.63,
+      "pre_gate_prob": 61.83,
       "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.50).).",
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $46,535.00 (5.1x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -98%, Skew: -96%)",
         "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
-        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%"
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (67%) to blended 57.8%"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46517.08,
-        "ema9": 46613.53677430845,
-        "ema21": 46686.57281382064,
-        "flow": -0.083
+        "close": 46530.99,
+        "ema9": 46616.318774308456,
+        "ema21": 46687.83735927519,
+        "flow": -0.051
       }
     },
     "BTC|AUTO|AUTO": {
-      "ts": 1797281692.8675,
+      "ts": 1797281702.1419477,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 253.17435026168823,
+      "sec_left": 243.7040536403656,
       "effective_style": "SNIPER",
-      "direction": "PASS",
-      "probability_percent": 50,
+      "direction": "NO",
+      "probability_percent": 64,
       "ml_prob": 0.4829,
-      "conviction_grade": "GRADE C / PASS",
+      "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 58.63,
+      "pre_gate_prob": 61.83,
       "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.50).).",
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $46,535.00 (5.1x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -98%, Skew: -96%)",
         "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
-        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%"
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (67%) to blended 57.8%"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46517.08,
-        "ema9": 46613.53677430845,
-        "ema21": 46686.57281382064,
-        "flow": -0.083
+        "close": 46530.99,
+        "ema9": 46616.318774308456,
+        "ema21": 46687.83735927519,
+        "flow": -0.051
       }
     },
     "GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797281692.8675,
+      "ts": 1797281702.1419477,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 253.17435026168823,
+      "sec_left": 243.7040536403656,
       "effective_style": "GEMINI_REASONING",
       "direction": "PASS",
       "probability_percent": 50,
@@ -136,25 +136,26 @@
       "pre_gate_prob": 50.0,
       "pre_gate_grade": "GRADE C / PASS",
       "catalysts": [
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $46,535.00 (5.1x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -98%, Skew: -96%)",
         "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
         "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (64%) but ML model disagrees (39.2%). The ML Engine has vetoed this trade."
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46517.08,
-        "ema9": 46613.53677430845,
-        "ema21": 46686.57281382064,
-        "flow": -0.083
+        "close": 46530.99,
+        "ema9": 46616.318774308456,
+        "ema21": 46687.83735927519,
+        "flow": -0.051
       }
     },
     "BTC|GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797281692.8675,
+      "ts": 1797281702.1419477,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 253.17435026168823,
+      "sec_left": 243.7040536403656,
       "effective_style": "GEMINI_REASONING",
       "direction": "PASS",
       "probability_percent": 50,
@@ -164,17 +165,18 @@
       "pre_gate_prob": 50.0,
       "pre_gate_grade": "GRADE C / PASS",
       "catalysts": [
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $46,535.00 (5.1x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -98%, Skew: -96%)",
         "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
         "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (64%) but ML model disagrees (39.2%). The ML Engine has vetoed this trade."
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46517.08,
-        "ema9": 46613.53677430845,
-        "ema21": 46686.57281382064,
-        "flow": -0.083
+        "close": 46530.99,
+        "ema9": 46616.318774308456,
+        "ema21": 46687.83735927519,
+        "flow": -0.051
       }
     }
   }
