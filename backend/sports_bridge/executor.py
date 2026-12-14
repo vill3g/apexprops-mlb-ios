@@ -1,4 +1,5 @@
 USE_KALSHI_BRIDGE = False
+import os
 import time
 import logging
 import uuid
@@ -188,10 +189,14 @@ def _is_event_within_start_window(
         elapsed = -diff
         if elapsed > 14400.0:
             return False, f"Concluded / started > 4h ago ({elapsed/3600.0:.1f}h ago)"
+        milestone_raw = cand.get("milestone")
+        milestone_dict = milestone_raw if isinstance(milestone_raw, dict) else {}
+        milestone_details = milestone_dict.get("details")
+        milestone_status = str(milestone_details.get("status") or "").lower() if isinstance(milestone_details, dict) else ""
         is_really_live = bool(
             cand.get("is_live")
             or str(cand.get("status") or "").lower() in ("in_progress", "live", "active", "open")
-            or str((cand.get("milestone") or {}).get("details", {}).get("status") or "").lower() in ("in_progress", "live")
+            or milestone_status in ("in_progress", "live")
         )
         # Grace window: matches frequently start 5-20m late (court delays, anthems, warmups)
         if elapsed <= 1200.0:
@@ -282,11 +287,6 @@ def _generate_kalshi_market(prediction: dict, require_today: bool = True, max_ho
                 if spread_tokens and (spread_tokens <= m_tokens):
                     matched_m = m
                     break
-            if not matched_m:
-                for first_m in pred_markets:
-                    if str(first_m.get('status') or '').lower() not in ('closed', 'settled', 'determined'):
-                        matched_m = first_m
-                        break
             if matched_m:
                 t = matched_m.get('ticker')
                 ask = float(matched_m.get('yes_ask_dollars') or matched_m.get('last_price_dollars') or prediction.get('yes_ask') or 0.0)
@@ -408,21 +408,6 @@ def _generate_kalshi_market(prediction: dict, require_today: bool = True, max_ho
                         )
                         return t, ask, matched_m.get('title') or team, details
 
-                    if markets:
-                        for first_m in markets:
-                            if str(first_m.get('status') or '').lower() not in ('closed', 'settled', 'determined'):
-                                t = first_m.get('ticker') or event.get('event_ticker')
-                                ask = float(first_m.get('yes_ask_dollars') or first_m.get('last_price_dollars') or 0.0)
-                                details = parse_sports_market_details(
-                                    ticker=t,
-                                    title=first_m.get('title', ''),
-                                    series=event.get('series_ticker', ''),
-                                    markets=[first_m],
-                                    sub_title=first_m.get('yes_sub_title', ''),
-                                    event_obj=event
-                                )
-                                return t, ask, first_m.get('title') or event.get('title', team), details
-
         return None, 0.0, None, {}
     except Exception as e:
         logger.error(f"[SportsBridge] Error matching Kalshi market for {team}: {e}")
@@ -503,12 +488,17 @@ def _check_kalshi_settlement(market_ticker: str, team_hint: str = "", user: dict
                             price = float(m.get("yes_bid_dollars") or m.get("last_price_dollars") or 0.0)
                             return {"status": st, "result": res, "cur_price": price, "market_ticker": m.get("ticker")}
 
-            # If all markets finalized/determined, determine if any market won
-            if all(m.get("status") in ("determined", "settled", "closed", "finalized") for m in markets):
+            # If all markets finalized/determined with explicit results, determine if any market won
+            if all(
+                m.get("status") in ("determined", "settled", "finalized")
+                or (m.get("status") == "closed" and str(m.get("result") or "").strip().upper() in ("YES", "NO"))
+                for m in markets
+            ):
                 winning = next((m for m in markets if str(m.get("result") or "").lower() == "yes"), None)
                 if winning:
                     return {"status": "determined", "result": "YES", "cur_price": 0.0, "market_ticker": winning.get("ticker")}
-                return {"status": "determined", "result": "NO", "cur_price": 0.0, "market_ticker": markets[0].get("ticker")}
+                if any(str(m.get("result") or "").strip().upper() == "NO" for m in markets):
+                    return {"status": "determined", "result": "NO", "cur_price": 0.0, "market_ticker": markets[0].get("ticker")}
 
             return {"status": "open", "result": None, "cur_price": 0.0}
 
@@ -662,7 +652,9 @@ def _candidate_priority_key(c: dict) -> tuple:
         strat_rank = 2
 
     start_time = float(ep) if ep is not None else 9999999999.0
-    ai_p = c.get("ai_prediction") or {}
+    ai_p = c.get("ai_prediction")
+    if not isinstance(ai_p, dict):
+        ai_p = {}
     conf = float(c.get("confidence_pct") or ai_p.get("confidence_pct") or 0.0)
     edge = float(c.get("edge_pct") or ai_p.get("edge_pct") or 0.0)
 
@@ -696,10 +688,10 @@ class SportsBridgeExecutor:
 
         users = get_all_active_users()
 
-        # Strictly require trading_universe in ('SPORTS', 'BOTH', 'ALL') AND ai_enabled is True for auto-trading execution
+        # Strictly require trading_universe in ('SPORTS', 'BOTH', 'ALL') AND sports_ai_enabled is True for auto-trading execution
         sports_users = [
             u for u in users
-            if any(x in (u.get("trading_universe") or "").upper() for x in ("SPORTS", "BOTH", "ALL")) and bool(u.get("ai_enabled", 0))
+            if any(x in (u.get("trading_universe") or "").upper() for x in ("SPORTS", "BOTH", "ALL")) and bool(u.get("sports_ai_enabled", u.get("ai_enabled", 0)))
         ]
         if not sports_users:
             return
@@ -722,9 +714,11 @@ class SportsBridgeExecutor:
                 logger.debug(f"[SportsBridge] Could not fetch picks from client: {e}")
 
         # Combine candidates (giving priority to today's Kalshi events)
-        all_candidates = list(kalshi_today_events)
+        all_candidates = [c for c in kalshi_today_events if isinstance(c, dict)]
         seen_keys = {(c.get("sport"), c.get("predicted_team"), c.get("ticker") or c.get("event_ticker")) for c in all_candidates}
         for p in picks:
+            if not isinstance(p, dict):
+                continue
             key = (p.get("sport"), p.get("predicted_team"), p.get("ticker") or p.get("event_ticker"))
             if key not in seen_keys:
                 all_candidates.append(p)
@@ -760,7 +754,9 @@ class SportsBridgeExecutor:
                 c_sport = (cand.get("sport") or "SPORTS").upper()
                 c_norm = _normalize_sport(c_sport)
                 c_price = float(cand.get("market_ask") or cand.get("price") or 0.50)
-                ai_p = cand.get("ai_prediction") or {}
+                ai_p = cand.get("ai_prediction")
+                if not isinstance(ai_p, dict):
+                    ai_p = {}
                 raw_feats = {
                     "ai_win_prob": float(cand.get("confidence_pct") or ai_p.get("confidence_pct") or 50.0),
                     "ai_edge": float(cand.get("edge_pct") or ai_p.get("edge_pct") or 0.0),
@@ -794,7 +790,9 @@ class SportsBridgeExecutor:
                 c_tk = cand.get("ticker") or cand.get("event_ticker") or cand.get("kalshi_market_ticker")
                 if c_tk:
                     c_sp = (cand.get("sport") or "SPORTS").upper()
-                    ai_p = cand.get("ai_prediction") or {}
+                    ai_p = cand.get("ai_prediction")
+                    if not isinstance(ai_p, dict):
+                        ai_p = {}
                     c_prob = float(cand.get("confidence_pct") or ai_p.get("confidence_pct") or 50.0)
                     c_edge = float(cand.get("edge_pct") or ai_p.get("edge_pct") or 0.0)
                     c_nm = cand.get("predicted_team") or cand.get("name")
@@ -809,23 +807,38 @@ class SportsBridgeExecutor:
         except Exception as _re_err:
             logger.debug(f"[SportsBridge] Failed to record candidate predictions to quant lab: {_re_err}")
 
-        for u in sports_users:
-            try:
-                self._process_user(u, all_candidates)
-            except Exception as e:
-                logger.error(f"[SportsBridge] Error processing user {u.get('id')}: {e}")
+        # Legacy sports straight-bet auto-trading is disabled in production by default.
+        # All sports trade executions are routed through the Parlay Ladder tab (LadderExecutor)
+        # and the Top 5 Daily Singles tab (DailySinglesExecutor) unless explicitly enabled.
+        if os.getenv("ENABLE_LEGACY_SPORTS_STRAIGHT_BETS", "false").lower() in ("1", "true", "yes"):
+            for u in sports_users:
+                try:
+                    self._process_user(u, all_candidates)
+                except Exception as e:
+                    logger.error(f"[SportsBridge] Error processing user {u.get('id')}: {e}")
 
     def _process_user(self, user, picks):
         uid = user["id"]
         # Double check AI enabled
-        if not user.get("ai_enabled"):
+        if not user.get("sports_ai_enabled", user.get("ai_enabled")):
             return
 
-        min_conf = float(user.get("min_sports_confidence") or 70.0)
+        # Defer execution to Sports Parlay Ladder if user has an active, enabled ladder challenge
+        try:
+            from backend.sports_engine.ladder_manager import LadderManager
+            standard_chal = LadderManager.get_active_challenge(uid, ladder_type="STANDARD")
+            speedrun_chal = LadderManager.get_active_challenge(uid, ladder_type="SPEEDRUN_3H")
+            if (standard_chal and int(standard_chal.get("is_enabled", 1)) == 1 and str(standard_chal.get("status", "")).upper() != "PAUSED") or                (speedrun_chal and int(speedrun_chal.get("is_enabled", 1)) == 1 and str(speedrun_chal.get("status", "")).upper() != "PAUSED"):
+                logger.debug(f"[SportsBridge] User {uid} has active Sports Ladder enabled. Skipping legacy straight-bet capper.")
+                return
+        except Exception as _ladder_guard_err:
+            logger.debug(f"[SportsBridge] Ladder active check error: {_ladder_guard_err}")
+
+        min_conf = max(65.0, float(user.get("min_sports_confidence") or 65.0))
         min_edge = float(user.get("min_sports_edge") or 0.0)
         base_wager = float(user.get("sports_trade_size_dollars") or user.get("sports_max_wager") or 10.0)
         include_live = bool(user.get("sports_include_live") or False)
-        mode = (user.get("trading_mode") or "PAPER").upper()
+        mode = (user.get("sports_trading_mode") or user.get("trading_mode") or "PAPER").upper()
 
         from backend.engine.portfolio_governor import get_portfolio_governor
         governor = get_portfolio_governor()
@@ -863,10 +876,11 @@ class SportsBridgeExecutor:
         # 2. Price corridor filter — EMPIRICAL FLOOR/CEILING ENFORCEMENT
         # Forensic trade audit shows: sports longshots (<35¢) = 12-17% WR (severe negative EV).
         # User DB setting respected, but clamped to empirically validated bounds.
-        _user_min = float(user.get("sports_min_price") if user.get("sports_min_price") is not None else 0.46)
-        _user_max = float(user.get("sports_max_price") if user.get("sports_max_price") is not None else 0.68)
-        min_price = max(_user_min, 0.46)   # Hard floor: 0.46 — sub-46¢ = provably negative EV
-        max_price = min(_user_max, 0.74)   # Hard ceiling: 0.74 — above = fee drag overwhelms wins
+        _user_min = float(user.get("sports_min_price") if user.get("sports_min_price") is not None else 0.60)
+        _user_max = float(user.get("sports_max_price") if user.get("sports_max_price") is not None else 0.75)
+        # Strict $0.60 - $0.75 price corridor enforcement (empirically highest-EV sweet spot)
+        min_price = max(_user_min, 0.60)   # Hard floor: 0.60 (60¢)
+        max_price = min(_user_max, 0.75)   # Hard ceiling: 0.75 (75¢)
 
         # 3. Max daily sports wagers count and risk cap
         max_daily_trades = int(user.get("sports_max_daily_trades") if user.get("sports_max_daily_trades") is not None else 10)
@@ -925,6 +939,12 @@ class SportsBridgeExecutor:
             logger.info(f"[SportsBridge] User {uid} reached daily {mode} sports risk cap (${daily_risk_spent:.2f}/${max_daily_risk:.2f}). Skipping.")
             return
 
+        from backend.sports_engine.risk_guard import daily_loss_block
+        _cap_hit, _cap_why = daily_loss_block(uid, mode)
+        if _cap_hit:
+            logger.info(f"[SportsBridge] User {uid}: {_cap_why}")
+            return
+
 
         sports_sport_config = None
         raw_sport_config = user.get("sports_sport_config")
@@ -979,7 +999,9 @@ class SportsBridgeExecutor:
                 if norm_sport not in active_leagues and sport not in active_leagues:
                     continue
 
-            ai_pred = pred.get("ai_prediction") or {}
+            ai_pred = pred.get("ai_prediction")
+            if not isinstance(ai_pred, dict):
+                ai_pred = {}
             conf = float(pred.get("confidence_pct") or ai_pred.get("confidence_pct") or 0.0)
             meta = pred.get("metadata") or ai_pred.get("metadata") or {}
             is_upcoming = bool(meta.get("is_upcoming", True))
@@ -1192,6 +1214,32 @@ class SportsBridgeExecutor:
                     live_ask = m_yes_ask if m_yes_ask > 0.0 else (round(1.0 - m_no_bid, 4) if m_no_bid > 0.0 else 0.0)
                 if live_ask > 0.0:
                     price = live_ask
+                    edge = round(conf - (price * 100.0), 1)
+                    if not (min_price <= price <= effective_max_price) or price > 0.96 or edge < min_edge:
+                        logger.info(
+                            f"[SportsBridge] Skipping {ticker} after live_ask refresh: live_ask={price:.2f}, conf={conf:.1f}%, edge={edge:.1f}%"
+                        )
+                        continue
+                    capper_eval = MasterSportsCapper.evaluate_capper_edge(
+                        sport=sport,
+                        matchup=market_title or pred.get("opponent", ""),
+                        pick_name=pick_team_name,
+                        market_type=m_prop_type or "Moneyline",
+                        model_win_prob=conf,
+                        kalshi_price_dollars=price,
+                        situational_factors=meta.get("factor_impacts", {}),
+                        bankroll=float(user.get("paper_balance") if (mode == "PAPER" and user.get("paper_balance") is not None) else (avail_live_cash if mode != "PAPER" else 1000.0))
+                    )
+                    net_ev_dollars = capper_eval.get("net_ev_dollars", 0.0)
+                    net_ev_pct = capper_eval.get("net_ev_pct", 0.0)
+                    capper_grade = capper_eval.get("grade", "B")
+                    capper_stars = capper_eval.get("stars", "⭐⭐⭐")
+                    capper_thesis = capper_eval.get("capper_thesis", "")
+                    if not capper_eval.get("is_plus_ev") or net_ev_dollars <= 0.0:
+                        logger.info(
+                            f"[SportsBridge] Capital Guard Veto on {ticker} after live_ask refresh ({price:.2f}): Net EV ${net_ev_dollars:.4f}. Skipping."
+                        )
+                        continue
             elif pred:
                 raw_ya = float(pred.get("yes_ask_dollars") or pred.get("yes_ask") or 0.0)
                 raw_na = float(pred.get("no_ask_dollars") or pred.get("no_ask") or 0.0)
@@ -1208,6 +1256,37 @@ class SportsBridgeExecutor:
             if (m_yes_ask <= 0.01 and m_yes_bid <= 0.0 and m_no_ask <= 0.01 and m_no_bid <= 0.0):
                 logger.warning(f"[SportsBridge] Skipping {ticker}: Illiquid zero-bid extreme price (yes_ask={m_yes_ask}, yes_bid={m_yes_bid}, no_ask={m_no_ask}, no_bid={m_no_bid})")
                 continue
+
+            # Institutional Sports Execution Guards (bid-ask spread, real liquidity, longshot floor, injury-prop bans)
+            _sel_side_l = str(pred.get("final_pick_side", "yes")).lower()
+            _sel_bid = m_no_bid if _sel_side_l == "no" else m_yes_bid
+            _sel_ask = m_no_ask if _sel_side_l == "no" else m_yes_ask
+            if _sel_bid <= 0.0 and _sel_side_l == "no" and m_yes_ask > 0.0:
+                _sel_bid = round(max(0.0, 1.0 - m_yes_ask), 4)
+            elif _sel_bid <= 0.0 and _sel_side_l == "yes" and m_no_ask > 0.0:
+                _sel_bid = round(max(0.0, 1.0 - m_no_ask), 4)
+            _book_spread = round(_sel_ask - _sel_bid, 4) if (_sel_ask > 0 and _sel_bid > 0) else 9.99
+            _max_allowed_spread = 0.05 if mode == "LIVE" else 0.08
+            if _sel_bid <= 0.0 or _book_spread > _max_allowed_spread:
+                logger.info(
+                    f"[SportsBridge] Liquidity/Spread Guard Veto on {ticker} ({mode}): "
+                    f"bid={_sel_bid:.2f}, ask={_sel_ask:.2f}, spread={_book_spread*100:.1f}c > {_max_allowed_spread*100:.0f}c."
+                )
+                continue
+            if mode == "LIVE" and (price < 0.50 or conf < 62.0):
+                logger.info(
+                    f"[SportsBridge] LIVE Floor Guard Veto on {ticker}: price={price:.2f} (<0.50) or conf={conf:.1f}% (<62%)."
+                )
+                continue
+            _tk_u_chk = str(ticker or "").upper()
+            _is_gm_chk = any(k in _tk_u_chk for k in ("GAME", "MATCH", "FIGHT", "SPREAD", "TOTAL"))
+            if mode == "LIVE" and not _is_gm_chk:
+                if _tk_u_chk.startswith("KXNFL") and _sel_side_l == "yes":
+                    logger.info(f"[SportsBridge] LIVE Prop Guard Veto on {ticker}: NFL player prop Over banned (injury risk).")
+                    continue
+                if _sel_side_l == "no" and _tk_u_chk.endswith("-1"):
+                    logger.info(f"[SportsBridge] LIVE Prop Guard Veto on {ticker}: U0.5 single-event player Under banned.")
+                    continue
 
             # Market type check (GAME, SPREAD, TOTAL, PROP)
             upper_tk = ticker.upper()
@@ -1413,6 +1492,14 @@ class SportsBridgeExecutor:
                         continue
 
                 logger.info(f"[SportsBridge] Executed {mode} trade for user {uid} on {ticker} (${actual_cost:.2f}, Kelly: {use_kelly}, order_id: {order_id})")
+                try:
+                    from backend.sports_engine.decision_log import log_bet
+                    log_bet(uid, "SPORTS_AI", [{
+                        "ticker": ticker, "side": pred.get("final_pick_side", "yes"), "price": fill_price,
+                        "model_prob": conf, "start_time": pred.get("start_time") or pred.get("commence_time"),
+                    }], actual_cost, result={"order_id": order_id}, mode=mode)
+                except Exception:
+                    pass
 
                 prop_type_val = market_details.get("prop_type", "Moneyline")
                 line_val = market_details.get("line", "Moneyline")
@@ -1559,7 +1646,7 @@ class SportsBridgeExecutor:
 
         tp_enabled = bool(user.get("sports_tp_enabled", 0))
         tp_pct = float(user.get("sports_tp_pct") if user.get("sports_tp_pct") is not None else 35.0)
-        user_mode = (user.get("trading_mode") or "PAPER").upper()
+        user_mode = (user.get("sports_trading_mode") or user.get("trading_mode") or "PAPER").upper()
 
         # If user is in LIVE mode or has Kalshi credentials, fetch positions and settlements
         kt = None
@@ -1638,8 +1725,16 @@ class SportsBridgeExecutor:
                     p_entry = kalshi_positions[ticker]
                     held_qty = kt._extract_side_position(p_entry, t.get("side", "YES"))
 
-                trade_age = time.time() - _parse_trade_timestamp(t.get("timestamp"))
-                if held_qty <= 0.001 and (has_position_record or trade_age > 60):
+                trade_ts_val = _parse_trade_timestamp(t.get("timestamp"))
+                trade_age = time.time() - trade_ts_val
+                is_mve_combo = (
+                    "MVE" in ticker.upper()
+                    or str(t.get("trading_style") or "").upper() in ("SPORTS_COMBO", "COMPOUNDER_100", "STANDARD")
+                    or str(t.get("id") or "").startswith("combo_")
+                )
+                # Reconcile flat Kalshi positions for BOTH single sports trades AND MVE combo/parlay trades.
+                # For MVE combos, require either an explicit 0-position record from Kalshi or >120s age + a verified post-entry closing fill/settlement.
+                if held_qty <= 0.001 and (has_position_record or trade_age > (120 if is_mve_combo else 60)):
                     # Check resting orders to make sure it's not waiting to fill
                     is_resting = False
                     try:
@@ -1650,37 +1745,74 @@ class SportsBridgeExecutor:
                         pass
 
                     if not is_resting:
-                        # Position is flat on Kalshi! Check recent fills for exit price
-                        exit_price = entry_price
+                        # Position is flat on Kalshi! Check recent fills for real post-entry closing fills or confirmed settlement
+                        exit_price = None
+                        exit_reason = "KALSHI_POSITION_RECONCILED"
+                        t_side_up = str(t.get("side") or "YES").strip().upper()
                         try:
-                            fills_resp = kt.get_fills(ticker=ticker, limit=20, fail_fast=True)
+                            fills_resp = kt.get_fills(ticker=ticker, limit=30, fail_fast=True)
                             if fills_resp.get("success"):
+                                w_notional = 0.0
+                                w_qty = 0.0
                                 for f in fills_resp.get("fills", []):
-                                    if f.get("action") == "sell":
-                                        p = float(f.get("yes_price_dollars") or f.get("price") or 0.0)
-                                        if p > 0:
-                                            exit_price = p
-                                            break
+                                    f_act = str(f.get("action") or "").strip().lower()
+                                    f_side = str(f.get("side") or "").strip().upper()
+                                    # Closing fill: explicit sell OR opposite-side buy (Kalshi MVE closes of YES often show action='sell', side='no')
+                                    is_closing_fill = (f_act == "sell") or (f_act == "buy" and f_side in ("YES", "NO") and f_side != t_side_up)
+                                    if not is_closing_fill:
+                                        continue
+                                    f_ts = _parse_trade_timestamp(f.get("created_time") or f.get("ts") or 0)
+                                    if f_ts > 0 and trade_ts_val > 0 and f_ts < (trade_ts_val - 5):
+                                        continue
+                                    if t_side_up == "NO":
+                                        np = f.get("no_price_dollars") if f.get("no_price_dollars") is not None else f.get("no_price")
+                                        if np is not None:
+                                            p = float(np) / 100.0 if float(np) > 1.0 else float(np)
+                                        else:
+                                            yp_raw = f.get("yes_price_dollars") if f.get("yes_price_dollars") is not None else (f.get("yes_price") or f.get("price") or 0.0)
+                                            yp = float(yp_raw) / 100.0 if float(yp_raw) > 1.0 else float(yp_raw)
+                                            p = round(1.0 - yp, 4) if yp > 0 else 0.0
+                                    else:
+                                        yp_raw = f.get("yes_price_dollars") if f.get("yes_price_dollars") is not None else (f.get("yes_price") or f.get("price") or 0.0)
+                                        if yp_raw is not None and float(yp_raw) > 0:
+                                            p = float(yp_raw) / 100.0 if float(yp_raw) > 1.0 else float(yp_raw)
+                                        else:
+                                            np = f.get("no_price_dollars") if f.get("no_price_dollars") is not None else f.get("no_price")
+                                            if np is not None:
+                                                np_v = float(np) / 100.0 if float(np) > 1.0 else float(np)
+                                                p = round(1.0 - np_v, 4) if np_v > 0 else 0.0
+                                            else:
+                                                p = 0.0
+                                    q = float(f.get("count_fp") or f.get("count") or 0.0)
+                                    if p > 0 and q > 0:
+                                        w_notional += p * q
+                                        w_qty += q
+                                if w_qty > 0:
+                                    exit_price = round(w_notional / w_qty, 4)
+                                    exit_reason = "KALSHI_MANUAL_CLOSE"
                         except Exception:
                             pass
 
-                        if exit_price == entry_price:
+                        if exit_price is None:
                             m_settle = _check_kalshi_settlement(ticker, team_hint=team_hint, user=user)
                             m_stat = str(m_settle.get("status") or "").lower()
-                            if m_stat in ("determined", "settled", "closed", "finalized"):
-                                res = str(m_settle.get("result") or "").strip().upper()
-                                exit_price = 1.0 if res == str(t.get("side") or "YES").strip().upper() else 0.0
+                            res = str(m_settle.get("result") or "").strip().upper()
+                            if m_stat in ("determined", "settled", "finalized") or (m_stat == "closed" and res in ("YES", "NO")):
+                                if res in ("YES", "NO"):
+                                    exit_price = 1.0 if res == t_side_up else 0.0
+                                    exit_reason = "SETTLEMENT"
 
-                        pnl = net_pnl(entry_price, exit_price, contracts)
-                        closed_ok = TradeStore.close_if_open(uid, t, {
-                            "exit_price": exit_price,
-                            "pnl": pnl,
-                            "exit_reason": "KALSHI_POSITION_RECONCILED",
-                            "settled_at": time.time()
-                        })
-                        if closed_ok:
-                            logger.info(f"[SportsBridge] Auto-reconciled flat Kalshi LIVE position for trade {t_id} ({ticker}, Exit: ${exit_price:.2f}, PnL: ${pnl:.2f})")
-                            continue
+                        if exit_price is not None:
+                            pnl = net_pnl(entry_price, exit_price, contracts)
+                            closed_ok = TradeStore.close_if_open(uid, t, {
+                                "exit_price": exit_price,
+                                "pnl": pnl,
+                                "exit_reason": exit_reason,
+                                "settled_at": time.time()
+                            })
+                            if closed_ok:
+                                logger.info(f"[SportsBridge] Auto-reconciled flat Kalshi LIVE position for trade {t_id} ({ticker}, Reason: {exit_reason}, Exit: ${exit_price:.4f}, PnL: ${pnl:.2f})")
+                                continue
 
             # --- B. KALSHI MARKET & EVENT SETTLEMENT QUERY ---
             settlement = _check_kalshi_settlement(ticker, team_hint=team_hint, user=user)
@@ -1748,8 +1880,10 @@ class SportsBridgeExecutor:
                         continue
 
             # 2. Check for Final Settlement (Win/Loss)
-            if status in ("determined", "settled", "closed", "finalized"):
-                result = str(settlement.get("result") or "").strip().upper()
+            result = str(settlement.get("result") or "").strip().upper()
+            if status in ("determined", "settled", "finalized") or (status == "closed" and result in ("YES", "NO")):
+                if result not in ("YES", "NO"):
+                    continue
                 side = str(t.get("side") or "YES").strip().upper()
 
                 is_win = (result == side)

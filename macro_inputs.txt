@@ -1,0 +1,30 @@
+2781: 
+2782: 
+2783: 
+2784:     pa = d.get("price_action_and_indicators", {}) if isinstance(d.get("price_action_and_indicators"), dict) else {}
+2785: 
+2786:     candle_sum = pa.get("candle_summary", {}) if isinstance(pa.get("candle_summary"), dict) else pa
+2787: 
+2788:     curr_candle = (
+2789: 
+2790:         candle_sum.get("current_opening_candle")
+2791: 
+2792:         or pa.get("current_opening_candle")
+2793: 
+2794:         or candle_sum.get("prev_closed_15m")
+2795: 
+2796:         or {}
+2797: 
+2798:     ) if isinstance(candle_sum, dict) else {}
+2799: 
+2800:     inds = (candle_sum.get("indicators") or pa.get("indicators") or {}) if isinstance(candle_sum, dict) else {}
+2801: 
+2802:     rf = d.get("raw_features", {}) if isinstance(d.get("raw_features"), dict) else {}
+2803: 
+2804: 
+2805: 
+2806:     if not inds and df_ind is not None and len(df_ind) > 0:
+2807: 
+2808:         last_r = df_ind.iloc[-1]
+2809: 
+2810:         inds = {

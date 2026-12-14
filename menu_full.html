@@ -1,0 +1,165 @@
+down Menu -->
+
+<div id="profileDropdown" class="hidden fixed top-14 left-3 z-[100] w-72 max-h-[85vh] overflow-y-auto bg-[#0c0c10]/95 backdrop-blur-2xl border border-white/5 rounded-2xl shadow-[0_16px_50px_rgba(0,0,0,0.8)]" style="top: calc(var(--actual-header-h, calc(67px + env(safe-area-inset-top, 0px))) + 4px);">
+
+    <div class="p-4 border-b border-kalshi-border/30 bg-gradient-to-br from-cyan-900/30 to-transparent">
+
+        <div class="flex items-center gap-3">
+
+            <div class="relative w-10 h-10 rounded-md border border-cyan-500/30 overflow-hidden shrink-0 group cursor-pointer" onclick="document.getElementById('avatar-upload').click()">
+
+                <img id="dropdown-avatar" src="./assets/icon.png" class="w-full h-full object-cover">
+
+                <div class="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+
+                    <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+
+                </div>
+
+            </div>
+
+            <input type="file" id="avatar-upload" class="hidden" accept="image/*" onchange="uploadAvatar(event)">
+
+            <div>
+
+                <div id="dropdown-username" class="text-xs font-black text-white uppercase tracking-wider truncate max-w-[120px]">Trader</div>
+
+                <div class="flex items-center gap-1.5 mt-0.5">
+
+                    <button type="button" onclick="toggleTradingMode()" id="dropdown-mode-badge" title="Click to toggle LIVE / PAPER mode" class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[9px] font-bold uppercase tracking-widest cursor-pointer hover:scale-105 active:scale-95 transition-all">PAPER</button>
+
+                    <span id="dropdown-quest-level-badge" class="px-1.5 py-0.2 rounded text-[7px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">LVL 1</span>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="p-3.5 grid grid-cols-2 gap-3 border-b border-kalshi-border/30 bg-black/20">
+
+        <div>
+
+            <div class="text-[9px] text-gray-500 font-bold uppercase tracking-widest mb-0.5">Win Rate</div>
+
+            <div id="dropdown-winrate" class="text-sm font-black text-white tabular-nums">--%</div>
+
+            <div class="text-[9px] font-mono mt-0.5 tracking-wider"><span id="dropdown-wins" class="text-emerald-400">0W</span> <span class="text-gray-600">-</span> <span id="dropdown-losses" class="text-rose-400">0L</span></div>
+
+        </div>
+
+        <div>
+
+            <div class="text-[9px] text-gray-500 font-bold uppercase tracking-widest mb-0.5">Net PnL</div>
+
+            <div id="dropdown-pnl" class="text-sm font-black tabular-nums text-emerald-400 truncate">$--.--</div>
+
+        </div>
+
+    </div>
+
+        <!-- Daily Quests in Dropdown Panel -->
+
+    <div class="p-3 border-b border-kalshi-border/30 space-y-2">
+
+        <div class="flex items-center justify-between">
+
+            <span class="text-[9px] font-black text-white uppercase tracking-wider flex items-center gap-1">
+
+                <span>🎯</span> Daily Quests
+
+            </span>
+
+            <div class="flex items-center gap-1.5">
+
+                <span id="dropdown-quest-xp-text" class="text-[8px] font-mono text-gray-400">0 / 150 XP</span>
+
+                <div class="w-14 h-1 bg-gray-800 rounded-full overflow-hidden">
+
+                    <div id="dropdown-quest-xp-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full transition-all duration-500" style="width: 20%"></div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div id="dropdown-quest-list" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5 scrollbar-thin">
+
+            <div class="text-[8px] text-gray-500 font-mono text-center py-2">Loading quests...</div>
+
+        </div>
+
+        <div class="pt-1.5 border-t border-white/5 flex items-center justify-between">
+
+            <span class="text-[8px] font-bold uppercase tracking-widest text-gray-400">Badges:</span>
+
+            <div id="dropdown-badges-shelf" class="flex items-center gap-1 text-xs">
+
+                <span class="opacity-50" title="Hot Streak">🔥</span>
+
+                <span class="opacity-50" title="Sharpshooter">🎯</span>
+
+                <span class="opacity-50" title="Cold Blooded">🧊</span>
+
+                <span class="opacity-50" title="Apex Predator">👑</span>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="p-2 bg-black/30 space-y-1.5">
+
+        <button onclick="event.stopPropagation(); openQuantLabModal(event);" class="w-full py-2 bg-gradient-to-r from-purple-950/60 to-indigo-950/60 hover:from-purple-900/80 hover:to-indigo-900/80 text-purple-300 rounded-lg active:scale-95 transition-all border border-purple-500/40 font-bold uppercase tracking-wider text-[10px] flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_15px_rgba(168,85,247,0.2)]">
+
+            <span>🧪</span> AI Quant Lab &amp; Graveyard
+
+        </button>
+
+        <button onclick="openEquityModal()" class="w-full py-2 bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 rounded-lg active:scale-95 transition-all border border-emerald-800/40 font-bold uppercase tracking-wider text-[10px] flex items-center justify-center gap-2 cursor-pointer">
+
+            <span>📈</span> Equity Curve & Analytics
+
+        </button>
+
+        <button onclick="openCommunityModal()" class="w-full py-2 bg-indigo-900/40 hover:bg-indigo-900/60 text-indigo-300 rounded-lg active:scale-95 transition-all border border-indigo-900 font-bold uppercase tracking-wider text-[10px] flex items-center justify-center gap-2 cursor-pointer">
+
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+
+            Community Leaderboard
+
+        </button>
+
+        <button onclick="openBacktestModal()" class="w-full py-2 bg-cyan-950/40 hover:bg-cyan-900/60 text-cyan-300 rounded-lg active:scale-95 transition-all border border-cyan-800/40 font-bold uppercase tracking-wider text-[10px] flex items-center justify-center gap-2 cursor-pointer">
+
+            <span>⏪</span> AI Backtester (Time Machine)
+
+        </button>
+
+        <button onclick="openSupportModal()" class="w-full py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 rounded-lg active:scale-95 transition-all border border-slate-700 font-bold uppercase tracking-wider text-[10px] flex items-center justify-center gap-2 cursor-pointer">
+
+            <span>🎫</span> Support &amp; Feedback
+
+        </button>
+
+        <button onclick="logout()" class="w-full py-2 bg-rose-500/10 hover:bg-rose-500/20 active:scale-95 text-rose-400 rounded-lg border border-rose-500/30 font-bold uppercase tracking-wider text-[10px] flex items-center justify-center gap-2 cursor-pointer transition-all mt-1">
+
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+
+            Sign Out
+
+        </button>
+
+    </div>
+
+</div>
+
+        <!-- Hidden compat elements for JS -->
+
+    <div style="display: none !important;">
+
+        <span 

@@ -42,6 +42,7 @@ from backend.investments.robinhood_client import (
     DEFAULT_ROBINHOOD_MCP_URL,
     ROBINHOOD_MCP_STANDARD_TOOLS,
     get_live_stock_quote,
+    get_live_stock_quotes_batch,
     get_decision_quote,
     quote_is_usable,
     black_scholes_price
@@ -78,6 +79,7 @@ class ManualStockOrderRequest(BaseModel):
     limit_price: Optional[float] = None
     tp_pct: Optional[float] = None
     sl_pct: Optional[float] = None
+    sub_desk: Optional[str] = "DAYTRADE"  # "DAYTRADE" or "DIVIDEND"
 
 
 class ManualOptionOrderRequest(BaseModel):
@@ -91,6 +93,7 @@ class ManualOptionOrderRequest(BaseModel):
     limit_price: Optional[float] = None
     tp_pct: Optional[float] = None
     sl_pct: Optional[float] = None
+    sub_desk: Optional[str] = "DAYTRADE"
 
 
 class InvestmentsSettingsRequest(BaseModel):
@@ -129,6 +132,11 @@ class InvestmentsSettingsRequest(BaseModel):
     rh_auth_mode: Optional[str] = None
     rh_account_type: Optional[str] = None
     rh_mcp_url: Optional[str] = None
+    investments_dividend_autotrade_enabled: Optional[bool] = None
+    investments_daytrade_autotrade_enabled: Optional[bool] = None
+    investments_daytrade_trade_size_dollars: Optional[float] = None
+    investments_daytrade_max_daily_spend: Optional[float] = None
+    investments_daytrade_max_open_positions: Optional[int] = None
 
 
 class MCPTestRequest(BaseModel):
@@ -239,26 +247,61 @@ def get_options_chain(
     }
 
 
+_SCANNER_RESP_CACHE: Dict[Any, tuple] = {}
+_SCANNER_RESP_LOCK = threading.Lock()
+_PB_RESP_CACHE: Dict[Any, tuple] = {}
+_PB_RESP_LOCK = threading.Lock()
+
+
 @router.get("/scanner")
 def get_scanner_feed(
     symbols: Optional[str] = Query(None),
+    full_market: bool = Query(False),
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Returns real-time intraday scanner rankings, technical snapshots,
-    breadth, suggested option contract details, and agentic dossiers for the user's watchlist.
+    Scans the entire US market (gainers, volume leaders, small-cap runners, growth tech,
+    and breakdown setups) and ranks top intraday setups strictly to grow the account.
     """
+    use_cache = (not symbols and not full_market)
+    cache_key = (int(current_user["id"]), str(current_user.get("investments_screener_mode") or "WATCHLIST_ONLY").upper())
+    if use_cache:
+        with _SCANNER_RESP_LOCK:
+            hit = _SCANNER_RESP_CACHE.get(cache_key)
+        if hit:
+            ts_cached, payload_cached = hit
+            age = time.time() - ts_cached
+            if age < 25.0:
+                if age > 12.0:
+                    def _bg_refresh_scanner(u=dict(current_user), k=cache_key):
+                        try:
+                            res = _build_scanner_payload(None, False, u)
+                            with _SCANNER_RESP_LOCK:
+                                _SCANNER_RESP_CACHE[k] = (time.time(), res)
+                        except Exception:
+                            pass
+                    threading.Thread(target=_bg_refresh_scanner, daemon=True).start()
+                return payload_cached
+
+    payload = _build_scanner_payload(symbols, full_market, current_user)
+    if use_cache:
+        with _SCANNER_RESP_LOCK:
+            _SCANNER_RESP_CACHE[cache_key] = (time.time(), payload)
+    return payload
+
+
+def _build_scanner_payload(symbols: Optional[str], full_market: bool, current_user: dict) -> Dict[str, Any]:
     if symbols:
         sym_list = [s.strip().upper() for s in symbols.split(",") if s.strip()]
     else:
-        sym_list = DynamicMarketScreener.resolve_tradeable_symbols(current_user)
+        sym_list = DynamicMarketScreener.resolve_tradeable_symbols(current_user, force_refresh=full_market)
 
     rankings = _scanner.scan_watchlist(sym_list)
     breadth = _scanner.get_market_breadth()
     session = RobinhoodMarketSession.get_current_session()
 
     cards = []
-    client = RobinhoodClientFactory.get_client(current_user["id"], mode_override=current_user.get("trading_mode", "PAPER"))
+    client = RobinhoodClientFactory.get_client(current_user["id"], mode_override=current_user.get("investments_trading_mode") or current_user.get("trading_mode", "PAPER"))
     bp_data = client.get_buying_power()
     buying_power = float(bp_data.get("buying_power") or 0.0)
 
@@ -298,7 +341,7 @@ def get_scanner_feed(
             "risk_warning": f"Watch VWAP (${item.get('vwap', spot_px):.2f}) as intraday pivot."
         }
 
-        rec_vehicle = "OPTION" if sym in ("SPY", "QQQ", "NVDA", "TSLA", "META", "AMD") else "STOCK"
+        rec_vehicle = "OPTION" if (sym in ("SPY", "QQQ", "IWM", "NVDA", "TSLA", "META", "AMD", "AAPL", "AMZN", "MSFT", "PLTR", "MSTR", "COIN") or (bias == "BEARISH" and spot_px >= 10.0)) else "STOCK"
         trend_label = "BULLISH EMA" if float(item.get("ema9") or 0) >= float(item.get("ema21") or 0) else "BEARISH EMA"
 
         cards.append({
@@ -324,28 +367,152 @@ def get_scanner_feed(
             "screener_tag": screener_tag
         })
 
+    scan_stats = DynamicMarketScreener.get_last_scan_stats()
     return {
         "success": True,
+        "goal": "GROW_ACCOUNT",
         "session": session,
         "breadth": breadth,
         "buying_power": buying_power,
-        "screener_mode": str(current_user.get("investments_screener_mode") or "HYBRID").upper(),
+        "screener_mode": str(current_user.get("investments_screener_mode") or "FULL_MARKET").upper(),
+        "scanned_count": len(sym_list),
+        "market_stats": scan_stats,
         "items": cards
     }
+
+
+
+# ── Portfolio equity history (feeds the Robinhood-style balance chart) ──────────────
+_EQ_SNAP_LOCK = threading.Lock()
+_EQ_SNAP_LAST: Dict[Any, float] = {}
+_EQ_SNAP_INTERVAL_SEC = 1.0
+_EQ_SNAP_READY = False
+
+
+def _eq_conn():
+    from backend.database.models import get_db_connection
+    return get_db_connection()
+
+
+def _ensure_eq_snapshot_table():
+    global _EQ_SNAP_READY
+    if _EQ_SNAP_READY:
+        return
+    conn = _eq_conn()
+    try:
+        c = conn.cursor()
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS investments_equity_snapshots ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, "
+            "mode TEXT NOT NULL, ts REAL NOT NULL, value REAL NOT NULL)"
+        )
+        c.execute(
+            "CREATE INDEX IF NOT EXISTS idx_inv_eq_user_mode_ts "
+            "ON investments_equity_snapshots(user_id, mode, ts)"
+        )
+        conn.commit()
+        _EQ_SNAP_READY = True
+    finally:
+        conn.close()
+
+
+def record_equity_snapshot(user_id: int, mode: str, value: float, force: bool = False):
+    """Store one portfolio-value point (throttled to one per second per user/mode)."""
+    try:
+        if value is None or float(value) <= 0:
+            return
+        now = time.time()
+        key = (int(user_id), str(mode).upper())
+        with _EQ_SNAP_LOCK:
+            if not force and now - _EQ_SNAP_LAST.get(key, 0.0) < _EQ_SNAP_INTERVAL_SEC:
+                return
+            _EQ_SNAP_LAST[key] = now
+        _ensure_eq_snapshot_table()
+        conn = _eq_conn()
+        try:
+            conn.execute(
+                "INSERT INTO investments_equity_snapshots (user_id, mode, ts, value) VALUES (?, ?, ?, ?)",
+                (int(user_id), key[1], now, round(float(value), 4)),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.debug(f"[Investments] equity snapshot skipped: {e}")
+
+
+_EQ_RANGE_SECONDS = {
+    "1S": 180, "1MIN": 3600,
+    "1D": 86400, "1W": 7 * 86400, "1M": 30 * 86400,
+    "3M": 91 * 86400, "1Y": 365 * 86400, "ALL": None,
+}
+
+
+@router.get("/portfolio/history")
+def get_investments_portfolio_history(range_str: str = Query("1D", alias="range"), current_user: dict = Depends(get_current_user)):
+    """Portfolio value time series for the active investments mode (PAPER or LIVE)."""
+    user_id = current_user["id"]
+    mode = str(current_user.get("investments_trading_mode") or current_user.get("trading_mode") or "PAPER").upper()
+    rng = str(range_str or "1D").upper()
+    if rng not in _EQ_RANGE_SECONDS:
+        rng = "1D"
+    _ensure_eq_snapshot_table()
+    now = time.time()
+    span = _EQ_RANGE_SECONDS[rng]
+    conn = _eq_conn()
+    try:
+        c = conn.cursor()
+        if span is None:
+            c.execute("SELECT ts, value FROM investments_equity_snapshots WHERE user_id=? AND mode=? ORDER BY ts",
+                      (user_id, mode))
+        else:
+            c.execute("SELECT ts, value FROM investments_equity_snapshots WHERE user_id=? AND mode=? AND ts>=? ORDER BY ts",
+                      (user_id, mode, now - span))
+        rows = [(float(r[0]), float(r[1])) for r in c.fetchall()]
+        if rng == "1S" and len(rows) < 2:
+            c.execute("SELECT ts, value FROM investments_equity_snapshots WHERE user_id=? AND mode=? AND ts>=? ORDER BY ts DESC LIMIT 60",
+                      (user_id, mode, now - 86400))
+            rows = [(float(r[0]), float(r[1])) for r in reversed(c.fetchall())]
+    finally:
+        conn.close()
+
+    # Downsample to at most ~240 points, always keeping the newest sample
+    max_pts = 240
+    if len(rows) > max_pts:
+        step = len(rows) / float(max_pts)
+        rows = [rows[int(i * step)] for i in range(max_pts - 1)] + [rows[-1]]
+
+    points = [{"t": t, "v": v} for t, v in rows]
+    first = points[0]["v"] if points else None
+    last = points[-1]["v"] if points else None
+    change = round(last - first, 2) if points else 0.0
+    change_pct = round((change / first) * 100.0, 2) if points and first else 0.0
+    return {
+        "success": True,
+        "mode": mode,
+        "range": rng,
+        "points": points,
+        "start_value": first,
+        "end_value": last,
+        "change": change,
+        "change_pct": change_pct,
+        "count": len(points),
+    }
+
 
 
 @router.get("/portfolio")
 def get_investments_portfolio(current_user: dict = Depends(get_current_user)):
     """Returns Robinhood buying power, active open investment positions, recent orders, and P&L stats."""
     user_id = current_user["id"]
-    mode = str(current_user.get("trading_mode") or "PAPER").upper()
+    mode = str(current_user.get("investments_trading_mode") or current_user.get("trading_mode") or "PAPER").upper()
 
     client = RobinhoodClientFactory.get_client(user_id, mode_override=mode)
     bp_data = client.get_buying_power()
     raw_bp = bp_data.get("buying_power")
     if raw_bp is None:
         # Never show a fake $10k balance in LIVE mode when the broker query fails
-        cash_bal = 0.0 if mode == "LIVE" else 10000.0
+        cash_bal = 0.0 if mode == "LIVE" else 500.0
     else:
         cash_bal = float(raw_bp)
 
@@ -353,7 +520,11 @@ def get_investments_portfolio(current_user: dict = Depends(get_current_user)):
     stock_sl_default = float(current_user.get("investments_stock_sl_pct") or 1.0)
     opt_tp_default = float(current_user.get("investments_option_tp_pct") or 35.0)
     opt_sl_default = float(current_user.get("investments_option_sl_pct") or 20.0)
-    max_open_positions = int(current_user.get("investments_max_open_positions") or 4)
+    max_open_positions = int(
+        current_user.get("investments_daytrade_max_open_positions")
+        or current_user.get("investments_max_open_positions")
+        or 5
+    )
 
     if mode == "LIVE":
         # Lightweight read-only reconciliation of pending LIVE entries/exits with the broker
@@ -371,6 +542,20 @@ def get_investments_portfolio(current_user: dict = Depends(get_current_user)):
     open_market_value = 0.0
     total_unrealized_pnl = 0.0
 
+    # Batch pre-fetch all quotes in parallel to avoid N individual serialized queries
+    sym_list = []
+    for _ot in open_trades:
+        _m = _ot.get("metadata") or {}
+        if isinstance(_m, str):
+            try:
+                _m = json.loads(_m)
+            except Exception:
+                _m = {}
+        _s = _m.get("symbol") or str(_ot.get("ticker", "")).split("_")[0]
+        if _s:
+            sym_list.append(_s)
+    quotes_map = get_live_stock_quotes_batch(sym_list, client=client) if sym_list else {}
+
     for t in open_trades:
         ticker = t.get("ticker", "")
         meta = t.get("metadata") or {}
@@ -385,7 +570,7 @@ def get_investments_portfolio(current_user: dict = Depends(get_current_user)):
         side = str(t.get("side") or "BUY").upper()
         entry_price = float(t.get("entry_price") or 1.0)
         count = float(t.get("count") or 1.0)
-        quote = get_live_stock_quote(sym)
+        quote = quotes_map.get(sym) or get_live_stock_quote(sym)
         quote_ok = quote_is_usable(quote)
         multiplier = 100.0 if vehicle == "OPTION" else 1.0
 
@@ -553,6 +738,18 @@ def get_investments_portfolio(current_user: dict = Depends(get_current_user)):
     base_eq = max(net_portfolio_value - day_pnl_dollars, 1.0)
     day_pnl_pct = round((day_pnl_dollars / base_eq) * 100.0, 2)
 
+    record_equity_snapshot(user_id, mode, cash_bal + open_market_value)
+
+    daytrade_positions = [
+        p for p in formatted_positions
+        if str(p.get("trading_style") or "").upper() in ("DAYTRADE", "INTRADAY_AGENTIC", "DAYTRADING")
+        or (p.get("metadata") or {}).get("sub_desk") == "DAYTRADE"
+    ]
+    dividend_positions = [
+        p for p in formatted_positions
+        if p not in daytrade_positions
+    ]
+
     return {
         "success": True,
         "mode": mode,
@@ -571,6 +768,9 @@ def get_investments_portfolio(current_user: dict = Depends(get_current_user)):
         "max_open_positions": max_open_positions,
         "pdt_status": "UNRESTRICTED (PDT Rule Removed June 2026)",
         "positions": formatted_positions,
+        "dividend_positions": dividend_positions,
+        "daytrade_positions": daytrade_positions,
+        "session": RobinhoodMarketSession.get_current_session(),
         "recent_orders": recent_orders[:40]
     }
 
@@ -582,7 +782,7 @@ def manual_stock_trade(
 ):
     """Executes a 1-click manual stock or ETF trade (supports share count or dollar notional)."""
     user_id = current_user["id"]
-    mode = str(current_user.get("trading_mode", "PAPER") or "PAPER").upper()
+    mode = str(current_user.get("investments_trading_mode") or current_user.get("trading_mode", "PAPER") or "PAPER").upper()
 
     # Risk Engine Check
     risk_status = RiskEngine.get_risk_status(user_id)
@@ -651,12 +851,13 @@ def manual_stock_trade(
         "pnl": 0.0,
         "mode": mode,
         "reason": f"MANUAL_STOCK_{req.action.upper()} ({shares} sh @ ${filled_px:.2f}{' est, pending fill' if pending_fill else ''})",
-        "trading_style": "MANUAL",
+        "trading_style": "DAYTRADE" if str(req.sub_desk or "").upper() != "DIVIDEND" else "DIVIDEND_LONGTERM",
         "signal_source": "MANUAL",
         "timestamp": now_ny,
         "asset": "INVESTMENTS",
         "metadata": json.dumps({
             "universe": "INVESTMENTS",
+            "sub_desk": "DAYTRADE" if str(req.sub_desk or "").upper() != "DIVIDEND" else "DIVIDEND",
             "vehicle": "STOCK",
             "symbol": sym,
             "shares": shares,
@@ -726,7 +927,7 @@ def manual_option_trade(
 ):
     """Executes a 1-click manual equity options trade."""
     user_id = current_user["id"]
-    mode = str(current_user.get("trading_mode", "PAPER") or "PAPER").upper()
+    mode = str(current_user.get("investments_trading_mode") or current_user.get("trading_mode", "PAPER") or "PAPER").upper()
 
     # Risk Engine Check
     risk_status = RiskEngine.get_risk_status(user_id)
@@ -769,12 +970,13 @@ def manual_option_trade(
         "pnl": 0.0,
         "mode": mode,
         "reason": f"MANUAL_OPTION_{req.option_type.upper()} ({req.contracts}x ${req.strike} {req.option_type.upper()} @ ${filled_px:.2f}{' est, pending fill' if pending_fill else ''})",
-        "trading_style": "MANUAL",
+        "trading_style": "DAYTRADE",
         "signal_source": "MANUAL",
         "timestamp": now_ny,
         "asset": "INVESTMENTS",
         "metadata": json.dumps({
             "universe": "INVESTMENTS",
+            "sub_desk": "DAYTRADE",
             "vehicle": "OPTION",
             "symbol": sym,
             "strike": req.strike,
@@ -795,13 +997,25 @@ def manual_option_trade(
     return {"success": True, "trade": trade_rec, "pending_fill": pending_fill, "broker_state": broker_state}
 
 
+def _is_longterm_dividend_trade(t: dict) -> bool:
+    """Return True if a trade belongs to the long-term Dividend / Portfolio Builder desk (must never be closed)."""
+    t_style = str(t.get("trading_style") or "").upper()
+    meta = parse_meta(t)
+    sub_desk = str(meta.get("sub_desk") or "").upper()
+    if t_style in ("PORTFOLIO_BUILDER", "DIVIDEND_LONGTERM", "AUTO_DEPOSIT_REBALANCE", "SYNC", "ROBINHOOD_SYNC"):
+        return True
+    if sub_desk == "DIVIDEND" or meta.get("portfolio_builder") or meta.get("long_term_hold"):
+        return True
+    return False
+
+
 @router.post("/close/{trade_id}")
 def close_investment_trade(
     trade_id: str,
     current_user: dict = Depends(get_current_user),
     allow_queue: bool = False
 ):
-    """Closes an open investment position.
+    """Closes an open investment position (DayTrade / Options only; long-term Dividend Portfolio Builder positions are protected).
 
     PAPER: settles instantly at the live quote (refuses placeholder quotes).
     LIVE: sends the real opposite-side order to the broker (sell-to-close long, buy-to-cover
@@ -813,8 +1027,32 @@ def close_investment_trade(
     if not target:
         raise HTTPException(status_code=404, detail="Open investment trade not found.")
 
+    if _is_longterm_dividend_trade(target):
+        raise HTTPException(
+            status_code=400,
+            detail="Long-term Dividend Portfolio Builder positions are buy-and-hold compounders and should not be closed."
+        )
+
     meta = parse_meta(target)
     mode = str(target.get("mode") or "PAPER").upper()
+
+    t_style = str(target.get("trading_style") or "").upper()
+    should_refill = (
+        (t_style in ("DAYTRADE", "INTRADAY_AGENTIC", "DAYTRADING") or meta.get("sub_desk") == "DAYTRADE")
+        and bool(current_user.get("investments_ai_enabled", current_user.get("ai_enabled", 1)))
+        and bool(current_user.get("investments_daytrade_autotrade_enabled", 0))
+    )
+
+    def _trigger_refill():
+        if not should_refill:
+            return
+        def _refill_daytrade_slot(uid: int):
+            try:
+                from backend.investments.executor import InvestmentsExecutor
+                InvestmentsExecutor().run_cycle_for_user(uid)
+            except Exception as _re_err:
+                logger.warning(f"[Investments] DayTrade slot refill error for user #{uid}: {_re_err}")
+        threading.Thread(target=_refill_daytrade_slot, args=(int(user_id),), daemon=True).start()
 
     if mode == "LIVE":
         session = RobinhoodMarketSession.get_current_session()
@@ -832,6 +1070,7 @@ def close_investment_trade(
                     "order_id": res.get("order_id"), "broker_state": res.get("broker_state"),
                     "pnl": None, "exit_reason": "MANUAL_CLOSE",
                     "message": res.get("message") or "Close order submitted; position closes when Robinhood reports the fill."}
+        _trigger_refill()
         return {"success": True, "trade_id": trade_id, "status": "CLOSED", "order_id": res.get("order_id"),
                 "exit_price": res.get("exit_price"), "pnl": res.get("pnl"), "exit_reason": "MANUAL_CLOSE"}
 
@@ -868,6 +1107,8 @@ def close_investment_trade(
     }):
         settle_paper_balance(user_id, target, cur_price)
 
+    _trigger_refill()
+
     return {
         "success": True,
         "trade_id": trade_id,
@@ -881,9 +1122,12 @@ def close_investment_trade(
 @router.post("/close_all")
 @router.post("/close-all")
 def close_all_investment_trades(current_user: dict = Depends(get_current_user)):
-    """Emergency closes all open investment trades; reports per-trade results and errors."""
+    """Emergency closes open DayTrade / Option investment trades (strictly preserves long-term Dividend Portfolio Builder holdings)."""
     user_id = current_user["id"]
-    open_trades = [t for t in TradeStore.get_open_trades(user_id) if _is_investment_trade_dict(t)]
+    open_trades = [
+        t for t in TradeStore.get_open_trades(user_id)
+        if _is_investment_trade_dict(t) and not _is_longterm_dividend_trade(t)
+    ]
     closed = 0
     pending = []
     errors = []
@@ -917,7 +1161,7 @@ def get_user_investments_config(current_user: dict = Depends(get_current_user)):
     u = get_user_by_id(current_user["id"]) or current_user
     return {
         "success": True,
-        "investments_paper_balance": float(u.get("investments_paper_balance") or 10000.0),
+        "investments_paper_balance": float(u.get("investments_paper_balance") or 500.0),
         "investments_trade_size_dollars": float(u.get("investments_trade_size_dollars") or 250.0),
         "investments_paper_trade_size_dollars": float(u.get("investments_paper_trade_size_dollars") or 500.0),
         "investments_asset_classes": u.get("investments_asset_classes") or "STOCKS,ETFS,OPTIONS",
@@ -926,8 +1170,8 @@ def get_user_investments_config(current_user: dict = Depends(get_current_user)):
         "investments_strategy": u.get("investments_strategy") or "ALL",
         "investments_min_confidence": float(u.get("investments_min_confidence") or 72.0),
         "investments_min_rvol": float(u.get("investments_min_rvol") or 1.3),
-        "investments_max_daily_trades": int(u.get("investments_max_daily_trades") or 8),
-        "investments_max_open_positions": int(u.get("investments_max_open_positions") or 4),
+        "investments_max_daily_trades": int(u.get("investments_max_daily_trades") or 50),
+        "investments_max_open_positions": int(u.get("investments_max_open_positions") or 5),
         "investments_max_daily_risk": float(u.get("investments_max_daily_risk") or 500.0),
         "investments_stock_tp_pct": float(u.get("investments_stock_tp_pct") or 2.5),
         "investments_stock_sl_pct": float(u.get("investments_stock_sl_pct") or 1.0),
@@ -943,6 +1187,11 @@ def get_user_investments_config(current_user: dict = Depends(get_current_user)):
         "investments_options_max_spread_pct": float(u.get("investments_options_max_spread_pct") or 8.0),
         "investments_options_min_oi": int(u.get("investments_options_min_oi") or 250),
         "investments_use_kelly": bool(u.get("investments_use_kelly") if u.get("investments_use_kelly") is not None else 1),
+        "investments_daytrade_autotrade_enabled": bool(u.get("investments_daytrade_autotrade_enabled", 0)),
+        "investments_dividend_autotrade_enabled": bool(u.get("investments_dividend_autotrade_enabled", 0)),
+        "investments_daytrade_trade_size_dollars": float(u.get("investments_daytrade_trade_size_dollars") or 100.0),
+        "investments_daytrade_max_daily_spend": float(u.get("investments_daytrade_max_daily_spend") or 2500.0),
+        "investments_daytrade_max_open_positions": int(u.get("investments_daytrade_max_open_positions") or 5),
         "investments_live_autotrade_enabled": bool(u.get("investments_live_autotrade_enabled", 0)),
         "investments_live_max_dollars_per_day": float(u.get("investments_live_max_dollars_per_day") or 25.0),
         "investments_risk_per_trade_pct": float(u.get("investments_risk_per_trade_pct") or 1.0),
@@ -1018,8 +1267,12 @@ def get_discovered_in_play_candidates(
 @router.get("/performance/status")
 def get_investments_performance_status(current_user: dict = Depends(get_current_user)):
     """Returns win rates, expectancy, and status per setup type."""
+    from backend.investments.agentic_desk import get_guardrail_stats
     user_id = current_user["id"]
-    return PerformanceTracker.get_setup_performance(user_id)
+    res = PerformanceTracker.get_setup_performance(user_id)
+    if isinstance(res, dict):
+        res["guardrails"] = get_guardrail_stats()
+    return res
 
 
 @router.get("/macro/status")
@@ -1507,7 +1760,220 @@ def save_user_investments_config(
     current_user: dict = Depends(get_current_user)
 ):
     """Saves user's investment universe configurations."""
+    uid = current_user["id"]
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     if updates:
-        update_user_investments_config(current_user["id"], updates)
+        update_user_investments_config(uid, updates)
+        if updates.get("investments_daytrade_autotrade_enabled") or updates.get("investments_dividend_autotrade_enabled"):
+            from backend.database.models import update_user_universe_ai_enabled, ensure_user_investments_universe
+            update_user_universe_ai_enabled(uid, "INVESTMENTS", True)
+            ensure_user_investments_universe(uid)
     return {"success": True, "message": "Investments settings updated."}
+
+
+@router.post("/daytrade/run-now")
+def run_investments_daytrade_now(current_user: dict = Depends(get_current_user)):
+    """Immediately runs a full-market DayTrader scan & trade execution cycle for the user."""
+    from backend.database.models import ensure_user_investments_universe
+    from backend.investments.executor import InvestmentsExecutor
+
+    uid = current_user["id"]
+    if current_user.get("investments_daytrade_autotrade_enabled") or current_user.get("investments_ai_enabled", current_user.get("ai_enabled")):
+        ensure_user_investments_universe(uid)
+    result = InvestmentsExecutor().run_cycle_for_user(uid)
+    return result
+# ──────────────────────────────────────────────────────────────────────────────
+# Portfolio Builder (Dividend Compounders, Superinvestor 13F & Smart Dip-Buyer)
+# ──────────────────────────────────────────────────────────────────────────────
+
+class PortfolioTargetUpdateRequest(BaseModel):
+    action: str = "UPDATE_CONFIG"  # SET_BASKET | ADD_SYMBOL | REMOVE_SYMBOL | UPDATE_WEIGHT | UPDATE_CONFIG
+    basket_id: Optional[str] = None
+    symbol: Optional[str] = None
+    weight: Optional[float] = None
+    name: Optional[str] = None
+    dividend_yield_pct: Optional[float] = None
+    thesis: Optional[str] = None
+    dip_buy_enabled: Optional[bool] = None
+    auto_dca_enabled: Optional[bool] = None
+    order_size_dollars: Optional[float] = None
+    paper_order_size_dollars: Optional[float] = None
+    daily_budget_dollars: Optional[float] = None
+    paper_daily_budget_dollars: Optional[float] = None
+    dip_rsi_threshold: Optional[float] = None
+    dip_pullback_pct: Optional[float] = None
+    dca_interval_minutes: Optional[int] = None
+    drip_monthly_contribution: Optional[float] = None
+
+
+class PortfolioAccumulateRequest(BaseModel):
+    symbol: Optional[str] = "PIE"  # Specific ticker (e.g. 'SCHD') or 'PIE' to distribute across underweight pie
+    notional_dollars: float = 25.0
+    reason: str = "MANUAL_ACCUMULATE"
+
+
+@router.get("/portfolio-builder")
+def get_portfolio_builder_dashboard(current_user: dict = Depends(get_current_user)):
+    """Returns full Wealth, Dividend & Superinvestor 13F Portfolio Builder state."""
+    from backend.investments.portfolio_builder import get_portfolio_builder
+    uid = int(current_user["id"])
+    with _PB_RESP_LOCK:
+        hit = _PB_RESP_CACHE.get(uid)
+    if hit:
+        ts_cached, payload_cached = hit
+        age = time.time() - ts_cached
+        if age < 25.0:
+            if age > 12.0:
+                def _bg_refresh_pb(u=dict(current_user), k=uid):
+                    try:
+                        res = get_portfolio_builder().build_dashboard_payload(k, u)
+                        with _PB_RESP_LOCK:
+                            _PB_RESP_CACHE[k] = (time.time(), res)
+                    except Exception:
+                        pass
+                threading.Thread(target=_bg_refresh_pb, daemon=True).start()
+            return payload_cached
+    pb = get_portfolio_builder()
+    payload = pb.build_dashboard_payload(uid, current_user)
+    with _PB_RESP_LOCK:
+        _PB_RESP_CACHE[uid] = (time.time(), payload)
+    return payload
+
+
+@router.get("/portfolio-builder/research")
+def get_portfolio_builder_research(
+    symbol: str = Query(..., description="Ticker symbol to research"),
+    current_user: dict = Depends(get_current_user)
+):
+    """Deep stock & dividend research endpoint with live yield, payout schedule, metrics & thesis."""
+    from backend.investments.portfolio_builder import get_portfolio_builder
+    pb = get_portfolio_builder()
+    return pb.get_ticker_research(symbol=symbol, user_id=current_user["id"])
+
+
+@router.get("/portfolio-builder/search")
+def search_portfolio_builder_tickers(
+    q: str = Query("", description="Ticker symbol or company name"),
+    current_user: dict = Depends(get_current_user)
+):
+    """Instant search for stocks and ETFs to add to the Target Portfolio Pie."""
+    from backend.investments.portfolio_builder import get_portfolio_builder
+    pb = get_portfolio_builder()
+    return pb.search_tickers(query=q, user_id=current_user["id"])
+
+
+@router.post("/portfolio-builder/targets")
+def update_portfolio_builder_targets(
+    req: PortfolioTargetUpdateRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """Updates target portfolio pie weights, curated baskets, custom tickers, or Smart Dip/DCA rules."""
+    from backend.investments.portfolio_builder import get_portfolio_builder, PRESET_BASKETS
+    pb = get_portfolio_builder()
+    uid = current_user["id"]
+    cfg = pb.get_user_portfolio_config(uid, current_user)
+    targets = dict(cfg.get("targets") or {})
+    custom_meta = dict(cfg.get("custom_metadata") or {})
+
+    act = str(req.action or "UPDATE_CONFIG").upper().strip()
+    if act == "SET_BASKET" and req.basket_id:
+        bid = str(req.basket_id).upper().strip()
+        if bid in PRESET_BASKETS:
+            cfg["active_basket"] = bid
+            targets = dict(PRESET_BASKETS[bid]["weights"])
+    elif act == "ADD_SYMBOL" and req.symbol:
+        sym = str(req.symbol).upper().strip()
+        if sym:
+            targets[sym] = float(req.weight if req.weight is not None else 10.0)
+            cfg["active_basket"] = "CUSTOM"
+            if req.name or req.dividend_yield_pct is not None or req.thesis:
+                c_entry = dict(custom_meta.get(sym) or {})
+                if req.name:
+                    c_entry["name"] = req.name
+                if req.dividend_yield_pct is not None:
+                    c_entry["dividend_yield_pct"] = float(req.dividend_yield_pct)
+                if req.thesis:
+                    c_entry["thesis"] = req.thesis
+                custom_meta[sym] = c_entry
+    elif act == "REMOVE_SYMBOL" and req.symbol:
+        sym = str(req.symbol).upper().strip()
+        targets.pop(sym, None)
+        cfg["active_basket"] = "CUSTOM"
+    elif act == "UPDATE_WEIGHT" and req.symbol and req.weight is not None:
+        sym = str(req.symbol).upper().strip()
+        w = max(0.0, float(req.weight))
+        if w <= 0:
+            targets.pop(sym, None)
+        else:
+            targets[sym] = w
+        cfg["active_basket"] = "CUSTOM"
+
+    for field in (
+        "dip_buy_enabled",
+        "auto_dca_enabled",
+        "order_size_dollars",
+        "paper_order_size_dollars",
+        "daily_budget_dollars",
+        "paper_daily_budget_dollars",
+        "dip_rsi_threshold",
+        "dip_pullback_pct",
+        "dca_interval_minutes",
+        "drip_monthly_contribution",
+    ):
+        val = getattr(req, field, None)
+        if val is not None:
+            cfg[field] = val
+
+    cfg["targets"] = targets
+    cfg["custom_metadata"] = custom_meta
+    pb.save_user_portfolio_config(uid, cfg)
+    return pb.build_dashboard_payload(uid, current_user)
+
+
+@router.post("/portfolio-builder/accumulate")
+def execute_portfolio_builder_accumulate(
+    req: PortfolioAccumulateRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """Executes a fractional share purchase into a specific holding or across underweight Portfolio Pie targets."""
+    from backend.investments.portfolio_builder import get_portfolio_builder
+    pb = get_portfolio_builder()
+    uid = current_user["id"]
+    res = pb.execute_accumulation_buy(
+        user_id=uid,
+        user_row=current_user,
+        symbol=req.symbol,
+        notional_dollars=req.notional_dollars,
+        reason=req.reason or "MANUAL_ACCUMULATE",
+    )
+    payload = pb.build_dashboard_payload(uid, get_user_by_id(uid) or current_user)
+    return {**res, "portfolio": payload}
+
+
+@router.post("/portfolio-builder/sync")
+def sync_portfolio_builder_broker(current_user: dict = Depends(get_current_user)):
+    """Explicitly triggers real-time broker position sync (Robinhood MCP or RobinStocks)."""
+    from backend.investments.portfolio_builder import get_portfolio_builder
+    from backend.investments.robinhood_client import RobinhoodClientFactory
+    pb = get_portfolio_builder()
+    uid = current_user["id"]
+    mode = str(current_user.get("investments_trading_mode") or current_user.get("trading_mode") or "PAPER").upper()
+    client = RobinhoodClientFactory.get_client(uid, mode_override=mode)
+    if hasattr(client, "get_positions"):
+        try:
+            client.get_positions(force_refresh=True)
+        except Exception:
+            pass
+    if hasattr(client, "get_buying_power"):
+        try:
+            client.get_buying_power(force_refresh=True)
+        except Exception:
+            pass
+    res = pb.sync_broker_positions(uid, current_user, client=client)
+    payload = pb.build_dashboard_payload(uid, get_user_by_id(uid) or current_user)
+    return {
+        "success": True,
+        "synced_count": res.get("synced_count", 0),
+        "positions": res.get("positions", []),
+        "portfolio": payload
+    }

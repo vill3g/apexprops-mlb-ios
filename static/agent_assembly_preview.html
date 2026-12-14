@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Targeted Green Cash Rain: Asset-Split Trading Floor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #040711;
+      color: #e2e8f0;
+      overflow-x: hidden;
+      margin: 0;
+      padding: 0;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-6 min-h-screen flex flex-col justify-start items-center">
+
+  <div class="w-full max-w-5xl space-y-5">
+    
+    <!-- Title & Control Bar -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-lg">
+          <i class="fa-solid fa-money-bill-wave"></i>
+        </div>
+        <div>
+          <h1 class="text-sm font-semibold text-white flex items-center gap-2">
+            Targeted Green Cash Rain: Winners Only
+            <span class="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/30">ALL CASH GREEN</span>
+          </h1>
+          <p class="text-xs text-slate-400 mt-0.5">
+            All money thrown by the Kalshi Market Maker is <span class="text-emerald-400 font-bold">crisp green dollar cash ($)</span> thrown <span class="text-emerald-400 font-bold">exclusively over the winning squad's desks</span>!
+          </p>
+        </div>
+      </div>
+      <!-- Scenario Selector Buttons -->
+      <div class="flex flex-wrap gap-1.5">
+        <button onclick="triggerSplitScenario('btc_win_eth_loss')" class="px-2.5 py-1 text-xs font-mono rounded bg-amber-600/30 hover:bg-amber-600/50 text-amber-300 border border-amber-500/40 transition">
+          ₿ Win: Cash to BTC Desks (1-2)
+        </button>
+        <button onclick="triggerSplitScenario('btc_loss_eth_win')" class="px-2.5 py-1 text-xs font-mono rounded bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 transition">
+          Ξ Win: Cash to ETH Desks (3-4)
+        </button>
+        <button onclick="triggerSplitScenario('both_win')" class="px-2.5 py-1 text-xs font-mono rounded bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 transition">
+          Both Win: Full Floor Cash Rain
+        </button>
+        <button onclick="triggerSplitScenario('both_loss')" class="px-2.5 py-1 text-xs font-mono rounded bg-rose-600/30 hover:bg-rose-600/50 text-rose-300 border border-rose-500/40 transition">
+          Both Loss: No Cash / All Study
+        </button>
+      </div>
+    </div>
+
+    <!-- MOCK DASHBOARD HEADER (40px Height) -->
+    <div class="bg-slate-950/95 border border-slate-800/80 rounded-xl p-3 shadow-2xl">
+      <div class="text-[11px] font-mono uppercase tracking-wider text-slate-500 mb-2 px-1 flex items-center justify-between">
+        <span>Dashboard Top Bar (#assetSelectorBar)</span>
+        <span id="scenario-indicator" class="text-amber-400 font-mono text-[10px]">Active Scenario: ₿ BTC Squad Wins / Green Cash Rains on Desks 1 & 2</span>
+      </div>
+
+      <!-- CONTAINER: Universe Button + HD Canvas Trading Floor -->
+      <div class="w-full h-10 bg-[#080d19] border border-slate-700/60 flex items-center overflow-hidden rounded-md shadow-inner">
+        
+        <!-- Universe Selector Button (Flush 40px left-edge) -->
+        <div class="h-10 px-3 bg-slate-800 border-r border-slate-700/80 flex items-center gap-2 cursor-pointer hover:bg-slate-700 transition-colors flex-shrink-0 select-none">
+          <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]"></div>
+          <span class="text-xs font-semibold tracking-wide text-white flex items-center gap-1.5 font-mono">
+            CRYPTO <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+          </span>
+        </div>
+
+        <!-- 2D High-Definition Canvas (Split Asset Floor with Targeted Green Cash) -->
+        <div class="relative flex-1 h-full flex items-center overflow-hidden">
+          <canvas id="split-canvas" class="w-full h-full block cursor-pointer"></canvas>
+        </div>
+
+      </div>
+
+      <!-- Current Action Subtext -->
+      <div class="mt-2.5 flex items-center justify-between px-1 text-xs font-mono">
+        <span class="text-slate-400 flex items-center gap-2">
+          Floor Status: 
+          <span id="current-action-badge" class="text-emerald-400 font-bold">Targeted green cash rain ready. Click scenario buttons to see targeted trajectory!</span>
+        </span>
+        <span class="text-slate-500 text-[11px] hidden sm:block">Click floor to run trade</span>
+      </div>
+    </div>
+
+    <!-- SQUAD TARGETING BREAKDOWN -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      
+      <!-- SQUAD 1 -->
+      <div class="bg-slate-900/80 border border-amber-500/30 rounded-lg p-3 space-y-1">
+        <div class="flex items-center gap-2 text-amber-400 font-semibold text-xs font-mono">
+          <i class="fa-brands fa-bitcoin"></i> Desks 1 & 2: Bitcoin Squad (Alex & Maya)
+        </div>
+        <p class="text-xs text-slate-300">
+          When BTC wins, Kalshi hurls long-range green dollar cash all the way to Desks 1 & 2 while they cheer! When BTC loses, no cash lands on them; they sit researching.
+        </p>
+      </div>
+
+      <!-- SQUAD 2 -->
+      <div class="bg-slate-900/80 border border-indigo-500/30 rounded-lg p-3 space-y-1">
+        <div class="flex items-center gap-2 text-indigo-400 font-semibold text-xs font-mono">
+          <i class="fa-brands fa-ethereum"></i> Desks 3 & 4: Ethereum Squad (Marcus & Leo)
+        </div>
+        <p class="text-xs text-slate-300">
+          When ETH wins, Kalshi sprays green cash over Desks 3 & 4 while they cheer! When ETH loses, no cash lands on them; they sit researching.
+        </p>
+      </div>
+
+      <!-- SQUAD 3 -->
+      <div class="bg-slate-900/80 border border-emerald-500/30 rounded-lg p-3 space-y-1">
+        <div class="flex items-center gap-2 text-emerald-400 font-semibold text-xs font-mono">
+          <i class="fa-solid fa-trophy"></i> Both Win: Full Floor Shower
+        </div>
+        <p class="text-xs text-slate-300">
+          When both settle as wins, current celebration is preserved: continuous green cash rains across the entire floor while all 4 quants celebrate together!
+        </p>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    const canvas = document.getElementById('split-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let dpr = window.devicePixelRatio || 1;
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const FLOOR_Y = 39;
+    const HUMAN_BASE_Y = 29;
+
+    // 5 Characters:
+    // 0: Alex (BTC Squad)
+    // 1: Maya (BTC Squad)
+    // 2: Marcus (ETH Squad)
+    // 3: Leo (ETH Squad)
+    // 4: Sam (Kalshi Market Maker - Facing Left)
+    const humans = [
+      { id: 0, name: 'Alex', squad: 'BTC', x: 0, baseY: HUMAN_BASE_Y, hairColor: '#451a03', skinColor: '#fbd4b4', shirtColor: '#0284c7', pantsColor: '#1e293b', shoeColor: '#38bdf8', state: 'at_desk', tick: 0, carryingAsset: null, jump: 0, blinkTimer: 0, facing: 'right' },
+      { id: 1, name: 'Maya', squad: 'BTC', x: 0, baseY: HUMAN_BASE_Y, hairColor: '#b45309', skinColor: '#fde047', shirtColor: '#d97706', pantsColor: '#334155', shoeColor: '#fbbf24', state: 'at_desk', tick: 0, carryingAsset: null, jump: 0, blinkTimer: 0, facing: 'right', hasGlasses: true },
+      { id: 2, name: 'Marcus', squad: 'ETH', x: 0, baseY: HUMAN_BASE_Y, hairColor: '#1e1b4b', skinColor: '#fca5a5', shirtColor: '#f8fafc', tieColor: '#6366f1', pantsColor: '#0f172a', shoeColor: '#4f46e5', state: 'at_desk', tick: 0, carryingAsset: null, jump: 0, blinkTimer: 0, facing: 'right' },
+      { id: 3, name: 'Leo', squad: 'ETH', x: 0, baseY: HUMAN_BASE_Y, hairColor: '#0f172a', skinColor: '#fed7aa', shirtColor: '#818cf8', pantsColor: '#1e1b4b', shoeColor: '#c084fc', state: 'at_desk', tick: 0, carryingAsset: null, jump: 0, blinkTimer: 0, facing: 'right' },
+      { id: 4, name: 'Sam', squad: 'KALSHI', x: 0, baseY: HUMAN_BASE_Y, hairColor: '#eab308', skinColor: '#ffedd5', shirtColor: '#047857', pantsColor: '#064e3b', shoeColor: '#10b981', state: 'at_desk', tick: 0, carryingAsset: null, jump: 0, blinkTimer: 0, facing: 'left', hasHeadset: true }
+    ];
+
+    let particles = [];
+    let floatingCash = []; // All cash is green dollar bills & green coin tokens
+    let bgTick = 0;
+    let currentScenario = 'btc_win_eth_loss';
+    let cashRainInterval = null;
+
+    function initLayout() {
+      const w = canvas.width / dpr;
+      const step = w / 5;
+      humans[0].stationX = step * 0.45;
+      humans[1].stationX = step * 1.35;
+      humans[2].stationX = step * 2.25;
+      humans[3].stationX = step * 3.15;
+      humans[4].stationX = step * 4.25;
+
+      humans.forEach(h => {
+        h.x = h.stationX;
+        h.baseY = HUMAN_BASE_Y;
+      });
+    }
+    initLayout();
+    window.addEventListener('resize', initLayout);
+
+    // Main Render Loop
+    function render() {
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+      ctx.clearRect(0, 0, w, h);
+      bgTick += 0.05;
+
+      // 1. WALL STREET TICKER WALL BACKGROUND
+      drawWallStreetBackground(w, h);
+
+      // 2. Floor Line at 39px
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, FLOOR_Y);
+      ctx.lineTo(w, FLOOR_Y);
+      ctx.stroke();
+
+      // 3. Draw Desks
+      for (let i = 0; i < 4; i++) {
+        drawSquadTradingDesk(humans[i].stationX, 31, humans[i]);
+      }
+      drawKalshiBrokerDesk(humans[4].stationX, 31, humans[4]);
+
+      // 4. Update & Draw Humans
+      humans.forEach(p => {
+        p.tick += 0.09;
+        p.blinkTimer += 0.03;
+        updateHuman(p);
+        drawHumanFigure(p);
+      });
+
+      // 5. ALL CASH IS GREEN: Render Green Bills & Green Tokens on Winners Only
+      for (let i = floatingCash.length - 1; i >= 0; i--) {
+        const c = floatingCash[i];
+        c.x += c.vx;
+        c.y += c.vy;
+        c.vy += 0.14; // gravity
+        if (c.y > FLOOR_Y - 1) {
+          c.y = FLOOR_Y - 1;
+          c.vy = -c.vy * 0.4;
+        }
+        c.alpha -= 0.012;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, c.alpha);
+        if (c.isBill) {
+          // Crisp Green Dollar Bill ($)
+          ctx.fillStyle = '#10b981';
+          ctx.strokeStyle = '#047857';
+          ctx.lineWidth = 0.6;
+          roundRect(ctx, c.x - 4, c.y - 2, 8, 4, 0.8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 3.5px sans-serif';
+          ctx.fillText('$', c.x - 1, c.y + 1);
+        } else {
+          // Emerald Cash Coin ($)
+          ctx.fillStyle = '#34d399';
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#064e3b';
+          ctx.font = 'bold 4.5px sans-serif';
+          ctx.fillText('$', c.x - 1.2, c.y + 1.2);
+        }
+        ctx.restore();
+
+        if (c.alpha <= 0) floatingCash.splice(i, 1);
+      }
+
+      // 6. Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.alpha -= 0.035;
+        ctx.fillStyle = pt.color;
+        ctx.globalAlpha = Math.max(0, pt.alpha);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        if (pt.alpha <= 0) particles.splice(i, 1);
+      }
+
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+
+    // WALL STREET BACKGROUND
+    function drawWallStreetBackground(w, h) {
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, w, FLOOR_Y);
+
+      // Top Wall-Mounted LED Stock Ticker Ribbon
+      ctx.fillStyle = '#020610';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 0.8;
+      ctx.fillRect(8, 2, w - 16, 10);
+      ctx.strokeRect(8, 2, w - 16, 10);
+
+      // Scrolling Ticker Text
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(8, 2, w - 16, 10);
+      ctx.clip();
+
+      const scrollOffset = (bgTick * 22) % 320;
+      ctx.font = 'bold 6.5px monospace';
+      
+      const tickerItems = [
+        { sym: 'BTC', tag: 'SQUAD', up: true },
+        { sym: 'ETH', tag: 'SQUAD', up: true },
+        { sym: 'KALSHI', tag: 'ACTIVE', up: true },
+        { sym: 'ORDERBOOK', tag: 'SYNCD', up: true },
+        { sym: 'SPY', tag: 'BULL', up: true },
+        { sym: 'NASDAQ', tag: 'BULL', up: true }
+      ];
+
+      let curX = 12 - scrollOffset;
+      for (let repeat = 0; repeat < 3; repeat++) {
+        tickerItems.forEach(item => {
+          ctx.fillStyle = item.up ? '#10b981' : '#f43f5e';
+          ctx.fillText(`${item.sym} ${item.tag} ${item.up ? '▲' : '▼'}`, curX, 9.5);
+          curX += ctx.measureText(`${item.sym} ${item.tag} ▲`).width + 16;
+        });
+      }
+      ctx.restore();
+
+      // Market Clocks
+      ctx.fillStyle = '#64748b';
+      ctx.font = '4.5px monospace';
+      ctx.fillText('NYC', 20, 18);
+      ctx.fillText('LON', 120, 18);
+      ctx.fillText('TKO', 220, 18);
+    }
+
+    // DRAWING DESKS: Asset-branded for BTC (Desks 1-2) vs ETH (Desks 3-4)
+    function drawSquadTradingDesk(x, y, person) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      const isBtc = person.squad === 'BTC';
+      const trimColor = isBtc ? '#f59e0b' : '#6366f1';
+
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      roundRect(ctx, -13, 0, 26, 7, 1.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = trimColor;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(12, 0);
+      ctx.stroke();
+
+      // Monitor 1: Primary Asset Chart
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = trimColor;
+      ctx.lineWidth = 0.8;
+      roundRect(ctx, -11, -9, 10, 8, 1);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = trimColor;
+      ctx.font = 'bold 5px sans-serif';
+      ctx.fillText(isBtc ? '₿' : 'Ξ', -10, -7.5);
+
+      // Mini sparkline
+      ctx.strokeStyle = trimColor;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-9, -3);
+      ctx.lineTo(-6, -6);
+      ctx.lineTo(-3, -4);
+      ctx.lineTo(-1, -7);
+      ctx.stroke();
+
+      // Monitor 2: Secondary terminal
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#475569';
+      roundRect(ctx, 2, -9, 8, 8, 1);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(3, -6, 6, 1);
+      ctx.fillRect(3, -4, 4, 1);
+
+      // Keyboard
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-4, 2, 8, 2);
+
+      ctx.restore();
+    }
+
+    // KALSHI BROKER DESK
+    function drawKalshiBrokerDesk(x, y, person) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = '#064e3b';
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 1;
+      roundRect(ctx, -14, 0, 28, 7, 1.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#022c22';
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 0.8;
+      roundRect(ctx, -9, -9, 14, 8, 1);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 4.5px monospace';
+      ctx.fillText('KALSHI', -7, -4);
+
+      // Cash Dispenser Slot
+      ctx.fillStyle = '#10b981';
+      ctx.fillRect(-13, 3, 6, 2.5);
+
+      ctx.restore();
+    }
+
+    // DRAWING THE HUMAN FIGURE
+    function drawHumanFigure(p) {
+      ctx.save();
+      const currentY = p.baseY - p.jump;
+      ctx.translate(p.x, currentY);
+
+      if (p.facing === 'left') {
+        ctx.scale(-1, 1);
+      }
+
+      const isWalking = p.state === 'walking';
+      const isUpset = p.state === 'upset' || p.state === 'researching';
+      const bob = isWalking ? Math.sin(p.tick * 7) * 1.8 : Math.sin(p.tick * 2.5) * 0.8;
+      const legWalkAngle = isWalking ? Math.sin(p.tick * 7) * 4.5 : 0;
+
+      // 1. SNEAKERS
+      ctx.fillStyle = p.shoeColor;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 0.6;
+      roundRect(ctx, -4.5 - legWalkAngle, 7.5, 4.5, 2.2, 1);
+      ctx.fill();
+      ctx.stroke();
+      roundRect(ctx, 0.5 + legWalkAngle, 7.5, 4.5, 2.2, 1);
+      ctx.fill();
+      ctx.stroke();
+
+      // 2. TROUSERS
+      ctx.fillStyle = p.pantsColor;
+      ctx.beginPath();
+      ctx.rect(-3.5, 3, 2.5, 5);
+      ctx.rect(1, 3, 2.5, 5);
+      ctx.fill();
+
+      // 3. TORSO
+      ctx.fillStyle = p.shirtColor;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 0.8;
+      roundRect(ctx, -5.5, -4.5 + bob, 11, 8.5, 1.5);
+      ctx.fill();
+      ctx.stroke();
+
+      if (p.tieColor) {
+        ctx.fillStyle = p.tieColor;
+        ctx.beginPath();
+        ctx.moveTo(-1, -4 + bob);
+        ctx.lineTo(1, -4 + bob);
+        ctx.lineTo(1.5, 0 + bob);
+        ctx.lineTo(0, 2 + bob);
+        ctx.lineTo(-1.5, 0 + bob);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 4. ARMS & HANDS
+      ctx.strokeStyle = p.shirtColor;
+      ctx.lineWidth = 1.6;
+      if (isWalking && p.carryingAsset) {
+        ctx.beginPath();
+        ctx.moveTo(-3, -2 + bob);
+        ctx.lineTo(3, 1 + bob);
+        ctx.moveTo(3, -2 + bob);
+        ctx.lineTo(4, 1 + bob);
+        ctx.stroke();
+
+        ctx.fillStyle = p.skinColor;
+        ctx.beginPath();
+        ctx.arc(3.5, 1 + bob, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.state === 'at_desk' || isUpset) {
+        const speedMultiplier = isUpset ? 18 : 12;
+        const typeOffset = Math.sin(p.tick * speedMultiplier) * 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-3, -2 + bob);
+        ctx.lineTo(-2, 1 + typeOffset);
+        ctx.moveTo(3, -2 + bob);
+        ctx.lineTo(2, 1 - typeOffset);
+        ctx.stroke();
+
+        ctx.fillStyle = p.skinColor;
+        ctx.beginPath();
+        ctx.arc(-2, 1 + typeOffset, 1.1, 0, Math.PI * 2);
+        ctx.arc(2, 1 - typeOffset, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.state === 'celebrating') {
+        ctx.beginPath();
+        ctx.moveTo(-3, -2 + bob);
+        ctx.lineTo(-5, -10 + bob);
+        ctx.moveTo(3, -2 + bob);
+        ctx.lineTo(5, -10 + bob);
+        ctx.stroke();
+
+        ctx.fillStyle = p.skinColor;
+        ctx.beginPath();
+        ctx.arc(-5, -10 + bob, 1.2, 0, Math.PI * 2);
+        ctx.arc(5, -10 + bob, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.state === 'dispensing') {
+        const tossOffset = Math.sin(p.tick * 10) * 4;
+        ctx.beginPath();
+        ctx.moveTo(3, -2 + bob);
+        ctx.lineTo(5 + tossOffset, 1 - tossOffset * 0.5 + bob);
+        ctx.stroke();
+        ctx.fillStyle = p.skinColor;
+        ctx.beginPath();
+        ctx.arc(5 + tossOffset, 1 - tossOffset * 0.5 + bob, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 5. NECK & HEAD
+      ctx.fillStyle = p.skinColor;
+      ctx.fillRect(-1.5, -6 + bob, 3, 2);
+      roundRect(ctx, -5, -13.5 + bob, 10, 8, 2.5);
+      ctx.fill();
+
+      // 6. HAIR
+      ctx.fillStyle = p.hairColor;
+      ctx.beginPath();
+      ctx.arc(0, -12 + bob, 5.2, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(-5.2, -12 + bob, 1.8, 3.5);
+      if (p.name === 'Maya') {
+        ctx.beginPath();
+        ctx.arc(-5.5, -9 + bob, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 7. EYES & EXPRESSION
+      const isBlinking = (Math.sin(p.blinkTimer * 3) > 0.94);
+      if (isBlinking) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-2.5, -9.5 + bob, 2, 0.6);
+        ctx.fillRect(1, -9.5 + bob, 2, 0.6);
+      } else if (p.state === 'celebrating') {
+        ctx.font = 'bold 6px sans-serif';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText('^', -2, -8 + bob);
+        ctx.fillText('^', 1.5, -8 + bob);
+      } else if (isUpset) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-2.5, -9 + bob, 2, 1.2);
+        ctx.fillRect(1, -9 + bob, 2, 1.2);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(-3, -11 + bob);
+        ctx.lineTo(-0.5, -10 + bob);
+        ctx.moveTo(3, -11 + bob);
+        ctx.lineTo(0.5, -10 + bob);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-3, -10 + bob, 2.2, 2);
+        ctx.fillRect(1, -10 + bob, 2.2, 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-2.2, -9.5 + bob, 1.2, 1.2);
+        ctx.fillRect(1.8, -9.5 + bob, 1.2, 1.2);
+      }
+
+      if (p.hasGlasses) {
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(-3.5, -10.5 + bob, 3, 2.5);
+        ctx.strokeRect(0.5, -10.5 + bob, 3, 2.5);
+        ctx.beginPath();
+        ctx.moveTo(-0.5, -9.2 + bob);
+        ctx.lineTo(0.5, -9.2 + bob);
+        ctx.stroke();
+      }
+
+      if (p.hasHeadset) {
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(0, -12 + bob, 5.5, Math.PI, 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(4, -11 + bob);
+        ctx.lineTo(7, -8 + bob);
+        ctx.stroke();
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.arc(7, -8 + bob, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Mouth
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      if (p.state === 'celebrating') {
+        ctx.arc(0, -7.5 + bob, 1.5, 0, Math.PI);
+      } else if (isUpset) {
+        ctx.arc(0, -6.5 + bob, 1.4, Math.PI + 0.2, -0.2); // Frown
+      } else {
+        ctx.arc(0, -7.5 + bob, 1.5, 0.2, Math.PI - 0.2);
+      }
+      ctx.stroke();
+
+      // 8. ASSET DOSSIER
+      if (p.carryingAsset) {
+        const isBtc = p.carryingAsset === 'BTC';
+        ctx.save();
+        ctx.translate(3.5, 0 + bob);
+        ctx.fillStyle = isBtc ? '#f59e0b' : '#6366f1';
+        ctx.shadowColor = isBtc ? '#fbbf24' : '#818cf8';
+        ctx.shadowBlur = 6;
+        roundRect(ctx, -2, -4, 7, 9, 1.5);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 5.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(isBtc ? '₿' : 'Ξ', 1.5, 2.5);
+        ctx.shadowBlur = 0;
+        ctx.restore();
+      }
+
+      // 9. THOUGHT BUBBLES
+      if (p.state === 'celebrating') {
+        const text = p.id === 4 ? 'HAHA! 💰' : `${p.squad} WIN! 🎉`;
+        drawThoughtBubble(ctx, 0, -17 + bob, text, '#fbbf24', p.facing);
+      } else if (isUpset) {
+        drawThoughtBubble(ctx, 0, -17 + bob, `${p.squad} TUNE 📈`, '#f59e0b', p.facing);
+      } else if (p.state === 'dispensing') {
+        drawThoughtBubble(ctx, 0, -17 + bob, 'PAYOUT 💵', '#10b981', p.facing);
+      } else if (p.state === 'filling') {
+        drawThoughtBubble(ctx, 0, -17 + bob, `${p.carryingAsset} FILLED!`, '#10b981', p.facing);
+      } else if (p.state === 'spotted') {
+        const sym = p.carryingAsset === 'BTC' ? '! ₿ BUY' : '! Ξ BUY';
+        drawThoughtBubble(ctx, 0, -17 + bob, sym, p.carryingAsset === 'BTC' ? '#fbbf24' : '#818cf8', p.facing);
+      }
+
+      ctx.restore();
+    }
+
+    function drawThoughtBubble(ctx, x, y, text, color, facing) {
+      ctx.save();
+      if (facing === 'left') {
+        ctx.scale(-1, 1);
+      }
+      ctx.font = 'bold 6.5px monospace';
+      const textWidth = ctx.measureText(text).width;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 0.8;
+      roundRect(ctx, x - textWidth / 2 - 3, y - 6, textWidth + 6, 8, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    }
+
+    function updateHuman(p) {
+      if (p.state === 'walking') {
+        const speed = 1.4;
+        if (p.x < p.walkTarget) {
+          p.x = Math.min(p.walkTarget, p.x + speed);
+        } else if (p.x > p.walkTarget) {
+          p.x = Math.max(p.walkTarget, p.x - speed);
+        }
+
+        if (Math.abs(p.x - p.walkTarget) < 0.5) {
+          p.x = p.walkTarget;
+          onWalkComplete(p);
+        }
+      } else if (p.state === 'celebrating') {
+        p.jump = Math.abs(Math.sin(p.tick * 6)) * 6.5;
+      } else {
+        p.jump = 0;
+      }
+    }
+
+    function onWalkComplete(p) {
+      const asset = p.carryingAsset;
+
+      // When ANY of the 4 traders reaches Kalshi's desk (on the far right):
+      if (p.id < 4 && Math.abs(p.x - p.stationX) > 20) {
+        // Hand off order directly to Kalshi!
+        p.carryingAsset = null;
+        spawnSparks(humans[4].x - 6, humans[4].baseY, asset === 'BTC' ? '#fbbf24' : '#818cf8');
+        setAction(`${p.name} delivered [${asset}] order directly to Kalshi! Returning to desk...`);
+
+        // Immediately start walking all the way back to their home desk!
+        p.walkTarget = p.stationX;
+        p.state = 'walking';
+
+        onLegFilled(asset);
+      } else if (p.x === p.stationX) {
+        p.state = 'at_desk';
+      }
+    }
+
+    function roundRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x + radius, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function spawnSparks(x, y, color) {
+      for (let i = 0; i < 5; i++) {
+        particles.push({
+          x: x, y: y,
+          vx: (Math.random() - 0.5) * 3,
+          vy: (Math.random() - 0.5) * 3,
+          size: Math.random() * 2 + 1,
+          color: color,
+          alpha: 1
+        });
+      }
+    }
+
+    // TARGETED GREEN CASH DISPENSER: Throws green cash strictly towards the winning squad's station!
+    function throwTargetedGreenCash(x, y, targetStation) {
+      // If targetStation === 'BTC', throw with higher leftward velocity to reach Desks 1 & 2!
+      // If targetStation === 'ETH', throw with medium leftward velocity to land directly on Desks 3 & 4!
+      // If targetStation === 'BOTH', throw across full floor!
+      let minVx = -4.5;
+      let maxVx = -1.2;
+
+      if (targetStation === 'BTC') {
+        minVx = -5.8;
+        maxVx = -3.8; // Far trajectory over to Desks 1 & 2
+      } else if (targetStation === 'ETH') {
+        minVx = -3.4;
+        maxVx = -1.5; // Near trajectory right over Desks 3 & 4
+      } else if (targetStation === 'BOTH') {
+        minVx = -5.5;
+        maxVx = -1.4; // Full spread
+      }
+
+      for (let i = 0; i < 6; i++) {
+        floatingCash.push({
+          x: x - 6, y: y,
+          vx: (Math.random() * (maxVx - minVx) + minVx),
+          vy: -Math.random() * 4.5 - 2,
+          isBill: (Math.random() > 0.35), // All are green bills or green dollar tokens
+          alpha: 1
+        });
+      }
+    }
+
+    // TRIGGER SCENARIOS: ALL 4 TRADERS MAKE DIRECT TRIPS TO KALSHI MARKET MAKER
+    function triggerSplitScenario(scenario) {
+      currentScenario = scenario;
+      if (cashRainInterval) {
+        clearInterval(cashRainInterval);
+        cashRainInterval = null;
+      }
+
+      const ind = document.getElementById('scenario-indicator');
+      if (scenario === 'btc_win_eth_loss') {
+        ind.innerText = 'Active Scenario: ₿ BTC Squad WINS (Green Cash to Desks 1 & 2) / Ξ ETH Squad Studies';
+        ind.className = 'text-amber-400 font-mono text-[10px]';
+      } else if (scenario === 'btc_loss_eth_win') {
+        ind.innerText = 'Active Scenario: ₿ BTC Squad Studies / Ξ ETH Squad WINS (Green Cash to Desks 3 & 4)';
+        ind.className = 'text-indigo-400 font-mono text-[10px]';
+      } else if (scenario === 'both_win') {
+        ind.innerText = 'Active Scenario: BOTH SQUADS WIN! Continuous green cash rains across whole floor!';
+        ind.className = 'text-emerald-400 font-mono text-[10px]';
+      } else if (scenario === 'both_loss') {
+        ind.innerText = 'Active Scenario: BOTH SQUADS LOSE! No cash thrown; all 4 quants study at desks.';
+        ind.className = 'text-rose-400 font-mono text-[10px]';
+      }
+
+      setAction('ALL 4 TRADERS ACTIVE: Everyone carrying orders directly to the Kalshi Market Maker!');
+
+      // Bot 0: Alex (BTC Squad) grabs BTC and walks all the way to Kalshi desk
+      const alex = humans[0];
+      alex.state = 'spotted';
+      alex.carryingAsset = 'BTC';
+      spawnSparks(alex.x, alex.baseY, '#fbbf24');
+      setTimeout(() => {
+        alex.state = 'walking';
+        alex.walkTarget = humans[4].stationX - 32;
+      }, 200);
+
+      // Bot 2: Marcus (ETH Squad) grabs ETH and walks all the way to Kalshi desk
+      const marcus = humans[2];
+      marcus.state = 'spotted';
+      marcus.carryingAsset = 'ETH';
+      spawnSparks(marcus.x, marcus.baseY, '#818cf8');
+      setTimeout(() => {
+        marcus.state = 'walking';
+        marcus.walkTarget = humans[4].stationX - 24;
+      }, 350);
+
+      // Bot 1: Maya (BTC Squad) grabs secondary BTC tranche & walks to Kalshi desk
+      const maya = humans[1];
+      maya.state = 'spotted';
+      maya.carryingAsset = 'BTC';
+      spawnSparks(maya.x, maya.baseY, '#fbbf24');
+      setTimeout(() => {
+        maya.state = 'walking';
+        maya.walkTarget = humans[4].stationX - 16;
+      }, 550);
+
+      // Bot 3: Leo (ETH Squad) grabs secondary ETH tranche & walks to Kalshi desk
+      const leo = humans[3];
+      leo.state = 'spotted';
+      leo.carryingAsset = 'ETH';
+      spawnSparks(leo.x, leo.baseY, '#818cf8');
+      setTimeout(() => {
+        leo.state = 'walking';
+        leo.walkTarget = humans[4].stationX - 10;
+      }, 700);
+    }
+
+    let fillsCount = 0;
+    function onLegFilled(asset) {
+      humans[4].carryingAsset = null;
+      humans[4].state = 'at_desk';
+      fillsCount++;
+
+      // When all 4 orders are filled, wait for all 4 traders to return to their desks
+      if (fillsCount >= 4) {
+        fillsCount = 0;
+        checkReturnToDesks();
+      }
+    }
+
+    function checkReturnToDesks() {
+      // ALL 4 TRADERS (Alex, Maya, Marcus, Leo) must finish walking back to their stationX before outcome begins!
+      const stillWalking = humans.slice(0, 4).some(h => h.state === 'walking' || Math.abs(h.x - h.stationX) > 2);
+      if (stillWalking) {
+        setTimeout(checkReturnToDesks, 100);
+      } else {
+        // Guarantee everyone is seated at their exact desk coordinate before celebration!
+        for (let i = 0; i < 4; i++) {
+          humans[i].state = 'at_desk';
+          humans[i].x = humans[i].stationX;
+        }
+        setTimeout(() => {
+          resolveSplitOutcomes();
+        }, 300);
+      }
+    }
+
+    // RESOLVE ASSET OUTCOMES: ALL CASH IS GREEN AND THROWN ONLY ON WINNERS!
+    function resolveSplitOutcomes() {
+      const btcWon = (currentScenario === 'btc_win_eth_loss' || currentScenario === 'both_win');
+      const ethWon = (currentScenario === 'btc_loss_eth_win' || currentScenario === 'both_win');
+
+      // 1. BTC SQUAD REACTION (Alex: 0, Maya: 1)
+      if (btcWon) {
+        humans[0].state = 'celebrating';
+        humans[1].state = 'celebrating';
+      } else {
+        humans[0].state = 'upset';
+        humans[1].state = 'upset';
+      }
+
+      // 2. ETH SQUAD REACTION (Marcus: 2, Leo: 3)
+      if (ethWon) {
+        humans[2].state = 'celebrating';
+        humans[3].state = 'celebrating';
+      } else {
+        humans[2].state = 'upset';
+        humans[3].state = 'upset';
+      }
+
+      // 3. TARGETED GREEN CASH THROWING:
+      if (btcWon && ethWon) {
+        // BOTH WIN: Current full floor green cash celebration preserved!
+        humans[4].state = 'dispensing';
+        setAction('FULL WIN: All 4 quants celebrate! Kalshi continuously flings green cash across whole floor! 🎉');
+        cashRainInterval = setInterval(() => {
+          throwTargetedGreenCash(humans[4].x, humans[4].baseY - 2, 'BOTH');
+        }, 250);
+      } else if (!btcWon && !ethWon) {
+        // BOTH LOSE: No cash thrown at all; Kalshi celebrates house margin!
+        humans[4].state = 'celebrating';
+        setAction('HOUSE SWEEP: No cash dispensed. Kalshi celebrates profit; quants study at desks 📈');
+      } else if (btcWon && !ethWon) {
+        // ONLY BTC WON: Green cash thrown EXCLUSIVELY on Desks 1 & 2 (Alex & Maya)!
+        humans[4].state = 'dispensing';
+        setAction('BTC WIN ONLY: Kalshi throws green cash strictly to Alex & Maya (Desks 1-2); Marcus & Leo study at desks.');
+        cashRainInterval = setInterval(() => {
+          throwTargetedGreenCash(humans[4].x, humans[4].baseY - 2, 'BTC');
+        }, 250);
+      } else if (!btcWon && ethWon) {
+        // ONLY ETH WON: Green cash thrown EXCLUSIVELY on Desks 3 & 4 (Marcus & Leo)!
+        humans[4].state = 'dispensing';
+        setAction('ETH WIN ONLY: Kalshi throws green cash strictly to Marcus & Leo (Desks 3-4); Alex & Maya study at desks.');
+        cashRainInterval = setInterval(() => {
+          throwTargetedGreenCash(humans[4].x, humans[4].baseY - 2, 'ETH');
+        }, 250);
+      }
+
+      // Return to neutral after 5.5s
+      setTimeout(() => {
+        if (cashRainInterval) {
+          clearInterval(cashRainInterval);
+          cashRainInterval = null;
+        }
+
+        humans.forEach(h => {
+          h.state = 'at_desk';
+          h.x = h.stationX; // Guarantee snap back to exact desk station
+          h.jump = 0;
+        });
+        setAction('Trading Floor Ready: Monitoring live BTC and ETH orderbooks...');
+      }, 5500);
+    }
+
+    function setAction(text) {
+      document.getElementById('current-action-badge').innerText = text;
+    }
+
+    canvas.addEventListener('click', () => {
+      triggerSplitScenario(currentScenario);
+    });
+  </script>
+
+</body>
+</html>

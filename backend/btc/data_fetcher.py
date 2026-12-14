@@ -9,6 +9,7 @@ Kalshi KXBTC15M contracts settle against the CF Benchmarks BRTI index. See READM
 
 import logging
 import os
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -74,7 +75,7 @@ def _fetch_from_coinbase(timeframe: str = "15m", limit: int = 300) -> pd.DataFra
     """Fetch candles from Coinbase Exchange API."""
     cfg = TIMEFRAMES.get(timeframe, TIMEFRAMES["15m"])
     url = "https://api.exchange.coinbase.com/products/BTC-USD/candles"
-    params = {"granularity": cfg["coinbase"]}
+    params = {"granularity": cfg["coinbase"], "_": int(time.time() // 2)}
     resp = _HTTP_SESSION.get(url, params=params, timeout=3)
     resp.raise_for_status()
     raw = resp.json()
@@ -183,6 +184,52 @@ def _fetch_from_yfinance(timeframe: str = "15m", limit: int = 300) -> pd.DataFra
 
 _historical_15m_cache = None
 
+
+def select_fresh_candles(
+    fetchers,
+    timeframe: str,
+    limit: int,
+    enforce_freshness: bool = True,
+    now_ts: Optional[float] = None,
+):
+    """Run candidate candle fetchers and skip stale 24/7 crypto feeds when a fresher provider exists."""
+    tf_sec = TIMEFRAMES.get(timeframe, TIMEFRAMES["15m"])["seconds"]
+    max_stale_sec = tf_sec + max(90, int(tf_sec * 0.25))
+    now_epoch = time.time() if now_ts is None else now_ts
+    min_required = min(limit, 10)
+    stale_best_df = None
+    stale_best_ts = -1
+    last_err = None
+    for name, fetcher in fetchers:
+        try:
+            df = fetcher()
+            if df is None or len(df) < min_required:
+                continue
+            last_ts = int(df["time"].iloc[-1])
+            age_sec = now_epoch - last_ts
+            if enforce_freshness and age_sec > max_stale_sec:
+                logger.warning(
+                    f"[DataFetcher] Skipping stale {name} {timeframe} candles "
+                    f"(age={int(age_sec)}s > {max_stale_sec}s); trying fallback..."
+                )
+                if last_ts > stale_best_ts:
+                    stale_best_df = df
+                    stale_best_ts = last_ts
+                continue
+            return df, name, None
+        except Exception as e:
+            last_err = e
+            continue
+    if stale_best_df is not None:
+        return stale_best_df, "stale_fallback", None
+    return None, None, last_err
+
+_btc_candles_cache: Dict[str, tuple] = {}
+_btc_candles_lock = threading.Lock()
+_btc_candles_inflight: Dict[str, threading.Lock] = {}
+_BTC_CANDLES_TTL = 2.5
+
+
 def fetch_candles(
     asset_or_tf: str = "15m",
     *args,
@@ -193,7 +240,7 @@ def fetch_candles(
 ) -> pd.DataFrame:
     """
     Fetch OHLCV candles for any timeframe (1m, 5m, 15m, 1h, 4h, 1d) and asset
-    (BTC, ETH, SOL, DOGE) with resilient multi-exchange fallback.
+    (BTC, SOL, DOGE) with resilient multi-exchange fallback and 2.5s singleflight cache (S6).
     """
     target_asset = "BTC"
     target_tf = "15m"
@@ -212,11 +259,11 @@ def fetch_candles(
 
     if timeframe:
         target_tf = str(timeframe).lower()
-        if asset_or_tf and str(asset_or_tf).upper() in ["BTC", "ETH", "SOL", "DOGE", "GOLD", "EURUSD", "GBPUSD", "AUDUSD", "USDJPY"]:
+        if asset_or_tf and str(asset_or_tf).upper() in ["BTC"]:
             target_asset = str(asset_or_tf).upper()
     else:
         # Check positional args
-        if str(asset_or_tf).upper() in ["BTC", "ETH", "SOL", "DOGE", "GOLD", "EURUSD", "GBPUSD", "AUDUSD", "USDJPY"]:
+        if str(asset_or_tf).upper() in ["BTC"]:
             target_asset = str(asset_or_tf).upper()
             if len(args) >= 1 and isinstance(args[0], str) and args[0].lower() in TIMEFRAMES:
                 target_tf = args[0].lower()
@@ -238,50 +285,78 @@ def fetch_candles(
 
     tf = target_tf if target_tf in TIMEFRAMES else "15m"
     limit = target_limit
+    force_refresh = bool(kwargs.get("force_refresh", False))
+    fetch_lim = max(limit, 300) if limit <= 300 else limit
+    cache_key = tf
+
+    # S6 fast-path: 2.5s thread-safe singleflight TTL cache for BTC candles
+    if not force_refresh and limit <= 300:
+        now_c = time.time()
+        with _btc_candles_lock:
+            hit = _btc_candles_cache.get(cache_key)
+            if hit and (now_c - hit[0]) < _BTC_CANDLES_TTL and len(hit[1]) >= min(limit, 10):
+                return hit[1].tail(limit).copy().reset_index(drop=True)
+            sf_lock = _btc_candles_inflight.setdefault(cache_key, threading.Lock())
+        with sf_lock:
+            now_c2 = time.time()
+            with _btc_candles_lock:
+                hit2 = _btc_candles_cache.get(cache_key)
+                if hit2 and (now_c2 - hit2[0]) < _BTC_CANDLES_TTL and len(hit2[1]) >= min(limit, 10):
+                    return hit2[1].tail(limit).copy().reset_index(drop=True)
+            fetchers = [
+                ("Coinbase", lambda: _fetch_from_coinbase(tf, fetch_lim)),
+                ("Kraken", lambda: _fetch_from_kraken(tf, fetch_lim)),
+                ("Binance.US", lambda: _fetch_from_binance_us(tf, fetch_lim)),
+                ("Yahoo Finance", lambda: _fetch_from_yfinance(tf, fetch_lim)),
+            ]
+            df, _provider, last_err = select_fresh_candles(fetchers, tf, fetch_lim, enforce_freshness=True)
+            if df is None:
+                with _btc_candles_lock:
+                    if hit2 is not None and not hit2[1].empty:
+                        return hit2[1].tail(limit).copy().reset_index(drop=True)
+                raise RuntimeError(f"All market data providers failed for timeframe {tf}. Last error: {last_err}")
+            df["datetime"] = pd.to_datetime(df["time"], unit="s", utc=True)
+            with _btc_candles_lock:
+                _btc_candles_cache[cache_key] = (time.time(), df)
+            return df.tail(limit).copy().reset_index(drop=True)
 
     fetchers = [
-        ("Coinbase", lambda: _fetch_from_coinbase(tf, limit)),
-        ("Kraken", lambda: _fetch_from_kraken(tf, limit)),
-        ("Binance.US", lambda: _fetch_from_binance_us(tf, limit)),
-        ("Yahoo Finance", lambda: _fetch_from_yfinance(tf, limit)),
+        ("Coinbase", lambda: _fetch_from_coinbase(tf, fetch_lim)),
+        ("Kraken", lambda: _fetch_from_kraken(tf, fetch_lim)),
+        ("Binance.US", lambda: _fetch_from_binance_us(tf, fetch_lim)),
+        ("Yahoo Finance", lambda: _fetch_from_yfinance(tf, fetch_lim)),
     ]
 
-    last_err = None
-    for name, fetcher in fetchers:
-        try:
-            df = fetcher()
-            min_required = min(limit, 10)
-            if df is not None and len(df) >= min_required:
-                import os
+    df, _provider, last_err = select_fresh_candles(fetchers, tf, fetch_lim, enforce_freshness=True)
+    if df is None:
+        raise RuntimeError(f"All market data providers failed for timeframe {tf}. Last error: {last_err}")
 
-                import pandas as pd
-                if tf == "15m":
-                    global _historical_15m_cache
-                    hist_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "historical_candles_btc_15m.csv")
-                    if os.path.exists(hist_path):
-                        try:
-                            if _historical_15m_cache is None:
-                                _historical_15m_cache = pd.read_csv(hist_path)
-                            
-                            df_combined = pd.concat([_historical_15m_cache, df], ignore_index=True)
-                            df_combined.drop_duplicates(subset=["time"], keep="last", inplace=True)
-                            df_combined.sort_values("time", inplace=True)
-                            
-                            if len(df_combined) > 20000:
-                                df_combined = df_combined.tail(20000)
-                            
-                            _historical_15m_cache = df_combined.copy() # update cache
-                            df = df_combined.tail(limit).reset_index(drop=True)
-                        except Exception as hist_err:
-                            pass # Just fall back to standard df if history file fails
-                            
-                df["datetime"] = pd.to_datetime(df["time"], unit="s", utc=True)
-                return df.tail(limit).reset_index(drop=True)
-        except Exception as e:
-            last_err = e
-            continue
+    # S6 fix: only concat 20,000-row historical CSV when caller actually requests deep history (limit > 300)
+    if tf == "15m" and limit > 300:
+        global _historical_15m_cache
+        hist_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "historical_candles_btc_15m.csv")
+        if os.path.exists(hist_path):
+            try:
+                if _historical_15m_cache is None:
+                    _historical_15m_cache = pd.read_csv(hist_path)
 
-    raise RuntimeError(f"All market data providers failed for timeframe {tf}. Last error: {last_err}")
+                df_combined = pd.concat([_historical_15m_cache, df], ignore_index=True)
+                df_combined.drop_duplicates(subset=["time"], keep="last", inplace=True)
+                df_combined.sort_values("time", inplace=True)
+
+                if len(df_combined) > 20000:
+                    df_combined = df_combined.tail(20000)
+
+                _historical_15m_cache = df_combined.copy()  # update cache
+                df = df_combined.tail(limit).reset_index(drop=True)
+            except Exception:
+                pass  # Just fall back to standard df if history file fails
+
+    df["datetime"] = pd.to_datetime(df["time"], unit="s", utc=True)
+    if limit <= 300:
+        with _btc_candles_lock:
+            _btc_candles_cache[cache_key] = (time.time(), df)
+    return df.tail(limit).reset_index(drop=True)
 
 
 # Backwards compatibility alias
@@ -547,12 +622,12 @@ _futures_lock = threading.Lock()
 
 def get_binance_futures_data(asset: str = "BTC") -> dict:
     """
-    Fetches live funding rate and open interest for the given asset (BTC, ETH, SOL, DOGE).
+    Fetches live funding rate and open interest for the given asset (BTC).
     Uses US-accessible OKX v5 public Swap API as primary with Binance Futures fallback.
     Cached for 10 seconds per asset.
     """
     a_up = str(asset or "BTC").upper().strip()
-    if a_up not in ("BTC", "ETH", "SOL", "DOGE"):
+    if a_up not in ("BTC",):
         a_up = "BTC"
     now = time.time()
     with _futures_lock:
@@ -941,14 +1016,36 @@ def get_live_15m_target_data(asset: str = "BTC") -> dict:
         last_5_targets = _target_cache[asset]["last_5_targets"]
         streak_summary = _target_cache[asset]["streak_summary"]
 
-    # Override with Kalshi Official Strike
+    # Override with Kalshi Official Strike (P0-15 fix: never overwrite an already-known official
+    # strike for this interval_id with synthetic spot price during transient 429s)
     kalshi_m = get_kalshi_15m_market(series_ticker=f"KX{asset}15M", force_refresh=needs_refresh)
     if kalshi_m:
         kalshi_m = dict(kalshi_m)
         kalshi_m["is_synthetic"] = (kalshi_m.get("status") == "synthetic") or (kalshi_m.get("source") == "Kalshi Synthetic")
     if kalshi_m and kalshi_m.get("target_price"):
-        target_price = float(kalshi_m["target_price"])
-        target_source = "Kalshi Official Strike" if not kalshi_m.get("is_synthetic") else "Simulated (Kalshi Offline)"
+        k_tp = float(kalshi_m["target_price"])
+        if not kalshi_m.get("is_synthetic"):
+            target_price = k_tp
+            target_source = "Kalshi Official Strike"
+            with _target_lock:
+                _target_cache[asset]["official_interval_id"] = interval_id
+                _target_cache[asset]["official_strike"] = k_tp
+                _target_cache[asset]["official_ticker"] = kalshi_m.get("ticker", "")
+        else:
+            with _target_lock:
+                _off_iv = _target_cache[asset].get("official_interval_id")
+                _off_st = _target_cache[asset].get("official_strike")
+                _off_tk = _target_cache[asset].get("official_ticker")
+            if _off_iv == interval_id and _off_st and float(_off_st) > 0:
+                target_price = float(_off_st)
+                target_source = "Kalshi Official Strike"
+                kalshi_m["target_price"] = target_price
+                kalshi_m["strike_price"] = target_price
+                if _off_tk:
+                    kalshi_m["ticker"] = _off_tk
+            else:
+                # Keep stable 15m open target_price instead of jumping with synthetic live spot
+                target_source = "Simulated (Kalshi Offline)"
 
     countdown = get_candle_countdown("15m", asset=asset)
     delta = round(curr_price - target_price, 2)
@@ -1000,18 +1097,18 @@ def get_coinbase_orderbook_imbalance(asset: str = "BTC", depth_percent: float = 
         depth_percent = float(asset)
         asset = "BTC"
     a_up = str(asset or "BTC").upper().strip()
-    if a_up not in ("BTC", "ETH", "SOL", "DOGE"):
+    if a_up not in ("BTC",):
         a_up = "BTC"
 
     now = time.time()
     with _ob_lock:
         entry = _ob_cache.get(a_up)
-        if entry and entry.get("data") is not None and (now - entry.get("time", 0.0)) < 4.0:
+        if entry and entry.get("data") is not None and (now - entry.get("time", 0.0)) < 15.0:
             return dict(entry["data"])
 
     try:
         url = f'https://api.exchange.coinbase.com/products/{a_up}-USD/book?level=2'
-        resp = _HTTP_SESSION.get(url, headers={'Accept': 'application/json'}, timeout=3)
+        resp = _HTTP_SESSION.get(url, headers={'Accept': 'application/json'}, timeout=(1.5, 1.5))
         if resp.status_code == 200:
             data = resp.json()
             bids = data.get('bids', [])

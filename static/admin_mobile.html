@@ -10,7 +10,7 @@
 
     <meta name="apple-mobile-web-app-capable" content="yes">
 
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
 
     <meta name="theme-color" content="#070b14">
 
@@ -242,7 +242,7 @@
 
             <!-- KPI STATS CARDS -->
 
-            <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
 
                 <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
 
@@ -265,6 +265,22 @@
                     <div class="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Live Trading</div>
 
                     <div id="kpiLiveTrading" class="text-lg font-bold font-mono text-amber-400 mt-0.5">--</div>
+
+                </div>
+
+                <div class="bg-slate-900/80 border border-purple-500/30 rounded-xl p-2.5">
+
+                    <div class="text-[10px] text-purple-400 font-medium uppercase tracking-wider">Active Ladders</div>
+
+                    <div id="kpiActiveLadders" class="text-lg font-bold font-mono text-purple-300 mt-0.5">--</div>
+
+                </div>
+
+                <div class="bg-slate-900/80 border border-emerald-500/30 rounded-xl p-2.5">
+
+                    <div class="text-[10px] text-emerald-400 font-medium uppercase tracking-wider">Ladder Bankroll</div>
+
+                    <div id="kpiLadderBankroll" class="text-lg font-bold font-mono text-emerald-400 mt-0.5">$0.00</div>
 
                 </div>
 
@@ -326,11 +342,20 @@
 
                 <div class="space-y-2">
 
-                    <div class="relative">
+                    <div class="flex items-center gap-2">
 
-                        <input type="text" id="userSearchInput" oninput="applyUserFilters()" placeholder="Search username, ID..." class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3.5 py-2 pl-9 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors">
+                        <div class="relative flex-1">
 
-                        <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                            <input type="text" id="userSearchInput" oninput="applyUserFilters()" placeholder="Search username, ID..." class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3.5 py-2 pl-9 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors">
+
+                            <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+
+                        </div>
+
+                        <button onclick="openCreateUserModal()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shrink-0 flex items-center gap-1 shadow-sm border border-indigo-400/40 transition-all">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                            <span>New User</span>
+                        </button>
 
                     </div>
 
@@ -349,6 +374,10 @@
                         <button onclick="setUserFilter('AI_ON')" id="fltAiOn" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white shrink-0">AI Active</button>
 
                         <button onclick="setUserFilter('AI_OFF')" id="fltAiOff" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white shrink-0">AI Paused</button>
+
+                        <button onclick="setUserFilter('LADDER')" id="fltLadder" class="px-2.5 py-1 rounded-lg bg-purple-900/30 border border-purple-500/30 text-purple-300 hover:text-white shrink-0">🪜 Active Ladder</button>
+
+                        <button onclick="setUserFilter('DISABLED')" id="fltDisabled" class="px-2.5 py-1 rounded-lg bg-rose-950/40 border border-rose-500/30 text-rose-300 hover:text-white shrink-0">🚫 Disabled</button>
 
                     </div>
 
@@ -466,6 +495,14 @@
 
                     </div>
 
+                    <!-- Universe Filters -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[10px] font-mono font-bold">
+                        <span class="text-slate-500 text-[9px] uppercase tracking-wider shrink-0">Universe:</span>
+                        <button onclick="setAuditUniverseFilter('ALL')" id="audUniALL" class="px-2 py-0.5 rounded-lg bg-indigo-600 text-white shrink-0">ALL</button>
+                        <button onclick="setAuditUniverseFilter('CRYPTO')" id="audUniCRYPTO" class="px-2 py-0.5 rounded-lg bg-slate-800 text-cyan-300 shrink-0">🪙 CRYPTO</button>
+                        <button onclick="setAuditUniverseFilter('SPORTS')" id="audUniSPORTS" class="px-2 py-0.5 rounded-lg bg-slate-800 text-emerald-300 shrink-0">🏈 SPORTS</button>
+                    </div>
+
                     <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-[10px] font-mono font-bold">
 
                         <button onclick="setAuditModeFilter('ALL')" id="audModeALL" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white shrink-0">All Modes</button>
@@ -574,7 +611,21 @@
 
         <div class="flex-1 overflow-y-auto px-4 py-3 space-y-4 pb-safe">
 
-            
+            <!-- OWNER QUICK COMMAND BAR -->
+            <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="impersonateSelectedUser()" class="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1 active:scale-95 transition-all">
+                    <span>🔑</span>
+                    <span>Login As</span>
+                </button>
+                <button type="button" id="edQuickCloseAllBtn" onclick="closeAllUserTradesAction('ALL')" class="py-2 px-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-[11px] font-bold flex items-center justify-center gap-1 active:scale-95 transition-all">
+                    <span>⚡</span>
+                    <span id="edQuickCloseAllLabel">Flatten (0)</span>
+                </button>
+                <button type="button" onclick="openUserTradesModal()" class="py-2 px-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold flex items-center justify-center gap-1 active:scale-95 transition-all">
+                    <span>📋</span>
+                    <span>Trades</span>
+                </button>
+            </div>
 
             <!-- DUAL ACCOUNT PERFORMANCE & BALANCES (PAPER & LIVE) -->
 
@@ -598,15 +649,17 @@
 
                     <div>
 
-                        <label class="text-[9px] text-slate-400 font-mono uppercase block mb-1">Paper Balance ($)</label>
+                        <label class="text-[9px] text-slate-400 font-mono uppercase block mb-1">Paper Balance ($ — preserves PnL)</label>
 
                         <div class="flex gap-1.5">
 
-                            <input type="number" id="ed_paper_balance" step="10" min="0" max="10000000" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-cyan-500">
+                            <input type="number" id="ed_paper_balance" step="10" min="0" max="10000000" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-cyan-500">
 
                             <button type="button" onclick="document.getElementById('ed_paper_balance').value = 500" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[9px] font-bold border border-slate-700">$500</button>
 
                             <button type="button" onclick="document.getElementById('ed_paper_balance').value = 5000" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[9px] font-bold border border-slate-700">$5k</button>
+
+                            <button type="button" onclick="setUserBalanceOnlyAction()" class="px-2.5 py-1 bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-200 rounded-lg text-[9px] font-bold border border-cyan-500/40 active:scale-95">Set</button>
 
                         </div>
 
@@ -696,7 +749,7 @@
 
             <div class="space-y-2">
 
-                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider font-mono">Account & Universe Configuration</div>
+                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider font-mono">Account, Role & Per-Universe Control</div>
 
                 <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
 
@@ -708,15 +761,13 @@
 
                             <select id="ed_trading_universe" class="w-full bg-slate-950 border border-indigo-500/40 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-cyan-400">
 
-                                <option value="FINANCIAL">CRYPTO/FOREX</option>
+                                <option value="CRYPTO">🪙 CRYPTO (15m Markets)</option>
 
-                                <option value="SPORTS">SPORTS (Sports & Props)</option>
+                                <option value="SPORTS">🏈 SPORTS (Ladders & Singles)</option>
 
-                                <option value="INVESTMENTS">INVESTMENTS (Stocks, ETFs & Options)</option>
+                                <option value="BOTH">⚡ BOTH (Crypto + Sports 24/7)</option>
 
-                                <option value="BOTH">BOTH (Simultaneous 24/7)</option>
-
-                                <option value="ALL">ALL (All Markets Unlocked)</option>
+                                <option value="ALL">🌐 ALL (Unrestricted)</option>
 
                             </select>
 
@@ -724,9 +775,9 @@
 
                         <div>
 
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Trading Mode</label>
+                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Master Trading Mode</label>
 
-                            <select id="ed_trading_mode" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-indigo-500">
+                            <select id="ed_trading_mode" onchange="syncMasterModeToUniverses(this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-indigo-500">
 
                                 <option value="PAPER">📄 PAPER (Simulation)</option>
 
@@ -738,7 +789,36 @@
 
                     </div>
 
+                    <!-- Per-Universe Independent Mode & AI Controls -->
+                    <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/80">
+                        <div class="bg-slate-950/80 border border-cyan-500/20 rounded-lg p-2.5 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-bold font-mono text-cyan-300">🪙 CRYPTO AI</span>
+                                <label class="ios-switch">
+                                    <input type="checkbox" id="ed_crypto_ai_enabled">
+                                    <span class="ios-slider"></span>
+                                </label>
+                            </div>
+                            <select id="ed_crypto_trading_mode" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono font-bold text-white focus:outline-none focus:border-cyan-400">
+                                <option value="PAPER">📄 PAPER</option>
+                                <option value="LIVE">⚡ LIVE</option>
+                            </select>
+                        </div>
 
+                        <div class="bg-slate-950/80 border border-emerald-500/20 rounded-lg p-2.5 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-bold font-mono text-emerald-300">🏈 SPORTS AI</span>
+                                <label class="ios-switch">
+                                    <input type="checkbox" id="ed_sports_ai_enabled">
+                                    <span class="ios-slider"></span>
+                                </label>
+                            </div>
+                            <select id="ed_sports_trading_mode" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono font-bold text-white focus:outline-none focus:border-emerald-400">
+                                <option value="PAPER">📄 PAPER</option>
+                                <option value="LIVE">⚡ LIVE</option>
+                            </select>
+                        </div>
+                    </div>
 
                     <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
 
@@ -762,7 +842,7 @@
 
                                 <div class="text-xs font-bold text-white">Active Login</div>
 
-                                <div class="text-[9px] text-slate-500 font-mono">Allow user auth</div>
+                                <div class="text-[9px] text-slate-500 font-mono">Suspend / allow auth</div>
 
                             </div>
 
@@ -778,265 +858,164 @@
 
                     </div>
 
+                    <!-- Force Password Reset & Rename Row -->
+                    <div class="pt-2 border-t border-slate-800/80 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-xs font-bold text-white">Force Password Reset</div>
+                                <div class="text-[9px] text-slate-500 font-mono">Require password change on next login</div>
+                            </div>
+                            <label class="ios-switch">
+                                <input type="checkbox" id="ed_must_reset_password">
+                                <span class="ios-slider"></span>
+                            </label>
+                        </div>
+
+                        <div id="edRenameRow" class="flex items-center gap-1.5 pt-1">
+                            <input type="text" id="ed_rename_username" placeholder="Username" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-indigo-500">
+                            <button type="button" id="edRenameBtn" onclick="renameUserAction()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[10px] font-bold active:scale-95 shrink-0">Rename</button>
+                        </div>
+                    </div>
+
                 </div>
 
             </div>
 
-
-
-            <!-- SPORTS UNIVERSE CONFIGURATION SECTION -->
-
+            <!-- 100% COMPOUNDING AUTO-SCALING CONTROL -->
             <div class="space-y-2">
-
-                <div class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider font-mono flex items-center justify-between">
-
-                    <span>🏆 Sports Universe Controls</span>
-
-                    <span class="text-[9px] text-slate-500">Active when Universe is SPORTS/BOTH/ALL</span>
-
+                <div class="text-[11px] font-bold text-amber-400 uppercase tracking-wider font-mono flex items-center justify-between">
+                    <span>🔥 100% Compounding Sizing</span>
+                    <span class="text-[9px] text-slate-500">Auto + Manual Crypto Trades</span>
                 </div>
-
-                <div class="bg-slate-900 border border-emerald-500/20 rounded-xl p-3 space-y-3">
-
-                    <div class="grid grid-cols-2 gap-3">
-
+                <div class="bg-slate-900 border border-amber-500/30 rounded-xl p-3 space-y-3">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800">
                         <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Sports Wager / Trade ($)</label>
-
-                            <input type="number" id="ed_sports_max_wager" step="1" min="1" max="1000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Min AI Confidence (%)</label>
-
-                            <input type="number" id="ed_min_sports_confidence" step="1" min="50" max="100" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                    </div>
-
-
-
-                    <div class="grid grid-cols-2 gap-3">
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Min Sports Edge (%)</label>
-
-                            <input type="number" id="ed_min_sports_edge" step="0.5" min="0" max="50" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Sports Max Daily Trades</label>
-
-                            <input type="number" id="ed_sports_max_daily_trades" step="1" min="1" max="500" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                    </div>
-
-
-
-                    <div class="grid grid-cols-2 gap-3">
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Sports Max Open Positions</label>
-
-                            <input type="number" id="ed_sports_max_open_trades" step="1" min="1" max="500" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Sports Max Daily Risk ($)</label>
-
-                            <input type="number" id="ed_sports_max_daily_risk" step="5" min="10" max="5000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                    </div>
-
-
-
-                    <div class="grid grid-cols-2 gap-3">
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Min Contract Price (0.01-0.99)</label>
-
-                            <input type="number" id="ed_sports_min_price" step="0.01" min="0.01" max="0.99" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Max Contract Price (0.01-0.99)</label>
-
-                            <input type="number" id="ed_sports_max_price" step="0.01" min="0.01" max="0.99" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                    </div>
-
-
-
-                    <div class="grid grid-cols-2 gap-3">
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Sports Strategy</label>
-
-                            <select id="ed_sports_strategy" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                                <option value="STANDARD">STANDARD</option>
-
-                                <option value="SURE_SHOT">SURE_SHOT</option>
-
-                                <option value="POWER_PARLAY">POWER_PARLAY</option>
-
-                                <option value="ULTRA_LOTTO">ULTRA_LOTTO</option>
-
-                            </select>
-
-                        </div>
-
-                        <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Max Parlay Legs</label>
-
-                            <input type="number" id="ed_sports_max_parlay_legs" step="1" min="2" max="30" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
-
-                        </div>
-
-                    </div>
-
-
-
-                    <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
-
-                        <div class="flex items-center justify-between">
-
-                            <div>
-
-                                <div class="text-xs font-bold text-emerald-300">Sports Take Profit</div>
-
-                                <div class="text-[9px] text-slate-500 font-mono">Early mid-game cashout</div>
-
+                            <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                                <span>Compounding Auto-Scaling</span>
+                                <span id="ed_compounding_badge" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">OFF</span>
                             </div>
-
-                            <label class="ios-switch">
-
-                                <input type="checkbox" id="ed_sports_tp_enabled">
-
-                                <span class="ios-slider"></span>
-
-                            </label>
-
+                            <div class="text-[10px] text-slate-400">Reinvests realized profit on wins; resets to base on loss</div>
                         </div>
+                        <label class="ios-switch">
+                            <input type="checkbox" id="ed_compounding_enabled">
+                            <span class="ios-slider"></span>
+                        </label>
+                    </div>
 
+                    <div class="grid grid-cols-3 gap-2">
                         <div>
-
-                            <label class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider block mb-1">Sports Take Profit (%)</label>
-
-                            <input type="number" id="ed_sports_tp_pct" step="1" min="1" max="500" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-emerald-400 focus:outline-none focus:border-emerald-500">
-
+                            <label class="text-[9px] text-amber-300 font-bold uppercase block mb-1">Max Cap ($)</label>
+                            <input type="number" id="ed_compounding_max_dollars" step="5" min="1" max="5000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400">
                         </div>
-
-                    </div>
-
-
-
-                    <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
-
-                        <div class="flex items-center justify-between">
-
-                            <div>
-
-                                <div class="text-xs font-bold text-cyan-300">Sports Kelly Sizing</div>
-
-                                <div class="text-[9px] text-slate-500 font-mono">Scale wager by edge</div>
-
-                            </div>
-
-                            <label class="ios-switch">
-
-                                <input type="checkbox" id="ed_sports_use_kelly">
-
-                                <span class="ios-slider"></span>
-
-                            </label>
-
-                        </div>
-
-                        <div class="flex items-center justify-between">
-
-                            <div>
-
-                                <div class="text-xs font-bold text-white">Include Live Events</div>
-
-                                <div class="text-[9px] text-slate-500 font-mono">In-game live odds</div>
-
-                            </div>
-
-                            <label class="ios-switch">
-
-                                <input type="checkbox" id="ed_sports_include_live">
-
-                                <span class="ios-slider"></span>
-
-                            </label>
-
-                        </div>
-
-                    </div>
-
-
-
-                    <div>
-
-                        <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Active Sports Leagues</label>
-
-                        <input type="text" id="ed_sports_active_leagues" placeholder="NFL,MLB,NHL,SOC,UFC,TEN,NPB/KBO" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500">
-
-                        <div class="text-[9px] text-slate-500 mt-1 font-mono">Supported: NFL, MLB, NHL, SOC, UFC, TEN, NPB/KBO</div>
-
-                    </div>
-
-
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-
                         <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Allowed Market Types</label>
-
-                            <input type="text" id="ed_sports_market_types" placeholder="GAME,SPREAD,TOTAL,PROP" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500">
-
+                            <label class="text-[9px] text-rose-300 font-bold uppercase block mb-1">Live Stake ($)</label>
+                            <input type="number" id="ed_compounding_current_size_live" step="0.5" min="0.5" max="5000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-rose-400">
                         </div>
-
                         <div>
-
-                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Allowed Player Props</label>
-
-                            <input type="text" id="ed_sports_active_props" placeholder="ANYTIME_TD,PASSING_YDS..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-purple-300 focus:outline-none focus:border-purple-500">
-
+                            <label class="text-[9px] text-cyan-300 font-bold uppercase block mb-1">Paper Stake ($)</label>
+                            <input type="number" id="ed_compounding_current_size_paper" step="0.5" min="0.5" max="5000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-cyan-400">
                         </div>
-
                     </div>
 
+                    <button type="button" onclick="resetUserCompoundingAction()" class="w-full py-1.5 px-3 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold font-mono active:scale-98 transition-all">
+                        ↺ Reset Live & Paper Compounded Stakes to Base Trade Size
+                    </button>
                 </div>
-
             </div>
 
 
 
-            <!-- Section: Primary Autonomous Toggles -->
+            <!-- SHADOW INCOME (DAILY VALUE SINGLES) CONFIGURATION -->
+            <div class="space-y-2">
+                <div class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider font-mono flex items-center justify-between">
+                    <span>☀️ Shadow Income (Daily Value Singles)</span>
+                    <span class="text-[9px] text-slate-500">Autonomous Top 10 Value Singles</span>
+                </div>
+                <div class="bg-slate-900 border border-emerald-500/30 rounded-xl p-3 space-y-3">
+                    <!-- Enable Autonomous Singles Switch -->
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+                        <div>
+                            <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                                <span>Autonomous Singles Trader</span>
+                                <span id="ed_shadow_income_status_badge" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">OFF</span>
+                            </div>
+                            <div class="text-[10px] text-slate-400">Executes high-edge single-leg picks independently of parlay ladders</div>
+                        </div>
+                        <label class="ios-switch">
+                            <input type="checkbox" id="ed_shadow_income_enabled">
+                            <span class="ios-slider"></span>
+                        </label>
+                    </div>
+
+                    <!-- Sizing Mode & Risk Parameters -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Sizing Mode</label>
+                            <select id="ed_shadow_income_sizing_mode" onchange="toggleShadowSizingInputs(this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-emerald-500">
+                                <option value="PERCENT">PERCENT (% of Bankroll)</option>
+                                <option value="FIXED">FIXED ($ Flat Dollar Size)</option>
+                            </select>
+                        </div>
+                        <div id="box_shadow_risk_pct">
+                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Risk % Per Trade</label>
+                            <input type="number" id="ed_shadow_income_risk_pct" step="0.5" min="0.5" max="25" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
+                            <span class="text-[9px] text-slate-500 font-mono">Dynamic % of user sports balance</span>
+                        </div>
+                        <div id="box_shadow_fixed_size" class="hidden">
+                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Fixed Trade Size ($)</label>
+                            <input type="number" id="ed_shadow_income_fixed_size" step="1" min="1" max="1000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
+                            <span class="text-[9px] text-slate-500 font-mono">Flat dollar size per single</span>
+                        </div>
+                    </div>
+
+                    <!-- Quantitative Filter Gates -->
+                    <div class="grid grid-cols-3 gap-2 pt-1">
+                        <div>
+                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Max Daily Trades</label>
+                            <input type="number" id="ed_shadow_income_max_daily_trades" step="1" min="1" max="100" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Min Confidence %</label>
+                            <input type="number" id="ed_shadow_income_min_confidence" step="1" min="50" max="100" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Min Edge %</label>
+                            <input type="number" id="ed_shadow_income_min_edge" step="0.5" min="0" max="50" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+
+                    <!-- Base Ladder / Sports Starting Wager -->
+                    <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-3">
+                        <div class="flex-1">
+                            <label class="text-[10px] text-purple-300 font-bold uppercase tracking-wider block mb-0.5">Ladder Starting Stake ($)</label>
+                            <div class="text-[9px] text-slate-500 font-mono">Base wager applied when resetting or initiating parlay challenges</div>
+                        </div>
+                        <div class="w-28 shrink-0">
+                            <input type="number" id="ed_sports_max_wager" step="1" min="1" max="1000" class="w-full bg-slate-950 border border-purple-500/40 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-purple-300 focus:outline-none focus:border-purple-400 text-right">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SPORTS PARLAY LADDER CHALLENGES & STEP PROGRESSION -->
+            <div class="space-y-2">
+                <div class="text-[11px] font-bold text-purple-400 uppercase tracking-wider font-mono flex items-center justify-between">
+                    <span>🪜 Sports Core Ladder Challenges</span>
+                    <span class="text-[9px] text-slate-500">Real-time Step Progression & Bankroll</span>
+                </div>
+                <div class="bg-slate-900 border border-purple-500/30 rounded-xl p-3 space-y-3" id="ladderPanelContainer">
+                    <!-- Ladder Switcher Tabs -->
+                    <div class="flex gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[10px] font-mono font-bold">
+                        <button type="button" onclick="selectLadderTypeTab('ROLLOVER_90')" id="ladTabROLLOVER_90" class="flex-1 py-1 rounded bg-indigo-600 text-white font-bold transition-all text-center">ROLLOVER 90 (20)</button>
+                        <button type="button" onclick="selectLadderTypeTab('SPEEDRUN_3H')" id="ladTabSPEEDRUN_3H" class="flex-1 py-1 rounded text-slate-400 hover:text-white transition-all text-center">SPEEDRUN 3H (5)</button>
+                        <button type="button" onclick="selectLadderTypeTab('STANDARD')" id="ladTabSTANDARD" class="flex-1 py-1 rounded text-slate-400 hover:text-white transition-all text-center">STANDARD (10)</button>
+                    </div>
+                    <!-- Live Ladder Details Body -->
+                    <div id="ladderDetailsContent" class="space-y-2.5">
+                        <div class="text-center py-4 text-slate-500 text-xs font-mono">Loading ladder challenge data...</div>
+                    </div>
+                </div>
+            </div>
 
             <div class="space-y-2">
 
@@ -1084,7 +1063,7 @@
 
                             </div>
 
-                            <div class="text-[10px] text-purple-300/70">Executes trades with Gemini reasoning every interval</div>
+                            <div class="text-[10px] text-purple-300/70">Deep Gemini reasoning on every 15m interval</div>
 
                         </div>
 
@@ -1115,6 +1094,30 @@
                         <label class="ios-switch">
 
                             <input type="checkbox" id="ed_edge_gate_enabled">
+
+                            <span class="ios-slider"></span>
+
+                        </label>
+
+                    </div>
+
+
+
+                    <!-- Smart AI Dynamic Exits -->
+
+                    <div class="flex items-center justify-between p-3">
+
+                        <div>
+
+                            <div class="text-xs font-bold text-white">Smart AI Dynamic Exits</div>
+
+                            <div class="text-[10px] text-slate-400">AI profit-taking / smart trail protection on open trades</div>
+
+                        </div>
+
+                        <label class="ios-switch">
+
+                            <input type="checkbox" id="ed_ai_dynamic_exits_enabled">
 
                             <span class="ios-slider"></span>
 
@@ -1342,7 +1345,7 @@
 
                             <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Target Assets</label>
 
-                            <input type="text" id="ed_target_asset" placeholder="e.g. BTC,ETH,SOL" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500">
+                            <input type="text" id="ed_target_asset" placeholder="e.g. BTC,SOL" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500">
 
                         </div>
 
@@ -1351,25 +1354,17 @@
                             <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">Model Choice</label>
 
                             <select id="ed_model_choice" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500">
-                                <option value="gemini-3.8-flash">⚡ gemini-3.8-flash (Deep Reasoning / CoT)</option>
-                                <option value="gemini-3.7-flash">🧠 gemini-3.7-flash (Hybrid Fast Thinking)</option>
-                                <option value="gemini-3.5-flash">🚀 gemini-3.5-flash (Low-Latency CoT)</option>
-                                <option value="gemini-flash-lite-latest">⚡ gemini-flash-lite (Ultra Fast)</option>
-
+                                <option value="shadow-ai">🧠 Shadow AI (Pure Quantitative Momentum Core)</option>
+                                <option value="gemini-3.5-flash-lite">⚡ Gemini Flash (Fast Multimodal &amp; 256 Thinking Tokens)</option>
+                                <option value="local-swarm-14b">🐝 Local Swarm Desk (Qwen-Trader-14B + L2 Flow)</option>
+                                <option value="qwen-trader-14b">🧠 Shadow_AI (Reasoning + VisionExpert VL)</option>
                                 <option value="Swarm">Swarm (Voting Ensemble: LightGBM, XGBoost, CatBoost)</option>
-
                                 <option value="ML_ENSEMBLE">ML_ENSEMBLE (Voting Classifier Ensemble)</option>
-
                                 <option value="RL_DQN">RL_DQN (Deep Q-Network)</option>
-
                                 <option value="RL_PRICED">RL_PRICED (Priced Q-Network)</option>
-
                                 <option value="XGBOOST">XGBOOST (Gradient Boosted Trees)</option>
-
                                 <option value="RANDOM_FOREST">RANDOM_FOREST</option>
-
                                 <option value="LOGISTIC_REGRESSION">LOGISTIC_REGRESSION</option>
-
                             </select>
 
                         </div>
@@ -1466,7 +1461,7 @@
 
                             <option value="AUTO">AUTO (Adaptive Market Regime)</option>
 
-                            <option value="GEMINI_REASONING">🧠 GEMINI REASONING (Deep Intel)</option>
+                            <option value="GEMINI_REASONING">🧠 SHADOW REASONING (Deep Intel)</option>
 
                             <option value="SNIPER">SNIPER (High Confluence)</option>
 
@@ -1494,7 +1489,7 @@
 
                             <option value="AUTO">AUTO (Dynamic Regime Intelligence)</option>
 
-                            <option value="GEMINI_REASONING">🧠 GEMINI REASONING (High Reasoning)</option>
+                            <option value="GEMINI_REASONING">🧠 SHADOW REASONING (High Reasoning)</option>
 
                             <option value="BLEND">BLEND (Chart + ML Confluence)</option>
 
@@ -1634,38 +1629,97 @@
 
 
 
-            <!-- Section: Actions & Audit -->
+            <!-- Section: Security, API Keys & Account Actions -->
 
-            <div class="space-y-2">
+            <div class="space-y-3">
 
-                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider font-mono">Account Actions</div>
+                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider font-mono">Security, Credentials & Full Account Control</div>
 
+                <!-- Password Management Card -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                            <span>🔐</span>
+                            <span>Reset Account Password</span>
+                        </div>
+                        <span class="text-[9px] font-mono text-slate-500">Min 6 chars</span>
+                    </div>
+                    <div class="flex gap-1.5">
+                        <input type="password" id="ed_new_password" autocomplete="new-password" placeholder="Enter new password..." class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+                        <button type="button" onclick="resetUserPasswordAction()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold active:scale-95 shrink-0">Update PW</button>
+                    </div>
+                    <label class="flex items-center gap-2 text-[10px] text-slate-400 cursor-pointer">
+                        <input type="checkbox" id="ed_new_password_force" class="rounded bg-slate-950 border-slate-700 text-indigo-500">
+                        <span>Force user to change password on next sign-in</span>
+                    </label>
+                </div>
+
+                <!-- Kalshi API Keys Management Card -->
+                <div class="bg-slate-900 border border-amber-500/25 rounded-xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <div class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                            <span>🔌</span>
+                            <span>Kalshi Live API Keys</span>
+                        </div>
+                        <span id="ed_keys_mgr_status" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">NOT CONNECTED</span>
+                    </div>
+                    <input type="text" id="ed_kalshi_key_id_input" placeholder="Kalshi API Key ID (UUID)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500">
+                    <textarea id="ed_kalshi_priv_key_input" rows="3" placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;Paste PEM private key here...&#10;-----END RSA PRIVATE KEY-----" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-[10px] font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"></textarea>
+                    <label class="flex items-center gap-2 text-[10px] text-slate-400 cursor-pointer">
+                        <input type="checkbox" id="ed_kalshi_verify_chk" checked class="rounded bg-slate-950 border-slate-700 text-amber-500">
+                        <span>Verify live Kalshi authentication before saving</span>
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="edSaveKeysBtn" onclick="saveUserKalshiKeysAction()" class="py-2 px-3 rounded-lg text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 active:scale-95 transition-all">Save Keys</button>
+                        <button type="button" onclick="clearUserKalshiKeysAction()" class="py-2 px-3 rounded-lg text-xs font-bold bg-slate-800 hover:bg-rose-950/70 text-rose-300 border border-rose-500/30 active:scale-95 transition-all">Clear Keys</button>
+                    </div>
+                </div>
+
+                <!-- Emergency Position Control & Paper Reset -->
                 <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
 
-                    
+                    <button type="button" onclick="impersonateSelectedUser()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 flex items-center justify-center gap-2 active:scale-98 transition-all">
+                        <span>🔑</span>
+                        <span>Login As This User (Impersonate Dashboard)</span>
+                    </button>
+
+                    <!-- Emergency Force-Close Open Trades -->
+                    <div class="flex gap-1.5">
+                        <select id="ed_close_all_mode" class="bg-slate-950 border border-rose-500/40 rounded-lg px-2 py-2 text-[11px] font-mono font-bold text-rose-300 focus:outline-none">
+                            <option value="ALL">ALL OPEN</option>
+                            <option value="LIVE">LIVE ONLY</option>
+                            <option value="PAPER">PAPER ONLY</option>
+                        </select>
+                        <button type="button" onclick="closeAllUserTradesAction()" class="flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 flex items-center justify-center gap-1.5 active:scale-98 transition-all">
+                            <span>⚡</span>
+                            <span id="edCloseAllBtnText">Force Close All Open Trades</span>
+                        </button>
+                    </div>
 
                     <!-- View User Trades -->
-
-                    <button onclick="openUserTradesModal()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 flex items-center justify-center gap-2 active:scale-98 transition-all">
-
+                    <button type="button" onclick="openUserTradesModal()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 flex items-center justify-center gap-2 active:scale-98 transition-all">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-
                         <span>Audit User Recent Trades</span>
-
                     </button>
 
+                    <!-- Reset Paper Balance & Archive PnL (Custom Amount) -->
+                    <div class="flex gap-1.5 pt-1 border-t border-slate-800">
+                        <input type="number" id="ed_reset_balance_amount" value="500" step="50" min="0" max="1000000" class="w-24 bg-slate-950 border border-amber-500/30 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-amber-300 focus:outline-none">
+                        <button type="button" onclick="resetUserBalanceAction()" class="flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1.5 active:scale-98 transition-all">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            <span>Reset Paper & Wipe PnL</span>
+                        </button>
+                    </div>
 
+                </div>
 
-                    <!-- Reset Balance -->
-
-                    <button onclick="resetUserBalanceAction()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 active:scale-98 transition-all">
-
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-
-                        <span>Reset Paper Balance ($500)</span>
-
+                <!-- Danger Zone: Permanent Account Deletion -->
+                <div class="bg-rose-950/25 border border-rose-500/30 rounded-xl p-3 space-y-2">
+                    <div class="text-[10px] font-bold text-rose-400 uppercase tracking-wider font-mono">Danger Zone</div>
+                    <button type="button" id="edDeleteAccountBtn" onclick="deleteUserAccountAction()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 border border-rose-500/50 flex items-center justify-center gap-2 active:scale-98 transition-all">
+                        <span>🗑️</span>
+                        <span id="edDeleteAccountLabel">Permanently Delete Account</span>
                     </button>
-
                 </div>
 
             </div>
@@ -1814,11 +1868,92 @@
 
     </div>
 
-
+    <!-- CREATE NEW USER MODAL -->
+    <div id="createUserModal" class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm hidden flex-col justify-end sm:justify-center sm:items-center">
+        <div class="bg-[#0c1222] border border-slate-700 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[90vh] flex flex-col overflow-hidden pb-safe shadow-2xl">
+            <div class="p-3.5 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                    <div class="text-sm font-bold text-white flex items-center gap-1.5"><span>➕</span><span>Create New User Account</span></div>
+                    <div class="text-[10px] text-slate-400 font-mono">Owner Provisioning</div>
+                </div>
+                <button type="button" onclick="closeCreateUserModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 space-y-3">
+                <div>
+                    <label class="text-[10px] text-slate-400 font-bold uppercase block mb-1">Username</label>
+                    <input type="text" id="new_u_username" placeholder="e.g. trader_alex" autocomplete="off" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="text-[10px] text-slate-400 font-bold uppercase block mb-1">Initial Password (min 6 chars)</label>
+                    <input type="password" id="new_u_password" placeholder="Enter initial password..." autocomplete="new-password" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="text-[10px] text-slate-400 font-bold uppercase block mb-1">Account Role</label>
+                        <select id="new_u_role" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-white">
+                            <option value="user">User (Standard)</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] text-slate-400 font-bold uppercase block mb-1">Paper Balance ($)</label>
+                        <input type="number" id="new_u_balance" value="500" step="50" min="0" max="10000000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-cyan-300">
+                    </div>
+                </div>
+                <div>
+                    <label class="text-[10px] text-slate-400 font-bold uppercase block mb-1">Trading Universe</label>
+                    <select id="new_u_universe" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-cyan-300">
+                        <option value="BOTH">⚡ BOTH (Crypto + Sports)</option>
+                        <option value="CRYPTO">🪙 CRYPTO ONLY</option>
+                        <option value="SPORTS">🏈 SPORTS ONLY</option>
+                    </select>
+                </div>
+                <div class="space-y-2 pt-1">
+                    <label class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg p-2.5 cursor-pointer">
+                        <div>
+                            <div class="text-xs font-bold text-white">Enable AI Auto-Trading Immediately</div>
+                            <div class="text-[9px] text-slate-400">Starts paper AI right away</div>
+                        </div>
+                        <input type="checkbox" id="new_u_ai_enabled" class="rounded bg-slate-950 border-slate-700 text-indigo-500">
+                    </label>
+                    <label class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg p-2.5 cursor-pointer">
+                        <div>
+                            <div class="text-xs font-bold text-white">Force Password Change on First Login</div>
+                            <div class="text-[9px] text-slate-400">Recommended for temporary passwords</div>
+                        </div>
+                        <input type="checkbox" id="new_u_must_reset" checked class="rounded bg-slate-950 border-slate-700 text-indigo-500">
+                    </label>
+                </div>
+                <button type="button" id="btnSubmitCreateUser" onclick="createUserAccountAction()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold active:scale-98 transition-all shadow-lg">
+                    Create Account
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- MOBILE ADMIN JAVASCRIPT LOGIC -->
 
     <script>
+
+        // --- HTML / Attribute Escaping Helpers (XSS Protection) ---
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function escapeJsAttr(val) {
+            return escapeHtml(
+                JSON.stringify(String(val ?? ''))
+                    .replace(/\u2028/g, '\\u2028')
+                    .replace(/\u2029/g, '\\u2029')
+            );
+        }
 
         // --- State Management ---
 
@@ -1833,6 +1968,23 @@
         let auditModeFilter = 'ALL';
 
         let auditStatusFilter = 'ALL';
+
+        let auditUniverseFilter = 'ALL';
+
+        function setAuditUniverseFilter(uni) {
+            auditUniverseFilter = uni;
+            ['ALL', 'CRYPTO', 'SPORTS', 'INVESTMENTS'].forEach(k => {
+                const btn = document.getElementById('audUni' + k);
+                if (btn) {
+                    if (k === uni) {
+                        btn.className = "px-2 py-0.5 rounded-lg bg-indigo-600 text-white shrink-0";
+                    } else {
+                        btn.className = "px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white shrink-0";
+                    }
+                }
+            });
+            renderAuditTradesList();
+        }
 
         let selectedUser = null;
 
@@ -1996,7 +2148,7 @@
 
             try {
 
-                const res = await fetch('/api/trader/status', { headers: getAuthHeaders(), credentials: 'include' });
+                const res = await fetch('/api/admin/trader/status', { headers: getAuthHeaders(), credentials: 'include' });
 
                 if (res.ok) {
 
@@ -2064,7 +2216,7 @@
 
             try {
 
-                const res = await fetch('/api/trader/enabled', {
+                const res = await fetch('/api/admin/trader/enabled', {
 
                     method: 'POST',
 
@@ -2142,7 +2294,7 @@
 
                         <div class="text-rose-400 font-bold text-xs mb-1">Failed to load users</div>
 
-                        <div class="text-slate-400 text-[10px] font-mono">${e.message}</div>
+                        <div class="text-slate-400 text-[10px] font-mono">${escapeHtml(e.message)}</div>
 
                         <button onclick="fetchUsers()" class="mt-2.5 px-3 py-1 bg-slate-800 text-white rounded text-xs">Retry</button>
 
@@ -2178,6 +2330,17 @@
 
 
 
+            const activeLadders = allUsers.filter(u => u.has_active_ladder).length;
+            const totalLadderBankroll = allUsers.reduce((sum, u) => {
+                const lad = u.primary_ladder;
+                return sum + (lad && (lad.status === 'ACTIVE' || lad.status === 'WON_STEP') ? (parseFloat(lad.current_bankroll) || 0) : 0);
+            }, 0);
+
+            const ladCntEl = document.getElementById('kpiActiveLadders');
+            if (ladCntEl) ladCntEl.textContent = activeLadders;
+            const ladBalEl = document.getElementById('kpiLadderBankroll');
+            if (ladBalEl) ladBalEl.textContent = '$' + totalLadderBankroll.toFixed(2);
+
             const pnlEl = document.getElementById('kpiTotalPnl');
 
             pnlEl.textContent = (totalPnl >= 0 ? '+$' : '-$') + Math.abs(totalPnl).toFixed(2);
@@ -2192,7 +2355,7 @@
 
             currentFilter = flt;
 
-            ['All', 'Live', 'Paper', 'AiOn', 'AiOff'].forEach(k => {
+            ['All', 'Live', 'Paper', 'AiOn', 'AiOff', 'Ladder', 'Disabled'].forEach(k => {
 
                 const el = document.getElementById('flt' + k);
 
@@ -2210,7 +2373,11 @@
 
                 'AI_ON': 'fltAiOn',
 
-                'AI_OFF': 'fltAiOff'
+                'AI_OFF': 'fltAiOff',
+
+                'LADDER': 'fltLadder',
+
+                'DISABLED': 'fltDisabled'
 
             }[flt];
 
@@ -2242,13 +2409,17 @@
 
                 }
 
-                if (currentFilter === 'LIVE' && u.trading_mode !== 'LIVE') return false;
+                if (currentFilter === 'LIVE' && u.trading_mode !== 'LIVE' && u.crypto_trading_mode !== 'LIVE' && u.sports_trading_mode !== 'LIVE') return false;
 
                 if (currentFilter === 'PAPER' && u.trading_mode !== 'PAPER') return false;
 
                 if (currentFilter === 'AI_ON' && !u.ai_enabled) return false;
 
                 if (currentFilter === 'AI_OFF' && u.ai_enabled) return false;
+
+                if (currentFilter === 'LADDER' && !u.has_active_ladder) return false;
+
+                if (currentFilter === 'DISABLED' && u.is_active !== false) return false;
 
                 return true;
 
@@ -2340,7 +2511,7 @@
 
                                 <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center font-bold text-white text-xs">
 
-                                    ${initial}
+                                    ${escapeHtml(initial)}
 
                                 </div>
 
@@ -2348,15 +2519,21 @@
 
                                     <div class="flex items-center gap-1.5 flex-wrap">
 
-                                        <span class="font-bold text-white text-sm">${u.username}</span>
+                                        <span class="font-bold text-white text-sm">${escapeHtml(u.username)}</span>
 
-                                        ${u.role === 'admin' ? '<span class="text-[9px] px-1.5 py-0.2 bg-indigo-500/20 text-indigo-300 rounded font-mono font-bold">ADMIN</span>' : ''}
+                                        ${u.is_owner ? '<span class="text-[9px] px-1.5 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded font-mono font-bold">👑 OWNER</span>' : (u.role === 'admin' ? '<span class="text-[9px] px-1.5 py-0.2 bg-indigo-500/20 text-indigo-300 rounded font-mono font-bold">ADMIN</span>' : '')}
 
                                         ${!u.is_active ? '<span class="text-[9px] px-1.5 py-0.2 bg-rose-500/20 text-rose-300 rounded font-mono font-bold">DISABLED</span>' : ''}
 
+                                        ${u.must_reset_password ? '<span class="text-[9px] px-1.5 py-0.2 bg-amber-500/20 text-amber-300 rounded font-mono font-bold">PW RESET</span>' : ''}
+
+                                        ${u.compounding_enabled ? `<span class="text-[9px] px-1.5 py-0.2 bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded font-mono font-bold">🔥 COMP $${(isLive ? (u.compounding_current_size_live || u.trade_size_dollars || 5) : (u.compounding_current_size_paper || u.paper_trade_size_dollars || 5)).toFixed(0)}</span>` : ''}
+
+                                        ${(u.all_open_trades || 0) > 0 ? `<span class="text-[9px] px-1.5 py-0.2 bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 rounded font-mono font-bold animate-pulse">● ${u.all_open_trades} OPEN</span>` : ''}
+
                                     </div>
 
-                                    <div class="text-[10px] text-slate-500 font-mono">ID #${u.id} • ${u.trading_style || 'AUTO'}</div>
+                                    <div class="text-[10px] text-slate-500 font-mono">ID #${u.id} • 🪙${u.crypto_trading_mode || (isLive ? 'LIVE' : 'PAPER')} • 🏈${u.sports_trading_mode || (isLive ? 'LIVE' : 'PAPER')}</div>
 
                                 </div>
 
@@ -2442,6 +2619,58 @@
 
 
 
+                        <!-- Multi-Universe Trade Performance Breakdown -->
+                        ${(() => {
+                            if (!u.universe_stats) return '';
+                            const cs = u.universe_stats.crypto || {};
+                            const ss = u.universe_stats.sports || {};
+                            const is_ = u.universe_stats.investments || {};
+                            const cPnlStr = (parseFloat(cs.pnl) || 0) >= 0 ? `+$${(parseFloat(cs.pnl) || 0).toFixed(2)}` : `-$${Math.abs(parseFloat(cs.pnl) || 0).toFixed(2)}`;
+                            const sPnlStr = (parseFloat(ss.pnl) || 0) >= 0 ? `+$${(parseFloat(ss.pnl) || 0).toFixed(2)}` : `-$${Math.abs(parseFloat(ss.pnl) || 0).toFixed(2)}`;
+                            return `
+                                <div class="flex items-center gap-1.5 text-[9px] font-mono overflow-x-auto py-0.5">
+                                    <span class="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-800/40 text-cyan-300">🪙 Crypto: ${cs.total_trades || 0} (${cPnlStr})</span>
+                                    <span class="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/40 text-emerald-300">🏈 Sports: ${ss.total_trades || 0} (${sPnlStr})</span>
+                                    ${is_.total_trades > 0 ? `<span class="px-2 py-0.5 rounded bg-purple-950/60 border border-purple-800/40 text-purple-300">📈 Dual-Desk: ${is_.total_trades}</span>` : ''}
+                                </div>
+                            `;
+                        })()}
+
+                        <!-- Sports Ladder Challenge Progress Bar & Bankroll -->
+                        ${(() => {
+                            if (!u.primary_ladder) return '';
+                            const lad = u.primary_ladder;
+                            const ladType = lad.ladder_type || 'STANDARD';
+                            const curStep = lad.current_step || 1;
+                            const maxSteps = lad.max_steps || (ladType === 'ROLLOVER_90' ? 20 : (ladType === 'SPEEDRUN_3H' ? 5 : 10));
+                            const pct = lad.progress_pct || Math.min(100, Math.round((curStep / maxSteps) * 100));
+                            const bankroll = (parseFloat(lad.current_bankroll) || 10).toFixed(2);
+                            const targetPayout = (parseFloat(lad.target_payout) || 0).toFixed(2);
+                            const status = lad.status || 'ACTIVE';
+                            const isPaused = status === 'PAUSED' || !lad.is_enabled;
+                            const gradient = ladType === 'ROLLOVER_90' ? 'from-amber-500 via-orange-500 to-rose-500' : (ladType === 'SPEEDRUN_3H' ? 'from-fuchsia-500 to-pink-500' : 'from-indigo-500 to-cyan-400');
+                            return `
+                                <div class="bg-slate-950/90 border border-purple-500/30 rounded-xl p-2.5 space-y-1.5 font-mono text-xs">
+                                    <div class="flex items-center justify-between text-[10px]">
+                                        <div class="flex items-center gap-1.5">
+                                            <span>🪜</span>
+                                            <span class="font-bold text-white">${ladType.replace('_', ' ')}</span>
+                                            <span class="text-[8px] px-1.5 py-0.2 rounded font-bold ${isPaused ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}">${status}</span>
+                                        </div>
+                                        <div class="text-slate-400 font-bold">Step <span class="text-purple-300 font-black">${curStep}</span>/${maxSteps} • <span class="text-emerald-400 font-bold">$${bankroll}</span></div>
+                                    </div>
+                                    <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                                        <div class="bg-gradient-to-r ${gradient} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                                    </div>
+                                    <div class="flex items-center justify-between text-[9px] text-slate-500">
+                                        <span>Start: $${(parseFloat(lad.starting_stake) || 10).toFixed(2)}</span>
+                                        <span>Target: $${targetPayout}</span>
+                                        <span>Auto-Rollover: <strong class="${lad.auto_rollover ? 'text-cyan-400' : 'text-slate-500'}">${lad.auto_rollover ? 'ON' : 'OFF'}</strong></span>
+                                    </div>
+                                </div>
+                            `;
+                        })()}
+
                         <!-- Bottom Row: Quick AI Toggle, Audit Trades & Settings Button -->
 
                         <div class="flex items-center justify-between pt-1 gap-2">
@@ -2466,17 +2695,21 @@
 
 
 
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex items-center gap-1.5 flex-wrap justify-end">
+
+                                <button onclick="impersonateUser(${Number(u.id)}, ${escapeJsAttr(u.username || '')})" class="px-2 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 text-amber-300 text-[11px] font-bold rounded-xl border border-amber-500/40 flex items-center gap-1 transition-all" title="Log into this user's dashboard">
+                                    <span>🔑</span>
+                                </button>
 
                                 <button onclick="auditUserDirectly(${u.id})" class="px-2.5 py-1.5 bg-cyan-950/60 hover:bg-cyan-900/70 active:scale-95 text-cyan-300 text-[11px] font-bold rounded-xl border border-cyan-500/40 flex items-center gap-1 transition-all" title="Audit this user's trades">
 
-                                    <span>📋 Trades (${u.total_trades || (pTrades + lTrades) || 0})</span>
+                                    <span>📋 (${u.total_trades || (pTrades + lTrades) || 0})</span>
 
                                 </button>
 
                                 <button onclick="openUserEditor(${u.id})" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-indigo-300 text-xs font-bold rounded-xl border border-slate-700 flex items-center gap-1 transition-all">
 
-                                    <span>Control Panel</span>
+                                    <span>Control</span>
 
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
 
@@ -2548,6 +2781,244 @@
 
         // --- User Editor Sheet ---
 
+        // --- Ladder Controller State ---
+        let activeLadderUserId = null;
+        let activeLadderData = null;
+        let currentLadderTab = 'ROLLOVER_90';
+
+                function toggleShadowSizingInputs(mode) {
+            const boxPct = document.getElementById('box_shadow_risk_pct');
+            const boxFix = document.getElementById('box_shadow_fixed_size');
+            if (!boxPct || !boxFix) return;
+            if (mode === 'FIXED') {
+                boxPct.classList.add('hidden');
+                boxFix.classList.remove('hidden');
+            } else {
+                boxPct.classList.remove('hidden');
+                boxFix.classList.add('hidden');
+            }
+        }
+
+        async function loadUserLadder(userId) {
+            activeLadderUserId = userId;
+            const container = document.getElementById('ladderDetailsContent');
+            if (container) container.innerHTML = `<div class="text-center py-4 text-slate-500 text-xs font-mono">Loading ladder challenges for User #${escapeHtml(userId)}...</div>`;
+            try {
+                const res = await fetch(`/api/admin/users/${userId}/ladder`, { headers: getAuthHeaders() });
+                if (!res.ok) throw new Error("Failed to load ladder details");
+                const data = await res.json();
+                activeLadderData = data;
+                renderSelectedLadderChallenge();
+            } catch (err) {
+                if (container) container.innerHTML = `<div class="text-center py-4 text-rose-400 text-xs font-mono">Could not load ladder: ${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        function selectLadderTypeTab(ltype) {
+            currentLadderTab = ltype;
+            ['STANDARD', 'SPEEDRUN_3H', 'ROLLOVER_90'].forEach(k => {
+                const btn = document.getElementById('ladTab' + k);
+                if (btn) {
+                    if (k === ltype) {
+                        btn.className = "flex-1 py-1 rounded bg-indigo-600 text-white font-bold transition-all text-center";
+                    } else {
+                        btn.className = "flex-1 py-1 rounded text-slate-400 hover:text-white transition-all text-center";
+                    }
+                }
+            });
+            renderSelectedLadderChallenge();
+        }
+
+        function renderSelectedLadderChallenge() {
+            const container = document.getElementById('ladderDetailsContent');
+            if (!container) return;
+            if (!activeLadderData || !activeLadderData.challenges) {
+                container.innerHTML = `<div class="text-center py-4 text-slate-500 text-xs font-mono">No challenge data loaded</div>`;
+                return;
+            }
+
+            const chal = activeLadderData.challenges[currentLadderTab];
+            if (!chal) {
+                container.innerHTML = `
+                    <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 text-center space-y-2">
+                        <div class="text-slate-400 text-xs font-mono">No active ${currentLadderTab} challenge for this user.</div>
+                        <button onclick="resetUserLadderAdmin(${activeLadderUserId}, '${currentLadderTab}')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-mono font-bold active:scale-95">
+                            + Start Fresh ${currentLadderTab.replace('_', ' ')} Challenge
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            const curStep = chal.current_step || 1;
+            const maxSteps = chal.max_steps || (currentLadderTab === 'ROLLOVER_90' ? 20 : (currentLadderTab === 'SPEEDRUN_3H' ? 5 : 10));
+            const pct = chal.progress_pct || Math.min(100, Math.round((curStep / maxSteps) * 100));
+            const bankroll = (parseFloat(chal.current_bankroll) || 10).toFixed(2);
+            const stake = (parseFloat(chal.starting_stake) || 10).toFixed(2);
+            const targetPayout = (parseFloat(chal.target_payout) || 0).toFixed(2);
+            const status = chal.status || 'ACTIVE';
+            const isPaused = status === 'PAUSED' || !chal.is_enabled;
+            const autoRollover = !!chal.auto_rollover;
+            const steps = chal.steps || [];
+            const activeStep = chal.active_step || steps.find(s => s.step_number === curStep) || null;
+            const legs = (activeStep && activeStep.legs) || [];
+
+            let legsHtml = '';
+            if (legs && legs.length > 0) {
+                legsHtml = legs.map((leg, idx) => `
+                    <div class="p-2 bg-slate-900 border border-slate-800 rounded-lg flex items-center justify-between text-xs font-mono">
+                        <div class="min-w-0 pr-2">
+                            <div class="font-bold text-white truncate">${escapeHtml(leg.matchup || leg.event_ticker || 'Matchup')}</div>
+                            <div class="text-[10px] text-slate-400 truncate">${escapeHtml(leg.sport || 'SPORTS')} • <span class="text-cyan-300 font-semibold">${escapeHtml(leg.pick || leg.selection || leg.line || 'Pick')}</span> (${escapeHtml(leg.side || 'YES')})</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="font-bold text-amber-400">${leg.price != null ? Math.round(parseFloat(leg.price) * 100) + '¢' : '--'}</div>
+                            <span class="text-[9px] px-1 py-0.2 rounded font-bold ${leg.status === 'WON' ? 'bg-emerald-500/20 text-emerald-300' : (leg.status === 'LOST' ? 'bg-rose-500/20 text-rose-300' : 'bg-cyan-500/20 text-cyan-300')}">${escapeHtml(leg.status || 'IN_FLIGHT')}</span>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                legsHtml = `<div class="p-3 bg-slate-950/60 rounded-lg border border-slate-800/80 text-center text-slate-500 text-[10px] font-mono">No active parlay legs in flight (Awaiting next arbiter value cycle)</div>`;
+            }
+
+            container.innerHTML = `
+                <!-- Main Status & Progress -->
+                <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-2.5 font-mono">
+                    <div class="flex items-center justify-between text-xs">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-bold text-white">${currentLadderTab.replace('_', ' ')}</span>
+                            <span class="text-[9px] px-1.5 py-0.2 rounded font-bold ${isPaused ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">${status}</span>
+                        </div>
+                        <div class="text-slate-300 font-bold">Step <span class="text-purple-300 font-black">${curStep}</span> of ${maxSteps} (${pct}%)</div>
+                    </div>
+
+                    <!-- Progress Bar -->
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                        <div class="bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                    </div>
+
+                    <!-- Financial Metrics -->
+                    <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+                        <div class="bg-slate-900/80 p-1.5 rounded border border-purple-500/40">
+                            <div class="text-[8px] text-purple-300 uppercase font-sans">Starting Stake ($)</div>
+                            <div class="flex items-center gap-1 mt-0.5 justify-center">
+                                <input type="number" id="ed_ladder_stake_val" value="${stake}" step="1" min="1" max="5000" class="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs font-bold text-center text-white focus:outline-none focus:border-purple-400">
+                                <button type="button" onclick="updateLadderStakeAdmin(${activeLadderUserId}, '${currentLadderTab}')" class="px-2 py-0.5 bg-purple-600 hover:bg-purple-500 text-white rounded text-[10px] font-bold active:scale-95 shadow-sm">Save</button>
+                            </div>
+                        </div>
+                        <div class="bg-slate-900/80 p-1.5 rounded border border-purple-500/40">
+                            <div class="text-[8px] text-purple-300 uppercase font-sans">Current Bankroll</div>
+                            <div class="font-bold text-emerald-400 mt-0.5">$${bankroll}</div>
+                        </div>
+                        <div class="bg-slate-900/80 p-1.5 rounded border border-slate-800">
+                            <div class="text-[8px] text-slate-400 uppercase font-sans">Target Payout</div>
+                            <div class="font-bold text-amber-300 mt-0.5">$${targetPayout}</div>
+                        </div>
+                    </div>
+
+                    <!-- Control Switches & Reset -->
+                    <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-3">
+                            <label class="flex items-center gap-1.5 cursor-pointer text-[10px]">
+                                <input type="checkbox" ${autoRollover ? 'checked' : ''} onchange="toggleLadderAutoAdmin('${chal.challenge_id}', '${currentLadderTab}', this.checked)" class="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0">
+                                <span class="text-slate-300">Auto-Rollover</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 cursor-pointer text-[10px]">
+                                <input type="checkbox" ${!isPaused ? 'checked' : ''} onchange="toggleLadderEnabledAdmin('${chal.challenge_id}', '${currentLadderTab}', this.checked)" class="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0">
+                                <span class="${!isPaused ? 'text-emerald-400' : 'text-amber-400'}">${!isPaused ? 'Enabled' : 'Paused'}</span>
+                            </label>
+                        </div>
+                        <button type="button" onclick="resetUserLadderAdmin(${activeLadderUserId}, '${currentLadderTab}')" class="px-2.5 py-1 bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border border-rose-500/40 rounded-lg text-[10px] font-bold active:scale-95 transition-all">
+                            ⚠️ Reset to Step 1
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Active Step Legs Inspector -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                        <span>Active Step Legs (Step ${curStep})</span>
+                        <span>${legs.length} leg(s)</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        ${legsHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function updateLadderStakeAdmin(userId, ladderType) {
+            const inputEl = document.getElementById('ed_ladder_stake_val');
+            const newStake = parseFloat(inputEl ? inputEl.value : 0);
+            if (isNaN(newStake) || newStake <= 0) {
+                alert("Please enter a valid starting stake greater than $0.");
+                return;
+            }
+            try {
+                const res = await fetch(`/api/admin/users/${userId}/ladder/stake`, {
+                    method: 'POST',
+                    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ladder_type: ladderType, starting_stake: newStake })
+                });
+                if (!res.ok) throw new Error("Failed to update starting stake");
+                alert(`Successfully updated starting stake for ${ladderType.replace('_', ' ')} to $${newStake.toFixed(2)}!`);
+                await loadUserLadder(userId);
+                fetchUsers();
+            } catch (err) {
+                alert(`Error: ${err.message}`);
+            }
+        }
+
+        async function resetUserLadderAdmin(userId, ladderType) {
+            const chal = activeLadderData && activeLadderData.challenges ? activeLadderData.challenges[ladderType] : null;
+            const currentStake = chal ? (parseFloat(chal.starting_stake) || 10) : 10;
+            const promptVal = prompt(`Reset ${ladderType.replace('_', ' ')} to Step 1 for User #${userId}?\nEnter starting stake ($):`, currentStake);
+            if (promptVal === null) return;
+            const stake = parseFloat(promptVal) || currentStake;
+            try {
+                const res = await fetch(`/api/admin/users/${userId}/ladder/reset`, {
+                    method: 'POST',
+                    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ladder_type: ladderType, starting_stake: stake })
+                });
+                if (!res.ok) throw new Error("Failed to reset ladder");
+                alert(`Successfully reset ${ladderType.replace('_', ' ')} to Step 1 ($${stake.toFixed(2)})!`);
+                await loadUserLadder(userId);
+                fetchUsers();
+            } catch (err) {
+                alert(`Error resetting ladder: ${err.message}`);
+            }
+        }
+
+        async function toggleLadderAutoAdmin(challengeId, ladderType, autoRollover) {
+            try {
+                const res = await fetch(`/api/admin/users/${activeLadderUserId}/ladder/toggle_auto`, {
+                    method: 'POST',
+                    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ challenge_id: challengeId, ladder_type: ladderType, auto_rollover: autoRollover })
+                });
+                if (!res.ok) throw new Error("Failed to toggle auto rollover");
+                await loadUserLadder(activeLadderUserId);
+            } catch (err) {
+                alert(`Error: ${err.message}`);
+            }
+        }
+
+        async function toggleLadderEnabledAdmin(challengeId, ladderType, isEnabled) {
+            try {
+                const res = await fetch(`/api/admin/users/${activeLadderUserId}/ladder/toggle_auto`, {
+                    method: 'POST',
+                    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ challenge_id: challengeId, ladder_type: ladderType, is_enabled: isEnabled })
+                });
+                if (!res.ok) throw new Error("Failed to update ladder state");
+                await loadUserLadder(activeLadderUserId);
+                fetchUsers();
+            } catch (err) {
+                alert(`Error: ${err.message}`);
+            }
+        }
+
         function openUserEditor(userId) {
 
             const user = allUsers.find(u => u.id === userId);
@@ -2555,6 +3026,8 @@
             if (!user) return;
 
             selectedUser = user;
+
+            loadUserLadder(userId);
 
 
 
@@ -2617,52 +3090,116 @@
 
 
             // Core Profile & Universe
-
-            document.getElementById('ed_trading_universe').value = user.trading_universe || 'FINANCIAL';
+            const rawUni = String(user.trading_universe || 'CRYPTO').toUpperCase();
+            const normUni = (rawUni === 'FINANCIAL' || rawUni === 'CRYPTO/FOREX' || rawUni === 'CRYPTO_FOREX' || rawUni === 'INVESTMENTS') ? 'CRYPTO' : rawUni;
+            document.getElementById('ed_trading_universe').value = normUni;
 
             document.getElementById('ed_trading_mode').value = user.trading_mode || 'PAPER';
+            const elCryptoMode = document.getElementById('ed_crypto_trading_mode');
+            if (elCryptoMode) elCryptoMode.value = user.crypto_trading_mode || user.trading_mode || 'PAPER';
+            const elSportsMode = document.getElementById('ed_sports_trading_mode');
+            if (elSportsMode) elSportsMode.value = user.sports_trading_mode || user.trading_mode || 'PAPER';
+            const elCryptoAi = document.getElementById('ed_crypto_ai_enabled');
+            if (elCryptoAi) elCryptoAi.checked = user.crypto_ai_enabled !== undefined ? !!user.crypto_ai_enabled : !!user.ai_enabled;
+            const elSportsAi = document.getElementById('ed_sports_ai_enabled');
+            if (elSportsAi) elSportsAi.checked = user.sports_ai_enabled !== undefined ? !!user.sports_ai_enabled : !!user.ai_enabled;
 
             document.getElementById('ed_role').value = user.role || 'user';
-
             document.getElementById('ed_is_active').checked = user.is_active !== false;
+            document.getElementById('ed_is_active').disabled = !!user.is_owner;
+            document.getElementById('ed_role').disabled = !!user.is_owner;
+
+            const elMustReset = document.getElementById('ed_must_reset_password');
+            if (elMustReset) elMustReset.checked = !!user.must_reset_password;
+
+            const elRenameInput = document.getElementById('ed_rename_username');
+            const elRenameBtn = document.getElementById('edRenameBtn');
+            if (elRenameInput) {
+                elRenameInput.value = user.username || '';
+                elRenameInput.disabled = !!user.is_owner;
+            }
+            if (elRenameBtn) elRenameBtn.disabled = !!user.is_owner;
+
+            // Compounding Auto-Scaling Inputs
+            const compOn = !!user.compounding_enabled;
+            const elCompOn = document.getElementById('ed_compounding_enabled');
+            if (elCompOn) elCompOn.checked = compOn;
+            const elCompBadge = document.getElementById('ed_compounding_badge');
+            if (elCompBadge) {
+                elCompBadge.textContent = compOn ? 'ACTIVE' : 'OFF';
+                elCompBadge.className = `text-[9px] font-mono px-1.5 py-0.2 rounded font-bold ${compOn ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-400'}`;
+            }
+            const elCompMax = document.getElementById('ed_compounding_max_dollars');
+            if (elCompMax) elCompMax.value = user.compounding_max_dollars || 50;
+            const elCompLive = document.getElementById('ed_compounding_current_size_live');
+            if (elCompLive) elCompLive.value = user.compounding_current_size_live || user.trade_size_dollars || 5;
+            const elCompPaper = document.getElementById('ed_compounding_current_size_paper');
+            if (elCompPaper) elCompPaper.value = user.compounding_current_size_paper || user.paper_trade_size_dollars || user.trade_size_dollars || 5;
+
+            // Quick Command Bar & Security/Keys Cards State
+            const openCnt = user.all_open_trades !== undefined ? user.all_open_trades : ((user.paper_open_trades || 0) + (user.live_open_trades || 0));
+            const elQuickCloseLbl = document.getElementById('edQuickCloseAllLabel');
+            if (elQuickCloseLbl) elQuickCloseLbl.textContent = `Flatten (${openCnt})`;
+            const elCloseAllTxt = document.getElementById('edCloseAllBtnText');
+            if (elCloseAllTxt) elCloseAllTxt.textContent = `Force Close Open (${openCnt})`;
+
+            const elNewPw = document.getElementById('ed_new_password');
+            if (elNewPw) elNewPw.value = '';
+            const elNewPwForce = document.getElementById('ed_new_password_force');
+            if (elNewPwForce) elNewPwForce.checked = false;
+
+            const elKeyMgrStatus = document.getElementById('ed_keys_mgr_status');
+            if (elKeyMgrStatus) {
+                elKeyMgrStatus.textContent = hasKeys ? `CONNECTED (${user.kalshi_key_id || 'SAVED'})` : 'NOT CONNECTED';
+                elKeyMgrStatus.className = `text-[9px] font-mono px-1.5 py-0.5 rounded font-bold ${hasKeys ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'}`;
+            }
+            const elKidIn = document.getElementById('ed_kalshi_key_id_input');
+            if (elKidIn) elKidIn.value = '';
+            const elPrivIn = document.getElementById('ed_kalshi_priv_key_input');
+            if (elPrivIn) elPrivIn.value = '';
+
+            const elDelBtn = document.getElementById('edDeleteAccountBtn');
+            const elDelLbl = document.getElementById('edDeleteAccountLabel');
+            if (elDelBtn && elDelLbl) {
+                elDelBtn.disabled = !!user.is_owner;
+                elDelBtn.className = user.is_owner
+                    ? 'w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-slate-800/60 text-slate-500 border border-slate-700 flex items-center justify-center gap-2 cursor-not-allowed'
+                    : 'w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 border border-rose-500/50 flex items-center justify-center gap-2 active:scale-98 transition-all';
+                elDelLbl.textContent = user.is_owner ? 'Protected Owner Account (Cannot Delete)' : `Permanently Delete '${user.username}'`;
+            }
 
 
 
-            // Sports Universe Inputs
+            // Shadow Income (Daily Value Singles) Inputs
+            const sc = user.singles_config || {};
+            const scEnabled = sc.is_enabled === 1 || sc.is_enabled === true;
+            const elScEnabled = document.getElementById('ed_shadow_income_enabled');
+            if (elScEnabled) elScEnabled.checked = scEnabled;
+            const statusBadge = document.getElementById('ed_shadow_income_status_badge');
+            if (statusBadge) {
+                statusBadge.textContent = scEnabled ? 'ACTIVE' : 'OFF';
+                statusBadge.className = `text-[9px] font-mono px-1.5 py-0.2 rounded font-bold ${scEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}`;
+            }
+            const sMode = sc.sizing_mode || 'PERCENT';
+            const elSMode = document.getElementById('ed_shadow_income_sizing_mode');
+            if (elSMode) {
+                elSMode.value = sMode;
+                toggleShadowSizingInputs(sMode);
+            }
+            const elScRisk = document.getElementById('ed_shadow_income_risk_pct');
+            if (elScRisk) elScRisk.value = sc.risk_pct_per_trade !== undefined ? sc.risk_pct_per_trade : 2.5;
+            const elScFix = document.getElementById('ed_shadow_income_fixed_size');
+            if (elScFix) elScFix.value = sc.fixed_trade_size !== undefined ? sc.fixed_trade_size : 15.0;
+            const elScMax = document.getElementById('ed_shadow_income_max_daily_trades');
+            if (elScMax) elScMax.value = sc.max_daily_trades || 10;
+            const elScConf = document.getElementById('ed_shadow_income_min_confidence');
+            if (elScConf) elScConf.value = sc.min_confidence || 70.0;
+            const elScEdge = document.getElementById('ed_shadow_income_min_edge');
+            if (elScEdge) elScEdge.value = sc.min_edge || 2.5;
 
-            document.getElementById('ed_sports_max_wager').value = user.sports_max_wager || user.sports_trade_size_dollars || 10;
-
-            document.getElementById('ed_min_sports_confidence').value = user.min_sports_confidence || 60;
-
-            document.getElementById('ed_min_sports_edge').value = user.min_sports_edge || 3.0;
-
-            document.getElementById('ed_sports_max_daily_trades').value = user.sports_max_daily_trades || 20;
-
-            document.getElementById('ed_sports_max_open_trades').value = user.sports_max_open_trades !== undefined ? user.sports_max_open_trades : 5;
-
-            document.getElementById('ed_sports_max_daily_risk').value = user.sports_max_daily_risk || 100;
-
-            document.getElementById('ed_sports_min_price').value = user.sports_min_price !== undefined ? user.sports_min_price : 0.20;
-
-            document.getElementById('ed_sports_max_price').value = user.sports_max_price !== undefined ? user.sports_max_price : 0.80;
-
-            document.getElementById('ed_sports_strategy').value = user.sports_strategy || 'STANDARD';
-
-            document.getElementById('ed_sports_max_parlay_legs').value = user.sports_max_parlay_legs !== undefined ? user.sports_max_parlay_legs : 2;
-
-            document.getElementById('ed_sports_tp_enabled').checked = !!user.sports_tp_enabled;
-
-            document.getElementById('ed_sports_tp_pct').value = user.sports_tp_pct !== undefined ? user.sports_tp_pct : 35.0;
-
-            document.getElementById('ed_sports_use_kelly').checked = !!user.sports_use_kelly;
-
-            document.getElementById('ed_sports_include_live').checked = user.sports_include_live !== false;
-
-            document.getElementById('ed_sports_active_leagues').value = user.sports_active_leagues || 'NFL,MLB,NHL,SOC,UFC,TEN,NPB/KBO';
-
-            document.getElementById('ed_sports_market_types').value = user.sports_market_types || 'GAME,SPREAD,TOTAL,PROP';
-
-            document.getElementById('ed_sports_active_props').value = user.sports_active_props || 'ANYTIME_TD,PASSING_YDS,RUSHING_YDS,RECEIVING_YDS,HOME_RUNS,STRIKEOUTS,HITS_RUNS_RBIS,TOTAL_BASES,OTHER';
+            // Ladder Base Stake
+            const elWager = document.getElementById('ed_sports_max_wager');
+            if (elWager) elWager.value = user.sports_max_wager || user.sports_trade_size_dollars || 10;
 
 
 
@@ -2673,6 +3210,9 @@
             document.getElementById('ed_gemini_every_interval_enabled').checked = !!user.gemini_every_interval_enabled;
 
             document.getElementById('ed_edge_gate_enabled').checked = user.edge_gate_enabled !== false;
+
+            const elDynExits = document.getElementById('ed_ai_dynamic_exits_enabled');
+            if (elDynExits) elDynExits.checked = user.ai_dynamic_exits_enabled !== false;
 
             document.getElementById('ed_trailing_stop_enabled').checked = !!user.trailing_stop_enabled;
 
@@ -2782,53 +3322,44 @@
 
                 trading_mode: document.getElementById('ed_trading_mode').value,
 
+                crypto_trading_mode: document.getElementById('ed_crypto_trading_mode')?.value || document.getElementById('ed_trading_mode').value,
+
+                sports_trading_mode: document.getElementById('ed_sports_trading_mode')?.value || document.getElementById('ed_trading_mode').value,
+
                 role: document.getElementById('ed_role').value,
 
                 is_active: document.getElementById('ed_is_active').checked,
 
+                must_reset_password: document.getElementById('ed_must_reset_password')?.checked || false,
+
                 ai_enabled: document.getElementById('ed_ai_enabled').checked,
+
+                crypto_ai_enabled: document.getElementById('ed_crypto_ai_enabled')?.checked ?? document.getElementById('ed_ai_enabled').checked,
+
+                sports_ai_enabled: document.getElementById('ed_sports_ai_enabled')?.checked ?? document.getElementById('ed_ai_enabled').checked,
 
                 paper_balance: !isNaN(parseFloat(document.getElementById('ed_paper_balance').value)) ? parseFloat(document.getElementById('ed_paper_balance').value) : 500,
 
+                // 100% Compounding Auto-Scaling
+                compounding_enabled: document.getElementById('ed_compounding_enabled')?.checked || false,
+                compounding_max_dollars: !isNaN(parseFloat(document.getElementById('ed_compounding_max_dollars')?.value)) ? parseFloat(document.getElementById('ed_compounding_max_dollars').value) : 50,
+                compounding_current_size_live: !isNaN(parseFloat(document.getElementById('ed_compounding_current_size_live')?.value)) ? parseFloat(document.getElementById('ed_compounding_current_size_live').value) : 5,
+                compounding_current_size_paper: !isNaN(parseFloat(document.getElementById('ed_compounding_current_size_paper')?.value)) ? parseFloat(document.getElementById('ed_compounding_current_size_paper').value) : 5,
 
 
-                // Sports Universe Settings
 
-                sports_max_wager: !isNaN(parseFloat(document.getElementById('ed_sports_max_wager').value)) ? parseFloat(document.getElementById('ed_sports_max_wager').value) : 10,
+                // Ladder Base Stake
+                sports_max_wager: !isNaN(parseFloat(document.getElementById('ed_sports_max_wager')?.value)) ? parseFloat(document.getElementById('ed_sports_max_wager').value) : 10,
+                sports_trade_size_dollars: !isNaN(parseFloat(document.getElementById('ed_sports_max_wager')?.value)) ? parseFloat(document.getElementById('ed_sports_max_wager').value) : 10,
 
-                sports_trade_size_dollars: !isNaN(parseFloat(document.getElementById('ed_sports_max_wager').value)) ? parseFloat(document.getElementById('ed_sports_max_wager').value) : 10,
-
-                min_sports_confidence: !isNaN(parseFloat(document.getElementById('ed_min_sports_confidence').value)) ? parseFloat(document.getElementById('ed_min_sports_confidence').value) : 60,
-
-                min_sports_edge: !isNaN(parseFloat(document.getElementById('ed_min_sports_edge').value)) ? parseFloat(document.getElementById('ed_min_sports_edge').value) : 3,
-
-                sports_max_daily_trades: parseInt(document.getElementById('ed_sports_max_daily_trades').value) || 20,
-
-                sports_max_open_trades: parseInt(document.getElementById('ed_sports_max_open_trades').value) || 5,
-
-                sports_max_daily_risk: !isNaN(parseFloat(document.getElementById('ed_sports_max_daily_risk').value)) ? parseFloat(document.getElementById('ed_sports_max_daily_risk').value) : 100,
-
-                sports_min_price: !isNaN(parseFloat(document.getElementById('ed_sports_min_price').value)) ? parseFloat(document.getElementById('ed_sports_min_price').value) : 0.20,
-
-                sports_max_price: !isNaN(parseFloat(document.getElementById('ed_sports_max_price').value)) ? parseFloat(document.getElementById('ed_sports_max_price').value) : 0.80,
-
-                sports_strategy: document.getElementById('ed_sports_strategy').value || 'STANDARD',
-
-                sports_max_parlay_legs: parseInt(document.getElementById('ed_sports_max_parlay_legs').value) || 2,
-
-                sports_tp_enabled: document.getElementById('ed_sports_tp_enabled').checked,
-
-                sports_tp_pct: !isNaN(parseFloat(document.getElementById('ed_sports_tp_pct').value)) ? parseFloat(document.getElementById('ed_sports_tp_pct').value) : 35.0,
-
-                sports_use_kelly: document.getElementById('ed_sports_use_kelly').checked,
-
-                sports_include_live: document.getElementById('ed_sports_include_live').checked,
-
-                sports_active_leagues: document.getElementById('ed_sports_active_leagues').value || 'NFL,MLB,NHL,SOC,UFC,TEN,NPB/KBO',
-
-                sports_market_types: document.getElementById('ed_sports_market_types').value || 'GAME,SPREAD,TOTAL,PROP',
-
-                sports_active_props: document.getElementById('ed_sports_active_props').value || 'ANYTIME_TD,PASSING_YDS,RUSHING_YDS,RECEIVING_YDS,HOME_RUNS,STRIKEOUTS,HITS_RUNS_RBIS,TOTAL_BASES,OTHER',
+                // Shadow Income (Daily Value Singles)
+                shadow_income_enabled: document.getElementById('ed_shadow_income_enabled')?.checked || false,
+                shadow_income_sizing_mode: document.getElementById('ed_shadow_income_sizing_mode')?.value || 'PERCENT',
+                shadow_income_risk_pct: !isNaN(parseFloat(document.getElementById('ed_shadow_income_risk_pct')?.value)) ? parseFloat(document.getElementById('ed_shadow_income_risk_pct').value) : 2.5,
+                shadow_income_fixed_size: !isNaN(parseFloat(document.getElementById('ed_shadow_income_fixed_size')?.value)) ? parseFloat(document.getElementById('ed_shadow_income_fixed_size').value) : 15.0,
+                shadow_income_max_daily_trades: parseInt(document.getElementById('ed_shadow_income_max_daily_trades')?.value) || 10,
+                shadow_income_min_confidence: !isNaN(parseFloat(document.getElementById('ed_shadow_income_min_confidence')?.value)) ? parseFloat(document.getElementById('ed_shadow_income_min_confidence').value) : 70.0,
+                shadow_income_min_edge: !isNaN(parseFloat(document.getElementById('ed_shadow_income_min_edge')?.value)) ? parseFloat(document.getElementById('ed_shadow_income_min_edge').value) : 2.5,
 
 
 
@@ -2841,6 +3372,8 @@
                 ignore_pass_technical: false,
 
                 edge_gate_enabled: document.getElementById('ed_edge_gate_enabled').checked,
+
+                ai_dynamic_exits_enabled: document.getElementById('ed_ai_dynamic_exits_enabled')?.checked ?? true,
 
                 trailing_stop_enabled: document.getElementById('ed_trailing_stop_enabled').checked,
 
@@ -2970,11 +3503,352 @@
 
 
 
+        function syncMasterModeToUniverses(val) {
+            const c = document.getElementById('ed_crypto_trading_mode');
+            const s = document.getElementById('ed_sports_trading_mode');
+            if (c) c.value = val;
+            if (s) s.value = val;
+        }
+
+        function _extractApiError(errObj, fallback) {
+            if (!errObj) return fallback;
+            if (typeof errObj.detail === 'string') return errObj.detail;
+            if (Array.isArray(errObj.detail)) {
+                return errObj.detail.map(d => `${d.loc ? d.loc[d.loc.length - 1] : 'field'}: ${d.msg}`).join(' | ');
+            }
+            return errObj.message || fallback;
+        }
+
+        // --- Create New User Account ---
+        function openCreateUserModal() {
+            document.getElementById('new_u_username').value = '';
+            document.getElementById('new_u_password').value = '';
+            document.getElementById('new_u_role').value = 'user';
+            document.getElementById('new_u_balance').value = '500';
+            document.getElementById('new_u_universe').value = 'BOTH';
+            document.getElementById('new_u_ai_enabled').checked = false;
+            document.getElementById('new_u_must_reset').checked = true;
+            const m = document.getElementById('createUserModal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeCreateUserModal() {
+            const m = document.getElementById('createUserModal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        async function createUserAccountAction() {
+            const username = (document.getElementById('new_u_username').value || '').trim();
+            const password = document.getElementById('new_u_password').value || '';
+            const role = document.getElementById('new_u_role').value || 'user';
+            const paper_balance = parseFloat(document.getElementById('new_u_balance').value);
+            const trading_universe = document.getElementById('new_u_universe').value || 'BOTH';
+            const ai_enabled = document.getElementById('new_u_ai_enabled').checked;
+            const must_reset_password = document.getElementById('new_u_must_reset').checked;
+
+            if (username.length < 3) { showToast("Username must be at least 3 characters", "error"); return; }
+            if (password.length < 6) { showToast("Password must be at least 6 characters", "error"); return; }
+
+            const btn = document.getElementById('btnSubmitCreateUser');
+            btn.disabled = true;
+            btn.textContent = 'Creating...';
+            try {
+                const res = await fetch('/api/admin/users/create', {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        username,
+                        password,
+                        role,
+                        paper_balance: isNaN(paper_balance) ? 500 : paper_balance,
+                        trading_universe,
+                        ai_enabled,
+                        must_reset_password
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showToast(data.message || `User '${username}' created`, "success");
+                    closeCreateUserModal();
+                    await fetchUsers();
+                } else {
+                    showToast(_extractApiError(data, "Failed to create account"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error creating account", "error");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Create Account';
+            }
+        }
+
+        // --- Impersonate / Login As User ---
+        async function impersonateUser(userId, username) {
+            if (!confirm(`Log into '${username}' (#${userId}) dashboard now?\n\nYour admin session will be saved so you can return with 1 click.`)) return;
+            try {
+                const currentAdminTok = getAuthToken();
+                const res = await fetch(`/api/admin/users/${userId}/impersonate`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include'
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.token) {
+                    if (currentAdminTok && !localStorage.getItem('admin_return_token')) {
+                        localStorage.setItem('admin_return_token', currentAdminTok);
+                    }
+                    localStorage.setItem('admin_impersonating_user', data.username || username);
+                    localStorage.setItem('saas_token', data.token);
+                    document.cookie = "saas_token=" + data.token + "; path=/; max-age=7776000; SameSite=Lax";
+                    showToast(`Switching to @${data.username || username}...`, "success");
+                    setTimeout(() => { window.location.href = './saas_dashboard.html'; }, 250);
+                } else {
+                    showToast(_extractApiError(data, "Failed to impersonate user"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error starting impersonation", "error");
+            }
+        }
+
+        function impersonateSelectedUser() {
+            if (!selectedUser) return;
+            impersonateUser(selectedUser.id, selectedUser.username);
+        }
+
+        // --- Set Exact Paper Balance (Preserves PnL) ---
+        async function setUserBalanceOnlyAction() {
+            if (!selectedUser) return;
+            const val = parseFloat(document.getElementById('ed_paper_balance').value);
+            if (isNaN(val) || val < 0) { showToast("Enter a valid non-negative balance", "error"); return; }
+            try {
+                const res = await fetch(`/api/admin/users/${selectedUser.id}/set_balance`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include',
+                    body: JSON.stringify({ balance: val })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showToast(`Paper balance set to $${val.toFixed(2)} (PnL preserved)`, "success");
+                    selectedUser.paper_balance = val;
+                    await fetchUsers();
+                } else {
+                    showToast(_extractApiError(data, "Failed to set paper balance"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error", "error");
+            }
+        }
+
+        // --- Rename Username ---
+        async function renameUserAction() {
+            if (!selectedUser || selectedUser.is_owner) return;
+            const newName = (document.getElementById('ed_rename_username').value || '').trim();
+            if (newName.length < 3) { showToast("Username must be at least 3 characters", "error"); return; }
+            if (newName === selectedUser.username) { showToast("Username unchanged", "info"); return; }
+            if (!confirm(`Rename '${selectedUser.username}' (#${selectedUser.id}) to '${newName}'?`)) return;
+            try {
+                const res = await fetch(`/api/admin/users/${selectedUser.id}/rename`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include',
+                    body: JSON.stringify({ username: newName })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    selectedUser.username = data.username || newName;
+                    document.getElementById('editorUsername').textContent = selectedUser.username;
+                    showToast(data.message || `Renamed to ${selectedUser.username}`, "success");
+                    await fetchUsers();
+                } else {
+                    showToast(_extractApiError(data, "Failed to rename user"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error renaming user", "error");
+            }
+        }
+
+        // --- Reset Password ---
+        async function resetUserPasswordAction() {
+            if (!selectedUser) return;
+            const pw = document.getElementById('ed_new_password').value || '';
+            const forceReset = !!document.getElementById('ed_new_password_force')?.checked;
+            if (pw.length < 6) { showToast("New password must be at least 6 characters", "error"); return; }
+            if (!confirm(`Update password for '${selectedUser.username}'?`)) return;
+            try {
+                const res = await fetch(`/api/admin/users/${selectedUser.id}/reset_password`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include',
+                    body: JSON.stringify({ new_password: pw, must_reset_password: forceReset })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    document.getElementById('ed_new_password').value = '';
+                    const elMr = document.getElementById('ed_must_reset_password');
+                    if (elMr) elMr.checked = forceReset;
+                    showToast(data.message || "Password updated", "success");
+                    await fetchUsers();
+                } else {
+                    showToast(_extractApiError(data, "Failed to reset password"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error resetting password", "error");
+            }
+        }
+
+        // --- Manage Kalshi API Keys ---
+        async function saveUserKalshiKeysAction() {
+            if (!selectedUser) return;
+            const keyId = (document.getElementById('ed_kalshi_key_id_input').value || '').trim();
+            const privKey = (document.getElementById('ed_kalshi_priv_key_input').value || '').trim();
+            const verify = !!document.getElementById('ed_kalshi_verify_chk')?.checked;
+            if (!keyId || !privKey) { showToast("Enter both Kalshi Key ID and RSA Private Key PEM", "error"); return; }
+
+            const btn = document.getElementById('edSaveKeysBtn');
+            btn.disabled = true;
+            btn.textContent = verify ? 'Verifying...' : 'Saving...';
+            try {
+                const res = await fetch(`/api/admin/users/${selectedUser.id}/kalshi_keys`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include',
+                    body: JSON.stringify({ kalshi_key_id: keyId, kalshi_private_key: privKey, clear: false, verify })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    document.getElementById('ed_kalshi_key_id_input').value = '';
+                    document.getElementById('ed_kalshi_priv_key_input').value = '';
+                    showToast(data.message || "Kalshi keys saved", "success");
+                    await fetchUsers();
+                    const updated = allUsers.find(u => u.id === selectedUser.id);
+                    if (updated) openUserEditor(updated.id);
+                } else {
+                    showToast(_extractApiError(data, "Failed to save Kalshi keys"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error saving keys", "error");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Save Keys';
+            }
+        }
+
+        async function clearUserKalshiKeysAction() {
+            if (!selectedUser) return;
+            if (!confirm(`Clear saved Kalshi API keys for '${selectedUser.username}' and revert trading modes to PAPER?`)) return;
+            try {
+                const res = await fetch(`/api/admin/users/${selectedUser.id}/kalshi_keys`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include',
+                    body: JSON.stringify({ clear: true })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showToast(data.message || "Kalshi keys cleared", "success");
+                    await fetchUsers();
+                    const updated = allUsers.find(u => u.id === selectedUser.id);
+                    if (updated) openUserEditor(updated.id);
+                } else {
+                    showToast(_extractApiError(data, "Failed to clear keys"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error clearing keys", "error");
+            }
+        }
+
+        // --- Reset Compounding Stakes ---
+        async function resetUserCompoundingAction() {
+            if (!selectedUser) return;
+            if (!confirm(`Reset ${selectedUser.username}'s LIVE & PAPER compounded stakes back to their base trade sizes?`)) return;
+            try {
+                const res = await fetch(`/api/admin/users/${selectedUser.id}/reset_compounding`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include'
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    const elLive = document.getElementById('ed_compounding_current_size_live');
+                    const elPaper = document.getElementById('ed_compounding_current_size_paper');
+                    if (elLive && data.compounding_current_size_live !== undefined) elLive.value = data.compounding_current_size_live;
+                    if (elPaper && data.compounding_current_size_paper !== undefined) elPaper.value = data.compounding_current_size_paper;
+                    showToast(data.message || "Compounded stakes reset to base", "success");
+                    await fetchUsers();
+                } else {
+                    showToast(_extractApiError(data, "Failed to reset compounding"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error", "error");
+            }
+        }
+
+        // --- Emergency Force Close All Open Trades ---
+        async function closeAllUserTradesAction(explicitMode = null) {
+            if (!selectedUser) return;
+            const mode = explicitMode || document.getElementById('ed_close_all_mode')?.value || 'ALL';
+            if (!confirm(`EMERGENCY FLATTEN: Force-close ${mode} open trades for '${selectedUser.username}' (#${selectedUser.id})?\n\nLIVE positions will send immediate market sell orders on Kalshi.`)) return;
+            try {
+                const res = await fetch(`/api/admin/users/${selectedUser.id}/close_all_trades`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include',
+                    body: JSON.stringify({ mode })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    const warn = (data.warnings && data.warnings.length) ? ` (${data.warnings[0]})` : '';
+                    showToast((data.message || `Closed ${data.closed_count || 0} trade(s)`) + warn, "success");
+                    await Promise.all([fetchUsers(), fetchAuditTrades(true)]);
+                    const updated = allUsers.find(u => u.id === selectedUser.id);
+                    if (updated) openUserEditor(updated.id);
+                } else {
+                    showToast(_extractApiError(data, "Failed to close trades"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error closing trades", "error");
+            }
+        }
+
+        // --- Force Close Single Trade from Audit Feed ---
+        async function forceCloseAuditTrade(userId, tradeId, ticker, mode) {
+            if (!userId || !tradeId) return;
+            if (!confirm(`Force-close OPEN ${mode} trade ${ticker} for User #${userId}?`)) return;
+            try {
+                const res = await fetch(`/api/admin/users/${userId}/trades/${encodeURIComponent(tradeId)}/close`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include'
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showToast(data.message || `Closed ${ticker}`, "success");
+                    await Promise.all([fetchAuditTrades(true), fetchUsers()]);
+                    const modal = document.getElementById('tradesModal');
+                    if (modal && !modal.classList.contains('hidden') && selectedUser) {
+                        openUserTradesModal();
+                    }
+                } else {
+                    showToast(_extractApiError(data, "Could not close trade"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error closing trade", "error");
+            }
+        }
+
+        // --- Reset Paper Balance & Archive PnL (Custom Balance) ---
         async function resetUserBalanceAction() {
 
             if (!selectedUser) return;
 
-            if (!confirm(`Reset paper balance for ${selectedUser.username} to $500?`)) return;
+            const amtInput = document.getElementById('ed_reset_balance_amount');
+            const targetBal = amtInput && !isNaN(parseFloat(amtInput.value)) ? parseFloat(amtInput.value) : 500.0;
+
+            if (!confirm(`Reset paper balance for ${selectedUser.username} to $${targetBal.toFixed(2)} AND archive paper PnL back to $0.00?`)) return;
 
             try {
 
@@ -2984,21 +3858,25 @@
 
                     headers: getAuthHeaders(),
 
-                    body: JSON.stringify({ balance: 500.0 })
+                    credentials: 'include',
+
+                    body: JSON.stringify({ balance: targetBal })
 
                 });
 
                 if (res.ok) {
 
-                    showToast("Paper balance reset to $500", "success");
+                    showToast(`Paper account reset to $${targetBal.toFixed(2)}`, "success");
 
-                    selectedUser.paper_balance = 500.0;
+                    selectedUser.paper_balance = targetBal;
+                    document.getElementById('ed_paper_balance').value = targetBal;
 
-                    applyUserFilters();
+                    await fetchUsers();
 
                 } else {
 
-                    showToast("Failed to reset balance", "error");
+                    const err = await res.json().catch(() => ({}));
+                    showToast(_extractApiError(err, "Failed to reset balance"), "error");
 
                 }
 
@@ -3008,6 +3886,48 @@
 
             }
 
+        }
+
+        // --- Permanently Delete User Account ---
+        async function deleteUserAccountAction() {
+            if (!selectedUser || selectedUser.is_owner) return;
+            const uname = selectedUser.username;
+            const typed = prompt(`PERMANENT DELETION: This permanently deletes '${uname}' (#${selectedUser.id}), their config, and trade history.\n\nType the exact username '${uname}' to confirm:`);
+            if (typed === null) return;
+            if (typed.trim() !== uname) {
+                showToast("Username did not match — deletion cancelled", "error");
+                return;
+            }
+
+            try {
+                let res = await fetch(`/api/admin/users/${selectedUser.id}/delete`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    credentials: 'include'
+                });
+                let data = await res.json().catch(() => ({}));
+                if (res.status === 409) {
+                    if (confirm(`${data.detail || 'User has open LIVE positions.'}\n\nForce-delete anyway?`)) {
+                        res = await fetch(`/api/admin/users/${selectedUser.id}/delete?force=true`, {
+                            method: 'POST',
+                            headers: getAuthHeaders(),
+                            credentials: 'include'
+                        });
+                        data = await res.json().catch(() => ({}));
+                    } else {
+                        return;
+                    }
+                }
+                if (res.ok) {
+                    showToast(data.message || `Deleted '${uname}'`, "success");
+                    closeUserEditor();
+                    await fetchUsers();
+                } else {
+                    showToast(_extractApiError(data, "Failed to delete account"), "error");
+                }
+            } catch (e) {
+                showToast("Connection error deleting account", "error");
+            }
         }
 
 
@@ -3028,7 +3948,7 @@
 
                 const trdCount = u.total_trades || ((u.paper_total_trades || 0) + (u.live_total_trades || 0)) || 0;
 
-                html += `<option value="${u.id}">👤 ${u.username} (#${u.id} • ${u.trading_mode || 'PAPER'} • ${trdCount} trds)</option>`;
+                html += `<option value="${escapeHtml(u.id)}">👤 ${escapeHtml(u.username)} (#${escapeHtml(u.id)} • ${escapeHtml(u.trading_mode || 'PAPER')} • ${trdCount} trds)</option>`;
 
             });
 
@@ -3204,11 +4124,11 @@
 
                         <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
 
-                            <span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">👤 ${uname} ${uid}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">👤 ${escapeHtml(uname)} ${escapeHtml(uid)}</span>
 
-                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${mode === 'LIVE' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-slate-800 text-cyan-300 border border-slate-700'}">${mode}</span>
+                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${mode === 'LIVE' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-slate-800 text-cyan-300 border border-slate-700'}">${escapeHtml(mode)}</span>
 
-                            <span class="font-bold text-white font-sans text-xs truncate">${t.ticker || 'MARKET'}</span>
+                            <span class="font-bold text-white font-sans text-xs truncate">${escapeHtml(t.ticker || 'MARKET')}</span>
 
                         </div>
 
@@ -3230,7 +4150,7 @@
 
                             <span class="text-slate-300">${count}x @ ${entryCents}${exitCents}</span>
 
-                            <span class="text-slate-500">• ${t.trading_style || 'AUTO'}</span>
+                            <span class="text-slate-500">• ${escapeHtml(t.trading_style || 'AUTO')}</span>
 
                         </div>
 
@@ -3238,7 +4158,10 @@
 
                     </div>
 
-                    <div class="text-[9px] text-slate-500 truncate">Reason: ${t.exit_reason || t.reason || (isOpen ? 'ACTIVE POSITION' : 'SETTLEMENT')}</div>
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="text-[9px] text-slate-500 truncate min-w-0">Reason: ${escapeHtml(t.exit_reason || t.reason || (isOpen ? 'ACTIVE POSITION' : 'SETTLEMENT'))}</div>
+                        ${isOpen && t.user_id && t.id ? `<button type="button" onclick="forceCloseAuditTrade(${Number(t.user_id)}, ${escapeJsAttr(t.id)}, ${escapeJsAttr(t.ticker || 'TRADE')}, ${escapeJsAttr(mode)})" class="px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 text-[9px] font-bold shrink-0 active:scale-95 transition-all">✕ Close</button>` : ''}
+                    </div>
 
                 </div>
 
@@ -3298,7 +4221,7 @@
 
                 if (container && !isSilent && (!auditTrades || auditTrades.length === 0)) {
 
-                    container.innerHTML = `<div class="text-center py-8 text-rose-400 text-xs font-mono">Failed to load trades: ${e.message}</div>`;
+                    container.innerHTML = `<div class="text-center py-8 text-rose-400 text-xs font-mono">Failed to load trades: ${escapeHtml(e.message)}</div>`;
 
                 }
 
@@ -3333,6 +4256,8 @@
                 if (auditStatusFilter === 'WINS' && (status === 'OPEN' || pnl <= 0)) return false;
 
                 if (auditStatusFilter === 'LOSSES' && (status === 'OPEN' || pnl >= 0)) return false;
+
+                if (auditUniverseFilter !== 'ALL' && String(t.universe || 'CRYPTO').toUpperCase() !== auditUniverseFilter) return false;
 
                 if (query) {
 
@@ -3466,7 +4391,7 @@
 
             } catch(e) {
 
-                container.innerHTML = `<div class="text-center py-8 text-rose-400 text-xs font-mono">Failed to load trades: ${e.message}</div>`;
+                container.innerHTML = `<div class="text-center py-8 text-rose-400 text-xs font-mono">Failed to load trades: ${escapeHtml(e.message)}</div>`;
 
             }
 
@@ -3576,25 +4501,25 @@
 
                             <div class="flex items-center gap-2">
 
-                                <span class="text-xs font-bold text-white">${t.username || 'User #' + t.user_id}</span>
+                                <span class="text-xs font-bold text-white">${escapeHtml(t.username || 'User #' + t.user_id)}</span>
 
-                                <span class="text-[10px] text-slate-500 font-mono">#${t.id}</span>
+                                <span class="text-[10px] text-slate-500 font-mono">#${escapeHtml(t.id)}</span>
 
                             </div>
 
                             <span class="text-[9px] px-2 py-0.5 rounded font-bold font-mono ${isResolved ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">
 
-                                ${t.status || 'OPEN'}
+                                ${escapeHtml(t.status || 'OPEN')}
 
                             </span>
 
                         </div>
 
-                        <div class="text-xs text-slate-300 line-clamp-2 leading-relaxed">${t.issue_text || ''}</div>
+                        <div class="text-xs text-slate-300 line-clamp-2 leading-relaxed">${escapeHtml(t.issue_text || '')}</div>
 
-                        ${t.bot_recommendation ? '<div class="text-[10px] text-indigo-300 font-mono bg-indigo-950/40 p-2 rounded-lg border border-indigo-500/20 line-clamp-2">🤖 ' + t.bot_recommendation + '</div>' : ''}
+                        ${t.bot_recommendation ? '<div class="text-[10px] text-indigo-300 font-mono bg-indigo-950/40 p-2 rounded-lg border border-indigo-500/20 line-clamp-2">🤖 ' + escapeHtml(t.bot_recommendation) + '</div>' : ''}
 
-                        <button onclick="openTicketModal(${t.id})" class="w-full py-1.5 bg-slate-800 hover:bg-slate-700 active:scale-98 text-indigo-300 text-xs font-bold rounded-xl border border-slate-700 transition-all text-center">
+                        <button onclick="openTicketModal(${Number(t.id)})" class="w-full py-1.5 bg-slate-800 hover:bg-slate-700 active:scale-98 text-indigo-300 text-xs font-bold rounded-xl border border-slate-700 transition-all text-center">
 
                             Review & Diagnose
 
@@ -3861,6 +4786,16 @@
         // --- Init on DOM Ready ---
 
         document.addEventListener('DOMContentLoaded', () => {
+
+            // Auto-restore owner's admin session if returning from impersonation via browser back
+            const returnTok = localStorage.getItem('admin_return_token');
+            if (returnTok) {
+                localStorage.setItem('saas_token', returnTok);
+                document.cookie = "saas_token=" + returnTok + "; path=/; max-age=7776000; SameSite=Lax";
+                localStorage.removeItem('admin_return_token');
+                localStorage.removeItem('admin_impersonating_user');
+                showToast("Restored Admin session", "info");
+            }
 
             const token = getAuthToken();
 

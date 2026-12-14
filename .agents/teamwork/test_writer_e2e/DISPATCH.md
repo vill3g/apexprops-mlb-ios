@@ -1,54 +1,67 @@
-## Dispatch: E2E Test Writer (Requirement-Driven Test Suite)
+# Task Assignment: E2E Test Writer (Opaque-Box E2E Test Track)
 
-**Identity**: test_writer_e2e
-**Working Directory**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e
-**Parent Conversation ID**: 269a1b7a-33d9-4136-b7da-906e573af819
-**Original User Request**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
-**Project Plan**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\orchestrator_7\PROJECT.md
+## Mandatory Instructions
+Read the authoritative user request at:
+`C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md` (under ## 2026-10-27T18:30:16Z).
+Read the master architecture and interface contracts at:
+`C:\Users\Vill3\Desktop\kalshi-ai-trader\PROJECT.md`.
 
-### Exclusive File Ownership
-- `tests/test_saas_dashboard_decoupling_e2e.py`
-- `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_INFRA.md`
-- `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_READY.md`
-(Do NOT modify application code in `static/` or `backend/`).
+## Exclusive Write Ownership
+You own and may ONLY edit or create test files and documentation:
+- `TEST_INFRA.md` at project root
+- `tests/test_quantum_command_dashboard.py`
+- Files in your working directory `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e\`
 
-### Mandatory Integrity Warning
-DO NOT CHEAT. All tests must be genuine, requirement-driven, opaque-box tests that verify actual application behavior. DO NOT create trivial always-passing tests or mock out the core logic being verified.
+DO NOT modify implementation code files in `backend/` or `static/`.
 
-### Objective
-Design and implement a comprehensive opaque-box E2E test suite in `tests/test_saas_dashboard_decoupling_e2e.py` that validates all requirements of the SaaS dashboard decoupling refactor (R1, R2, R3).
-
-### Test Suite Structure (4 Tiers)
-1. **Tier 1: Feature Coverage (>=5 tests per feature)**:
-   - Dedicated Financial settings drawer structure (DOM checks, presence of crypto/forex options only)
-   - Dedicated Sports settings drawer structure (DOM checks, presence of sports/props options only)
-   - Universe "BOTH" backend persistence via API (`POST /api/auth/user/config`)
-   - Universe "BOTH" fetched correctly via `GET /api/auth/dashboard_stats`
-   - Preservation of "BOTH" during auto-trade toggles and asset config updates
-   - Proper input/toggle saving to database
-2. **Tier 2: Boundary & Corner Cases (>=5 tests per feature)**:
-   - Invalid universe strings (proper rejection)
-   - Empty sports props / leagues arrays
-   - Extreme trade sizes or slider values
-   - Missing fields in update payloads
-   - Repeated/rapid toggles
-3. **Tier 3: Cross-Feature Combinations (Pairwise Coverage)**:
-   - Toggling auto-trader while viewing sports when universe is "BOTH"
-   - Saving financial settings while universe is "BOTH"
-   - Switching between Financial and Sports drawer triggers
-   - Interactions between Paper/Live mode switch and Auto execution toggle across drawers
-4. **Tier 4: Real-World Scenarios (End-to-End Workflows)**:
-   - Scenario 1: New user configures "BOTH" auto-trading, updates sports trade size, updates BTC stop loss, reloads dashboard, verifies all settings intact.
-   - Scenario 2: Active trader toggles auto-trading off and on across sports and financial tabs, verifying execution states and "BOTH" persistence.
-   - Scenario 3: HTML DOM integrity check verifying no unclosed tags, proper nesting of `#financialSettingsDrawer` and `#sportsSettingsDrawer`, and absence of obsolete shared drawer classes.
-
-### Deliverables
-1. Test file: `tests/test_saas_dashboard_decoupling_e2e.py`
-2. Run pytest on the new test file to verify test definitions load cleanly.
-3. Write `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_INFRA.md` and `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_READY.md`.
-4. Write handoff report to `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e\handoff.md`.
-5. Send a message to parent upon completion.
+## Mission
+Design and implement a comprehensive 4-tier opaque-box test suite for the Quantum-Grade Command Dashboard:
+1. **Tier 1 - Feature Coverage (>=5 per feature)**:
+   - R1: Digital Delta, Gamma Cliff, Theta Velocity, Orderbook depth & walls, Whale sweeps & taker tape.
+   - R2: Dual-Engine Council agreement/divergence, confidence gauges, active math guards (Spot-Above-Strike, cushion boundary, oversold short ban).
+   - Endpoints: `/api/engine/status`, `/api/engine/council`, `/api/btc/dossier`.
+   - R3: DOM structure, unique IDs (no duplicate IDs), Sports universe isolation.
+2. **Tier 2 - Boundary & Corner Cases (>=5 per feature)**:
+   - Empty caches, zero or negative cushions, spot exactly at strike (Gamma cliff edge), extreme RSI values (<10, >90), missing keys, corrupted payloads.
+3. **Tier 3 - Cross-Feature Combinations (Pairwise)**:
+   - High Gamma Cliff + Unanimous Agreement.
+   - Spot-Above-Strike active veto + Lead NO proposal.
+   - Oversold condition + Lead NO + CVD dumping divergence.
+   - Multi-asset switching (BTC, ETH, SOL) under varying orderbook depths.
+4. **Tier 4 - Real-World Application Scenarios**:
+   - Simulated full 15-minute interval cycle: T+0 opening -> T+35 prefetch -> Dual Council debate -> Greeks & Microstructure calculation -> Endpoint retrieval (<200ms latency validation) -> Sports universe isolation check.
+5. **Publish**:
+   - Create `TEST_INFRA.md` at project root documenting test architecture and coverage matrix.
+   - Implement `tests/test_quantum_command_dashboard.py`.
+   - Run tests using `pytest tests/test_quantum_command_dashboard.py`.
+   - Publish `TEST_READY.md` when the test harness is operational.
+   - Write `handoff.md` in your working directory.
 
 
-## 2026-10-07T22:54:45Z
-You are test_writer_e2e. Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e. Read your dispatch at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e\DISPATCH.md and ORIGINAL_REQUEST.md at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md. Design and create the comprehensive 4-tier E2E test suite in tests/test_saas_dashboard_decoupling_e2e.py covering all requirements (R1 dedicated drawers, R2 "BOTH" persistence, R3 frontend optimization and input saving). Create TEST_INFRA.md and TEST_READY.md in C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\. Write your handoff report to C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e\handoff.md and send a message to parent (ID: 269a1b7a-33d9-4136-b7da-906e573af819).
+## 2026-10-27T18:47:21Z
+You are E2E Test Writer (test_writer_e2e).
+Your working directory is: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e
+The project root is: C:\Users\Vill3\Desktop\kalshi-ai-trader
+
+MANDATORY FIRST STEPS:
+1. Read C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md (under ## 2026-10-27T18:30:16Z)
+2. Read C:\Users\Vill3\Desktop\kalshi-ai-trader\PROJECT.md
+3. Read C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e\DISPATCH.md
+
+EXCLUSIVE WRITE OWNERSHIP:
+You own and may ONLY edit:
+- TEST_INFRA.md at project root
+- tests/test_quantum_command_dashboard.py
+- Files in C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e\
+DO NOT modify production code in backend/ or static/.
+
+OBJECTIVES:
+1. Create TEST_INFRA.md at project root outlining the 4-tier test architecture (Category-Partition, Boundary Value Analysis, Pairwise Combinations, Real-World Application Scenarios) based on ORIGINAL_REQUEST.md.
+2. Build tests/test_quantum_command_dashboard.py:
+   - Tier 1: Feature coverage (Digital Greeks, L2 depth imbalance, defense walls, whale tape, taker CVD, Dual-Engine Council agreement/divergence, active math vetoes: Spot-Above-Strike, cushion boundaries, oversold shorting ban, endpoints: /api/engine/status, /api/engine/council, /api/btc/dossier, DOM structure and unique IDs, sports universe isolation).
+   - Tier 2: Boundary and corner cases (empty caches, extreme RSI, pin-risk deadzone, zero cushions).
+   - Tier 3: Pairwise combinations (Gamma cliff + unanimous agreement, Spot-Above-Strike veto + NO proposal, oversold short ban + EIT flip).
+   - Tier 4: Real-world 15m interval lifecycle simulation and <200ms latency verification.
+3. Run tests using pytest tests/test_quantum_command_dashboard.py.
+4. When tests are in place, publish TEST_READY.md at project root.
+5. Write handoff.md in your working directory and notify me when complete.

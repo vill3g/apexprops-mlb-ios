@@ -71,17 +71,9 @@ CACHE_TTL = 120.0  # 2 minutes
 _news_lock = threading.Lock()
 
 def analyze_headline_sentiment(title: str) -> Dict[str, Any]:
-    # Check if FinBERT is enabled in trading_config.json
-    use_finbert = False
-    try:
-        config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "trading_config.json")
-        if os.path.exists(config_path):
-            with open(config_path, "r") as cf:
-                cfg = json.load(cf)
-                use_finbert = cfg.get("ai_settings", {}).get("useFinbertNLP", True)
-    except Exception as e:
-        logger.debug(f"Could not read FinBERT config, defaulting to True: {e}")
-        use_finbert = True
+    # S8: Disable heavy 300+ MB FinBERT transformer by default for 15m headlines;
+    # fast keyword sentiment runs in <0.1ms and Gemini veto reads raw headlines directly.
+    use_finbert = os.getenv("ENABLE_FINBERT_NLP", "0").strip().lower() in ("1", "true", "yes")
 
     if use_finbert:
         nlp_model = _get_finbert()
@@ -143,6 +135,25 @@ def analyze_headline_sentiment(title: str) -> Dict[str, Any]:
         "sentiment": "BULLISH" if normalized_score > 0.15 else ("BEARISH" if normalized_score < -0.15 else "NEUTRAL")
     }
 
+_RSS_FEEDS = [
+    ("Cointelegraph", "https://cointelegraph.com/rss"),
+    ("TheBlock", "https://www.theblock.co/rss.xml"),
+]
+_CRYPTO_KEYWORDS = ("bitcoin", "btc", "crypto")
+
+
+def _rss_titles(xml_text: str) -> List[str]:
+    """Titles of the <item>s in an RSS feed (handles CDATA and HTML entities)."""
+    import html
+    import re
+    titles = []
+    for item in re.findall(r"<item>(.*?)</item>", xml_text, flags=re.S):
+        m = re.search(r"<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>", item, flags=re.S)
+        if m:
+            titles.append(html.unescape(m.group(1)).strip())
+    return [t for t in titles if t]
+
+
 def fetch_crypto_news() -> List[Dict[str, Any]]:
     """
     Fetches real-time crypto headlines from CryptoPanic and CoinGecko public APIs.
@@ -154,40 +165,19 @@ def fetch_crypto_news() -> List[Dict[str, Any]]:
             return list(_NEWS_CACHE)
 
     news_items = []
-    
-    # 1. Primary: CryptoPanic API (Public Feed)
-    try:
-        url = "https://cryptopanic.com/api/v1/posts/?auth_token=free&currencies=BTC&filter=important"
-        res = _session.get(url, timeout=3.5)
-        if res.ok:
-            data = res.json()
-            results = data.get("results", [])
-            for item in results[:10]:
-                title = item.get("title", "")
-                if title:
-                    parsed = analyze_headline_sentiment(title)
-                    parsed["source"] = "CryptoPanic"
-                    parsed["published_at"] = item.get("published_at", "")
-                    news_items.append(parsed)
-    except Exception as e:
-        logger.warning(f"[NewsFetcher] CryptoPanic fetch failed: {e}")
-
-    # 2. Fallback: CoinGecko Status Updates / News API
-    if len(news_items) < 3:
+    # S8: Dropped dead CryptoPanic auth_token=free endpoint; read reliable public crypto RSS feeds directly.
+    for source, url in _RSS_FEEDS:
         try:
-            url = "https://api.coingecko.com/api/v3/news"
             res = _session.get(url, timeout=3.5)
-            if res.ok:
-                data = res.json()
-                data_list = data.get("data", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
-                for item in data_list[:10]:
-                    title = item.get("title", "")
-                    if title and "btc" in title.lower() or "bitcoin" in title.lower() or "crypto" in title.lower():
-                        parsed = analyze_headline_sentiment(title)
-                        parsed["source"] = "CoinGecko"
-                        news_items.append(parsed)
+            if not res.ok:
+                continue
+            for title in _rss_titles(res.text)[:10]:
+                if any(k in title.lower() for k in _CRYPTO_KEYWORDS):
+                    parsed = analyze_headline_sentiment(title)
+                    parsed["source"] = source
+                    news_items.append(parsed)
         except Exception as e:
-            logger.warning(f"[NewsFetcher] CoinGecko news fetch failed: {e}")
+            logger.warning(f"[NewsFetcher] {source} RSS fetch failed: {e}")
 
     # 3. Fallback: Synthetic News Sentiment Baseline if APIs rate-limited
     if not news_items:

@@ -1,0 +1,57 @@
+def simulate_nfl_matchup(
+    home_team: str,
+    away_team: str,
+    spread: float = -2.5,
+    total: float = 44.5,
+    home_qb_rating: float = 95.0,
+    away_qb_rating: float = 90.0
+) -> Dict[str, Any]:
+    """Simulates an NFL game for moneyline, spread, and game totals."""
+    # Negative spread means home team is favorite
+    is_home_favorite = (spread <= 0)
+    home_win_prob = nfl_spread_to_win_prob(abs(spread), is_favorite=is_home_favorite)
+    away_win_prob = round(100.0 - home_win_prob, 1)
+
+    # Spread cover probability (standard market line has ~50% fair probability)
+    qb_diff = (home_qb_rating - away_qb_rating) / 10.0
+    home_cover_prob = round(max(30.0, min(70.0, 50.0 + (qb_diff * 1.5))), 1)
+    away_cover_prob = round(100.0 - home_cover_prob, 1)
+
+    # Total over/under & H2H adjustment
+    from backend.sports_engine.h2h_matrix import HeadToHeadEngine
+    h2h_res = HeadToHeadEngine.evaluate_h2h_impact(
+        sport="NFL",
+        team_a=home_team,
+        team_b=away_team,
+        target_team=home_team,
+        market_type="TOTAL",
+        market_line=total
+    )
+    h2h_total_shift = h2h_res.get("total_points_delta", 0.0)
+
+    proj_total = round(total + (qb_diff * 0.4) + h2h_total_shift, 1)
+    over_prob = round(max(35.0, min(65.0, 50.0 + ((proj_total - total) * 3.5))), 1)
+    under_prob = round(100.0 - over_prob, 1)
+
+    return {
+        "home_team": home_team,
+        "away_team": away_team,
+        "spread_line": spread,
+        "total_line": total,
+        "home_win_prob": home_win_prob,
+        "away_win_prob": away_win_prob,
+        "home_cover_spread_prob": home_cover_prob,
+        "away_cover_spread_prob": away_cover_prob,
+        "over_prob": over_prob,
+        "under_prob": under_prob,
+        "projected_total": proj_total,
+        "h2h_stats": h2h_res,
+        "factor_impacts": {
+            "qb_differential_impact": round(qb_diff * 2.0, 1),
+            "h2h_total_shift": h2h_total_shift,
+            "h2h_summary": h2h_res.get("h2h_summary", ""),
+            "key_number_3_significance": "HIGH (15.2% frequency)",
+            "key_number_7_significance": "MEDIUM (9.3% frequency)",
+            "home_field_points": 1.8
+        }
+    }

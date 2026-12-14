@@ -1,0 +1,96 @@
+diff --git a/backend/routes/engine_sports.py b/backend/routes/engine_sports.py
+index 81c0623..b50c6cd 100644
+--- a/backend/routes/engine_sports.py
++++ b/backend/routes/engine_sports.py
+@@ -5181,13 +5181,17 @@ async def api_sports_ladder_start(
+             pass
+         challenge = LadderManager.get_active_challenge(uid, norm_ladder_type) or prev_chal
+     else:
+-        challenge = LadderManager.reset_challenge(
+-            user_id=uid,
+-            ladder_type=norm_ladder_type,
+-            starting_stake=stake,
+-            auto_rollover=rollover,
+-            is_enabled=target_enabled
+-        )
++        from backend.sports_engine.ladder_manager import LadderStepInPlayError
++        try:
++            challenge = LadderManager.reset_challenge(
++                user_id=uid,
++                ladder_type=norm_ladder_type,
++                starting_stake=stake,
++                auto_rollover=rollover,
++                is_enabled=target_enabled
++            )
++        except LadderStepInPlayError as _inplay:
++            raise HTTPException(status_code=409, detail=str(_inplay))
+     # Run heavy Step 1 vetting/population asynchronously so Customize Apply closes immediately (<300ms)
+     try:
+         import threading as _th_pop
+@@ -5359,13 +5363,17 @@ async def api_sports_ladder_reset(
+         LadderManager.clear_unexecuted_pending_steps(uid, norm_ladder_type)
+     except Exception:
+         pass
+-    fresh = LadderManager.reset_challenge(
+-        user_id=uid,
+-        ladder_type=norm_ladder_type,
+-        starting_stake=stake,
+-        auto_rollover=rollover,
+-        is_enabled=target_enabled
+-    )
++    from backend.sports_engine.ladder_manager import LadderStepInPlayError
++    try:
++        fresh = LadderManager.reset_challenge(
++            user_id=uid,
++            ladder_type=norm_ladder_type,
++            starting_stake=stake,
++            auto_rollover=rollover,
++            is_enabled=target_enabled
++        )
++    except LadderStepInPlayError as _inplay:
++        raise HTTPException(status_code=409, detail=str(_inplay))
+     populated_steps = []
+     day_capacity = None
+     try:
+diff --git a/backend/sports_engine/ladder_manager.py b/backend/sports_engine/ladder_manager.py
+index bb4c738..5226ee9 100644
+--- a/backend/sports_engine/ladder_manager.py
++++ b/backend/sports_engine/ladder_manager.py
+@@ -149,6 +149,10 @@ def init_ladder_db() -> None:
+ init_ladder_db()
+ 
+ 
++class LadderStepInPlayError(RuntimeError):
++    """Raised when a ladder reset would abandon a step whose real order is still in play."""
++
++
+ class LadderManager:
+     """Manages CRUD and state transitions for 10-Step Parlay Ladder Challenges."""
+ 
+@@ -1127,6 +1131,26 @@ class LadderManager:
+             old_rows = cursor.fetchall()
+             old_ids = [r["challenge_id"] for r in old_rows]
+ 
++            # A step with a real order still in play must never be cancelled: archiving its
++            # challenge stops the ladder from ever settling it, so the real win/loss went
++            # missing from ladder stats (audit Dec 14: 23 such combos, -$153 untracked).
++            if old_ids:
++                _ph = ",".join("?" for _ in old_ids)
++                _live = conn.execute(
++                    f"""
++                    SELECT step_number, executed_order_id FROM sports_ladder_steps
++                    WHERE challenge_id IN ({_ph})
++                      AND executed_order_id IS NOT NULL AND executed_order_id != ''
++                      AND status NOT IN ('SETTLED_WIN', 'SETTLED_LOSS', 'CANCELLED')
++                    """,
++                    old_ids,
++                ).fetchall()
++                if _live:
++                    raise LadderStepInPlayError(
++                        f"{norm_type} ladder step {_live[0]['step_number']} has a live order in play "
++                        f"({_live[0]['executed_order_id']}). Wait for it to settle before resetting the ladder."
++                    )
++
+             if is_enabled is not None:
+                 target_enabled = 1 if is_enabled else 0
+                 target_status = "ACTIVE" if is_enabled else "PAUSED"

@@ -1,7 +1,7 @@
-# BRIEFING — 2026-10-07T22:56:00Z
+# BRIEFING — 2026-10-27T19:00:00Z
 
 ## Mission
-Design and create the comprehensive 4-tier E2E test suite in `tests/test_saas_dashboard_decoupling_e2e.py` validating SaaS dashboard decoupling requirements (R1 dedicated drawers, R2 "BOTH" persistence, R3 frontend optimization and input saving), publish `TEST_INFRA.md` and `TEST_READY.md` in project teamwork directory, and deliver handoff report.
+Design and implement the comprehensive 4-tier opaque-box E2E test suite in `tests/test_quantum_command_dashboard.py` validating the Quantum-Grade Command Dashboard requirements (Greeks, microstructure, whale tape, Dual-Engine Council, math guards, REST endpoints, DOM layout, 15m lifecycle, latency), publish `TEST_INFRA.md` and `TEST_READY.md` at project root, and deliver handoff report.
 
 ## 🔒 My Identity
 - Archetype: test_writer
@@ -12,6 +12,8 @@ Design and create the comprehensive 4-tier E2E test suite in `tests/test_saas_da
 - Working directory (Current): C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e
 - Current parent: 269a1b7a-33d9-4136-b7da-906e573af819
 - Current Milestone: SaaS Dashboard Decoupling & Universe Persistence E2E Test Suite
+- Current Milestone (2026-10-27): Quantum-Grade Command Dashboard E2E Test Suite
+- Parent Conversation ID: d4898ac9-852a-4694-b04a-aa379effdbc5
 
 ## 🔒 Key Constraints
 - Test code and test documentation only — never implementation code. Escalate implementation bugs.
@@ -20,37 +22,38 @@ Design and create the comprehensive 4-tier E2E test suite in `tests/test_saas_da
 - Metadata only in .agents/teamwork/test_writer_e2e/.
 - New Exclusive Ownership: tests/test_saas_dashboard_decoupling_e2e.py, C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_INFRA.md, C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_READY.md.
 - Do NOT modify application code in `static/` or `backend/`. Escalate defects.
+- Exclusive Ownership (2026-10-27): TEST_INFRA.md at project root, TEST_READY.md at project root, tests/test_quantum_command_dashboard.py, files in .agents/teamwork/test_writer_e2e/.
 
 ## Current Parent
-- Conversation ID: 269a1b7a-33d9-4136-b7da-906e573af819
-- Updated: 2026-10-07T22:56:00Z
+- Conversation ID: d4898ac9-852a-4694-b04a-aa379effdbc5
+- Updated: 2026-10-27T19:00:00Z
 
 ## Task Summary
-- **What to build**: Comprehensive 4-tier opaque-box E2E test suite in `tests/test_saas_dashboard_decoupling_e2e.py` covering:
-  - Tier 1: Feature Coverage (>=5 tests per core feature: R1 Financial Drawer, R1 Sports Drawer, R2 "BOTH" Persistence & Fetch, R2 "BOTH" Preservation during toggles & updates, R3 Input/Toggle saving).
-  - Tier 2: Boundary & Corner Cases (>=5 tests: invalid universes, empty props/leagues, extreme sizes/sliders, missing fields, rapid/repeated toggles).
-  - Tier 3: Cross-Feature Interactions (Pairwise combinations: tab viewing vs autotrader toggle, saving financial while universe=BOTH, drawer trigger switching, paper/live mode vs auto execution).
-  - Tier 4: Real-World Scenarios (End-to-End Workflows: complete user setup & persistence check, multi-universe active trader cycle, DOM nesting & structural integrity validation).
+- **What to build**: Comprehensive 4-tier opaque-box E2E test suite in `tests/test_quantum_command_dashboard.py` covering:
+  - Tier 1: Feature Coverage (30 tests: Digital Greeks, L2 depth imbalance, defense walls, whale tape & taker CVD, Dual-Engine Council, active math guards, REST endpoints, DOM structure & unique IDs, sports universe isolation).
+  - Tier 2: Boundary & Corner Cases (10 tests: zero/negative time remaining, non-positive strikes, ATM pin-risk deadzone, extreme RSI <10 / >90, zero spot cushion, empty master cache, empty orderbook, taker volume outliers, sparse payloads).
+  - Tier 3: Cross-Feature Interactions & Pairwise Combinations (5 tests: High Gamma Cliff + Unanimous Agreement, Spot-Above-Strike veto + EIT flip to YES, Oversold ban + CVD dumping divergence, multi-asset cushion adaptation, macro freeze).
+  - Tier 4: Real-World Scenarios (3 tests: Simulated full 15m interval lifecycle, <200ms latency verification, sports isolation check).
 - **Success criteria**: Test suite executable via pytest, covering all requirements, zero syntax/import errors, authentic verification of expected outputs.
 - **Interface contracts**: `PROJECT.md` and `ORIGINAL_REQUEST.md`.
-- **Code layout**: Project root `tests/test_saas_dashboard_decoupling_e2e.py`.
+- **Code layout**: Project root `TEST_INFRA.md`, `TEST_READY.md`, `tests/test_quantum_command_dashboard.py`.
 
 ## Loaded Skills
 - None
 
 ## Quality Status
-- **Build/test result**: 50 tests executed via pytest: 36 passed, 14 failed (14 pre-implementation baseline failures for M1/M2/M3)
-- **Lint status**: 0 violations (`ruff check tests/test_saas_dashboard_decoupling_e2e.py` passed cleanly)
-- **Tests added/modified**: tests/test_saas_dashboard_decoupling_e2e.py (50 tests across Tiers 1-4)
+- **Build/test result**: 48 passed, 0 failed in 10.26s (`python -m pytest tests/test_quantum_command_dashboard.py -v`)
+- **Lint status**: 0 violations (`python -m ruff check tests/test_quantum_command_dashboard.py` passed cleanly)
+- **Tests added/modified**: `tests/test_quantum_command_dashboard.py` (48 tests across Tiers 1-4)
 
 ## Key Decisions Made
-- Use BeautifulSoup / html.parser for authentic DOM parsing of `static/saas_dashboard.html` to verify R1 dedicated drawers, container structures, and tag balancing.
-- Use Starlette TestClient with genuine SQLite database and authenticated test user tokens to test R2 backend persistence and R3 endpoint configurations.
-- Derive all expected outputs directly from specification in `ORIGINAL_REQUEST.md` and `PROJECT.md`.
-- Distinguish between expected-to-fail tests (milestone implementation bugs) and regression/invariance tests, escalating implementation defects clearly in the handoff.
+- Derived all expected outputs from mathematical first principles: Black-Scholes closed form for binary calls/puts ($d_1, d_2, \Delta, \Gamma, \Theta$), Top-5 depth imbalance ratio, distance-weighted exponential skew ($e^{-0.08 i}$), 3.5x defense wall clustering, and council arbiter active math guards.
+- Authentically parsed `static/saas_dashboard.html` with BeautifulSoup to verify container hierarchy, unique DOM IDs (zero duplicates), and CSS display isolation rules (`body.universe-sports #gemini-live-dossier-card { display: none !important; }`).
+- Authentically exercised live FastAPI application endpoints via `TestClient(app)`, confirming sub-200ms latency SLAs and JSON payload contracts.
+- Isolated in-memory caches between tests via auto-use pytest fixtures (`gate._MASTER_CACHE.clear()`, `ie._AGGRESSOR_CVD_CACHE.clear()`, `ie._EXTERNAL_OB_CACHE.clear()`, `ie.ROLLING_GREEKS_TRACKER.history.clear()`, `me._cache.clear()`).
 
 ## Artifact Index
-- tests/test_saas_dashboard_decoupling_e2e.py — 4-tier E2E test suite
-- C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_INFRA.md — Test infrastructure documentation
-- C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_READY.md — Test suite readiness and execution report
-- C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\test_writer_e2e\handoff.md — Handoff report
+- TEST_INFRA.md — 4-tier test architecture specification at project root
+- TEST_READY.md — Test suite readiness and execution report at project root
+- tests/test_quantum_command_dashboard.py — 48-test comprehensive E2E test suite
+- .agents/teamwork/test_writer_e2e/handoff.md — 5-component handoff report

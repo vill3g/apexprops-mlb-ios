@@ -33,8 +33,6 @@ HTTP_SOURCES = {
     "NBA": "/api/nba/top_picks",
     "NCAAF": "/api/ncaaf/top_picks",
     "NPB": "/api/npb_kbo/top_picks",
-    "NBA": "/api/nba/top_picks",
-    "NCAAF": "/api/ncaaf/top_picks",
 }
 
 
@@ -79,7 +77,8 @@ def _normalize(sport: str, p: dict) -> dict:
 
 def _fetch_http(sport: str, path: str) -> list:
     try:
-        r = httpx.get(SELF_BASE + path, timeout=45.0)
+        from backend.sports_bridge.apex_bridge import get_internal_worker_headers
+        r = httpx.get(SELF_BASE + path, headers=get_internal_worker_headers(), timeout=45.0)
         r.raise_for_status()
         picks = r.json().get("top_picks", []) or []
         return [_normalize(sport, p) for p in picks if isinstance(p, dict)]
@@ -122,8 +121,6 @@ SLATES = {
     "NBA": ("/api/nba/slate", "games", ("game_id",)),
     "NCAAF": ("/api/ncaaf/slate", "games", ("game_id",)),
     "NPB": ("/api/npb_kbo/slate", "games", ("game_id",)),
-    "NBA": ("/api/nba/slate", "games", ("game_id",)),
-    "NCAAF": ("/api/ncaaf/slate", "games", ("game_id",)),
 }
 STARTED_WORDS = ("final", "full time", "progress", "half", "live", "post", "end", "ft", "aet", "delay", "postponed", "cancel")
 
@@ -183,7 +180,8 @@ def _classify(g: dict, slate_is_today=None):
 def _fetch_slate_index(sport: str) -> dict:
     path, list_key, id_keys = SLATES[sport]
     try:
-        d = httpx.get(SELF_BASE + path, timeout=45.0).json()
+        from backend.sports_bridge.apex_bridge import get_internal_worker_headers
+        d = httpx.get(SELF_BASE + path, headers=get_internal_worker_headers(), timeout=45.0).json()
         idx = {}
         for g in d.get(list_key, []) or []:
             info = _classify(g, d.get("is_today"))

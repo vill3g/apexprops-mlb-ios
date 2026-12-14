@@ -125,7 +125,7 @@ def effective_tp_sl(user: dict, trade: Optional[dict], tp_frac: float, sl_frac: 
     return tp_frac * mult, min(0.95, sl_frac * mult), mult
 
 
-def snapshot(assets=("BTC", "ETH", "SOL", "DOGE", "GOLD", "NDQ", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD")) -> Dict[str, dict]:
+def snapshot(assets=("BTC", "SOL", "DOGE", "GOLD", "NDQ", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD")) -> Dict[str, dict]:
     """Current multipliers for display in the UI (non-blocking)."""
     out = {}
     for a in assets:

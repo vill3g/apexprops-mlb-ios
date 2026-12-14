@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from backend.auth.dependencies import require_auth, require_owner
 from backend.engine.quant_lab.graveyard import StrategyGraveyard, StrategyRegistry
 from backend.engine.quant_lab.incubator import PaperIncubator
 from backend.engine.quant_lab.orchestrator import QuantLabOrchestrator
@@ -26,7 +27,7 @@ class CycleRunRequest(BaseModel):
     market_regime: Optional[Dict[str, Any]] = None
 
 
-@router.get("/overview")
+@router.get("/overview", dependencies=[Depends(require_auth), Depends(require_owner)])
 def get_quant_lab_overview() -> Dict[str, Any]:
     """Summary overview for the Quant Lab dashboard panel."""
     try:
@@ -63,7 +64,7 @@ def get_quant_lab_overview() -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/graveyard")
+@router.get("/graveyard", dependencies=[Depends(require_auth), Depends(require_owner)])
 def get_graveyard_entries(
     asset: Optional[str] = None,
     limit: int = Query(50, ge=1, le=200)
@@ -83,7 +84,7 @@ def get_graveyard_entries(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/incubator")
+@router.get("/incubator", dependencies=[Depends(require_auth), Depends(require_owner)])
 def get_incubator_strategies(asset: Optional[str] = None) -> Dict[str, Any]:
     """Fetch currently active incubating paper strategies."""
     try:
@@ -100,7 +101,7 @@ def get_incubator_strategies(asset: Optional[str] = None) -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/cycle/run")
+@router.post("/cycle/run", dependencies=[Depends(require_auth), Depends(require_owner)])
 def run_research_cycle(req: CycleRunRequest) -> Dict[str, Any]:
     """
     Triggers an on-demand multi-agent research cycle.
@@ -121,7 +122,7 @@ def run_research_cycle(req: CycleRunRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/strategy/{strategy_id}/promote")
+@router.post("/strategy/{strategy_id}/promote", dependencies=[Depends(require_auth), Depends(require_owner)])
 def promote_strategy(strategy_id: str) -> Dict[str, Any]:
     """Promotes an incubating or graduated strategy to production status."""
     try:

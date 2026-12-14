@@ -79,6 +79,7 @@ class TestFinding2OrderReconciliation(unittest.TestCase):
 
     def setUp(self):
         self.trader = KalshiTrader()
+        self.trader._is_global_singleton = False
 
     def test_reconcile_after_timeout_buy_success(self):
         pre_positions = [
@@ -242,6 +243,7 @@ class TestExpirationSafetyGuard(unittest.TestCase):
 
     def setUp(self):
         self.trader = KalshiTrader()
+        self.trader._is_global_singleton = False
 
     def test_place_order_rejects_expiring_contract(self):
         import datetime

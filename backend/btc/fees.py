@@ -38,7 +38,7 @@ def calculate_realized_edge_cents(
     fill_price = min(0.99, ask + slippage_buffer_dollars)
     
     # Exact Kalshi Taker Fee (7% of p*(1-p), rounded up to whole cent)
-    exact_taker_fee = math.ceil(0.07 * fill_price * (1.0 - fill_price) * 100.0) / 100.0
+    exact_taker_fee = kalshi_order_fee(fill_price, 1)
     
     # True Expected Net Value in cents per contract
     expected_value_dollars = (p * (1.0 - fill_price - exact_taker_fee)) - ((1.0 - p) * (fill_price + exact_taker_fee))
@@ -94,7 +94,7 @@ def calculate_binary_kelly_position(
         return {"contracts": 0, "ev": 0.0, "allocated_dollars": 0.0, "reason": "ZERO_AVAILABLE_CAPITAL"}
 
     effective_entry = min(0.98, ask + float(slippage_buffer))
-    taker_fee = math.ceil(0.07 * effective_entry * (1.0 - effective_entry) * 100.0) / 100.0
+    taker_fee = kalshi_order_fee(effective_entry, 1)
     total_cost_c = effective_entry + taker_fee  # C: capital invested per contract
 
     if total_cost_c >= 1.0:

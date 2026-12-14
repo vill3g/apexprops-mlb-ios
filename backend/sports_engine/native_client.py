@@ -75,7 +75,13 @@ class NativeSportsClient:
 
         return list(picks)
 
-    def predict_for_event(self, event_ticker: str, title: str = "", sport: str = "") -> Optional[Dict[str, Any]]:
+    def predict_for_event(
+        self,
+        event_ticker: str,
+        title: str = "",
+        sport: str = "",
+        market_price: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
         """
         Generates an on-demand native AI simulation and explanation for a specific Kalshi sports event.
         Zero external HTTP roundtrips.
@@ -124,18 +130,17 @@ class NativeSportsClient:
         # 4. Run appropriate native simulator
         sim_res = {}
         pick = team_a
-        win_prob = 54.5
-        edge = 5.2
+        win_prob = 50.0
+        edge = 0.0
 
         if s == "NHL":
             sim_res = simulate_hockey_match(home_team=team_b, away_team=team_a)
             if market_type == "TOTAL":
                 pick = f"Over {sim_res.get('total_line', 5.5)}"
-                win_prob = sim_res.get("over_prob", 52.0)
+                win_prob = sim_res.get("over_prob", 50.0)
             else:
                 pick = team_b if sim_res.get("home_win_prob", 50) >= 50 else team_a
                 win_prob = max(sim_res.get("home_win_prob", 50), sim_res.get("away_win_prob", 50))
-            edge = round(max(1.5, win_prob - 50.0), 1)
 
         elif s == "NFL":
             sim_res = simulate_nfl_matchup(home_team=team_b, away_team=team_a)
@@ -155,50 +160,51 @@ class NativeSportsClient:
             else:
                 pick = team_b if sim_res.get("home_win_prob", 50) >= 50 else team_a
                 win_prob = max(sim_res.get("home_win_prob", 50), sim_res.get("away_win_prob", 50))
-            edge = round(max(2.0, win_prob - 49.5), 1)
 
         elif s in ("MLB", "NPB/KBO", "NPB", "KBO"):
             sim_res = simulate_mlb_game(home_team=team_b, away_team=team_a)
             if market_type == "TOTAL":
                 pick = f"Under {sim_res.get('total_line', 8.5)}"
-                win_prob = sim_res.get("under_prob", 53.0)
+                win_prob = sim_res.get("under_prob", 50.0)
             else:
                 pick = team_b if sim_res.get("home_win_prob", 50) >= 50 else team_a
                 win_prob = max(sim_res.get("home_win_prob", 50), sim_res.get("away_win_prob", 50))
-            edge = round(max(1.8, win_prob - 50.0), 1)
 
         elif s in ("SOC", "SOCCER"):
-            sim_res = simulate_soccer_match(home_team=team_a, away_team=team_b, league="EPL")
+            sim_res = simulate_soccer_match(home_team=team_b, away_team=team_a, league="EPL")
             if market_type == "TOTAL":
                 pick = "Over 2.5 Goals"
-                win_prob = sim_res.get("over_25_prob", 53.5)
+                win_prob = sim_res.get("over_25_prob", 50.0)
             else:
-                h_p = sim_res.get("home_win_prob", 45.0)
-                a_p = sim_res.get("away_win_prob", 30.0)
-                pick = team_a if h_p >= a_p else team_b
+                h_p = sim_res.get("home_win_prob", 33.3)
+                a_p = sim_res.get("away_win_prob", 33.3)
+                pick = team_b if h_p >= a_p else team_a
                 win_prob = max(h_p, a_p)
-            edge = round(max(2.5, win_prob - 48.0), 1)
 
         elif s in ("TEN", "TENNIS"):
             sim_res = simulate_tennis_match(player_a=team_a, player_b=team_b)
-            p_a_prob = sim_res.get("player_a_win_prob", 55.0)
-            p_b_prob = sim_res.get("player_b_win_prob", 45.0)
+            p_a_prob = sim_res.get("player_a_win_prob", 50.0)
+            p_b_prob = sim_res.get("player_b_win_prob", 50.0)
             pick = team_a if p_a_prob >= p_b_prob else team_b
             win_prob = max(p_a_prob, p_b_prob)
-            edge = round(max(2.0, win_prob - 50.0), 1)
 
         elif s in ("UFC", "MMA"):
             sim_res = simulate_ufc_fight(fighter_a=team_a, fighter_b=team_b)
-            f_a_prob = sim_res.get("fighter_a_win_prob", 54.0)
-            f_b_prob = sim_res.get("fighter_b_win_prob", 46.0)
+            f_a_prob = sim_res.get("fighter_a_win_prob", 50.0)
+            f_b_prob = sim_res.get("fighter_b_win_prob", 50.0)
             pick = team_a if f_a_prob >= f_b_prob else team_b
             win_prob = max(f_a_prob, f_b_prob)
-            edge = round(max(3.0, win_prob - 49.0), 1)
 
         else:
-            win_prob = 56.0
-            edge = 4.5
+            win_prob = 50.0
             pick = team_a
+
+        if market_price is not None and 0.0 < float(market_price) < 1.0:
+            real_price = round(float(market_price), 2)
+            edge = round(win_prob - (real_price * 100.0), 1)
+        else:
+            real_price = round(max(0.10, min(0.90, win_prob / 100.0)), 2)
+            edge = 0.0
 
         # 5. Generate structured explanation natively
         exp_payload = generate_pick_explanation(
@@ -219,7 +225,7 @@ class NativeSportsClient:
             pick_name=pick,
             market_type=market_type,
             model_win_prob=win_prob,
-            kalshi_price_dollars=round(max(0.10, min(0.90, (win_prob - edge) / 100.0)), 2),
+            kalshi_price_dollars=real_price,
             situational_factors=sim_res.get("factor_impacts", {})
         )
         exp_payload["capper"] = capper_eval

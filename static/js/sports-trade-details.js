@@ -612,13 +612,28 @@
 
         if (isMveCombo) {
             const ls = t.mve_leg_stats || {};
-            const legsTotal = ls.legs_total || 28;
+            let parsedMl = null;
+            if (t.ml_reasoning && typeof t.ml_reasoning === 'string') {
+                try { parsedMl = JSON.parse(t.ml_reasoning); } catch (_) {}
+            } else if (t.ml_reasoning && typeof t.ml_reasoning === 'object') {
+                parsedMl = t.ml_reasoning;
+            }
+            const parsedLegsArr = (parsedMl && Array.isArray(parsedMl.legs)) ? parsedMl.legs : [];
+            const details = Array.isArray(ls.legs_details) && ls.legs_details.length
+                ? ls.legs_details
+                : parsedLegsArr.map(lg => ({
+                    side: lg.side || 'YES',
+                    title: lg.team || lg.title || lg.line || lg.ticker,
+                    ticker: lg.ticker,
+                    status: lg.status || 'OPEN',
+                    prob: lg.price
+                }));
+            const legsTotal = ls.legs_total || (parsedMl && parsedMl.total_legs) || details.length || 2;
             const legsWon = ls.legs_won || 0;
             const legsLost = ls.legs_lost || 0;
-            const legsOpen = ls.legs_open != null ? ls.legs_open : (legsTotal - legsWon - legsLost);
+            const legsOpen = ls.legs_open != null ? ls.legs_open : Math.max(0, legsTotal - legsWon - legsLost);
             const curMark = num(t.current_bid ?? t.cur_price ?? t.exit_bid ?? t.entry_price);
             const curMarkCents = curMark != null ? ((Math.abs(curMark * 100 - Math.round(curMark * 100)) > 0.04) ? (curMark * 100).toFixed(1) : Math.round(curMark * 100)) : '--';
-            const details = Array.isArray(ls.legs_details) ? ls.legs_details : [];
             const legsHtml = details.length ? details.map((lg, idx) => {
                 const stBadge = lg.status === 'WON'
                     ? '<span class="tsd-st tsd-st-live" style="background:rgba(16,185,129,.18);color:#34d399;border-color:rgba(16,185,129,.4);">✓ WON</span>'

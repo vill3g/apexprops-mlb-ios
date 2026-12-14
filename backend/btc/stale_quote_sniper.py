@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger(__name__)
 
 # Minimum spot dislocation percentage required to declare a stale quote arbitrage opportunity
-MIN_DISLOCATION_PCT = 0.14  # 0.14% - 0.15% (e.g. ~$120 on BTC, ~$3.50 on ETH)
+MIN_DISLOCATION_PCT = 0.14  # 0.14% - 0.15% (e.g. ~$120 on BTC)
 # Window in which Kalshi orderbooks are most sluggish
 MAX_SNIPE_WINDOW_SEC = 150.0  # first 2.5 minutes
 
@@ -46,7 +46,7 @@ def evaluate_stale_quote_snipe(
     """
     default_res = {
         "is_snipe_opportunity": False,
-        "recommended_side": None,
+        "recommended_side": "NONE",
         "spot_dislocation_pct": 0.0,
         "edge_cents": 0.0,
         "snipe_conviction": 0,
@@ -60,7 +60,7 @@ def evaluate_stale_quote_snipe(
 
     # Asset-specific dislocation sensitivity threshold:
     # Forex volatility is much lower than Crypto, so 0.035% (~3.5 pips) is a significant move.
-    # High-beta crypto like DOGE/SOL requires 0.18%, while BTC/ETH use 0.12%.
+    # High-beta crypto like DOGE/SOL requires 0.18%, while BTC use 0.12%.
     if a_up in ("EURUSD", "GBPUSD", "USDJPY", "AUDUSD"):
         min_dislocation = 0.035
     elif a_up == "DOGE":

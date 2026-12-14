@@ -39,9 +39,12 @@ class InjuriesClient:
         self._team_injuries: List[Dict[str, Any]] = []
         self._last_fetch_time: float = 0.0
         self._load_from_disk()
-        # Fetch fresh data if empty or expired
-        if not self._injured_by_name or (time.time() - self._last_fetch_time > self.cache_ttl):
-            self.refresh_injuries()
+        # Non-blocking startup: use disk cache if available. Do not stall server boot.
+        if not self._injured_by_name:
+            try:
+                self.refresh_injuries()
+            except Exception:
+                pass
 
     def _load_from_disk(self):
         if os.path.exists(self.cache_file):

@@ -2,7 +2,7 @@ import logging
 import os
 from typing import Optional
 
-from fastapi import Response, APIRouter, Header, Request
+from fastapi import Response, APIRouter, Depends, Header, Request
 from fastapi.responses import FileResponse
 
 logger = logging.getLogger(__name__)
@@ -17,18 +17,21 @@ from backend.auth.routes import (copy_community_user_settings,
 router = APIRouter()
 
 @router.get("/api/social/leaderboard")
-def api_social_leaderboard(authorization: Optional[str] = Header(None)):
+def api_social_leaderboard(
+    universe: Optional[str] = None,
+    mode: Optional[str] = None,
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
     """Convenience alias for /api/auth/community leaderboard endpoint."""
-
-    current_user = get_optional_user(authorization)
-    return get_community_leaderboard(current_user)
+    return get_community_leaderboard(universe=universe, mode=mode, current_user=current_user)
 
 @router.post("/api/social/copy_settings/{target_user_id}")
-def api_social_copy_settings(target_user_id: int, authorization: Optional[str] = Header(None)):
+def api_social_copy_settings(
+    target_user_id: int,
+    current_user: dict = Depends(get_current_user),
+):
     """Convenience alias for /api/auth/community/copy_settings/{target_user_id}."""
-
-    current_user = get_current_user(authorization)
-    return copy_community_user_settings(target_user_id, current_user)
+    return copy_community_user_settings(target_user_id=target_user_id, current_user=current_user)
 
 @router.get("/api/health")
 def health_check():
@@ -81,9 +84,7 @@ def serve_trades():
         return FileResponse(
             trades_path,
             headers={
-                "Cache-Control": "no-cache, no-store, must-revalidate",
-                "Pragma": "no-cache",
-                "Expires": "0"
+                "Cache-Control": "no-cache, must-revalidate",
             }
         )
     return {"message": "Trade list page not found."}
@@ -103,9 +104,9 @@ def get_saas_dashboard():
     return FileResponse(
         os.path.join(STATIC_DIR, "saas_dashboard.html"),
         headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
             "Pragma": "no-cache",
-            "Expires": "0"
+            "Expires": "0",
         }
     )
 
@@ -124,9 +125,7 @@ def get_admin_mobile():
         return FileResponse(
             admin_mobile_path,
             headers={
-                "Cache-Control": "no-cache, no-store, must-revalidate",
-                "Pragma": "no-cache",
-                "Expires": "0"
+                "Cache-Control": "no-cache, must-revalidate",
             }
         )
     return Response(status_code=404)

@@ -324,7 +324,8 @@ def test_ast_sandbox_blocks_all_malicious_imports():
             verify_code_safety(payload)
 
         # 2. Wrapped in a function definition
-        code_wrapper = f"def evaluate_signal(snapshot):\n    {payload}\n    return {{'action': 'BUY'}}"
+        indented_payload = "\n    ".join(payload.strip().splitlines())
+        code_wrapper = f"def evaluate_signal(snapshot):\n    {indented_payload}\n    return {{'action': 'BUY'}}"
         with pytest.raises(StrategySecurityError, match="Explicit imports are disallowed"):
             verify_code_safety(code_wrapper)
 

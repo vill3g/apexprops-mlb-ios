@@ -1,115 +1,160 @@
 {
-  "updated": 1792811301.1733665,
+  "updated": 1797281634.0098605,
   "results": {
-    "PREDICTION|AI_ONLY": {
-      "ts": 1792811301.1733665,
-      "asset": "SOL",
-      "ticker": "KXSOL15M-26OCT232315-15",
-      "strike": 102.6363,
-      "sec_left": 393,
-      "effective_style": "PREDICTION",
-      "direction": "BELOW",
-      "probability_percent": 78,
-      "ml_prob": 0.2645,
-      "conviction_grade": "PREDICTION MODEL",
-      "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 77.08,
-      "pre_gate_grade": "GRADE A SETUP",
-      "catalysts": [
-        "\ud83d\udd2e Prediction Adjustment: Chart leans bearish (-5%). ML P(YES) adjusted to 21.5%",
-        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 73.6%",
-        "\ud83d\udcc8 Pattern Watch: after 3 consecutive YES closes, this series has gone on to reverse the streak 41% of the time (34 samples)."
-      ],
-      "chart": {
-        "open": 102.62,
-        "close": 102.68,
-        "ema9": 102.51461883665739,
-        "ema21": 102.66385159619875,
-        "flow": 0.148
-      }
-    },
-    "AUTO|ML_ENSEMBLE": {
-      "ts": 1792811301.1733665,
-      "asset": "SOL",
-      "ticker": "KXSOL15M-26OCT232315-15",
-      "strike": 102.6363,
-      "sec_left": 393,
+    "AUTO|BLEND": {
+      "ts": 1797281634.0098605,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141600-00",
+      "strike": 46555.99,
+      "sec_left": 311.98185110092163,
       "effective_style": "SNIPER",
-      "direction": "YES",
-      "probability_percent": 54,
-      "ml_prob": 0.5796,
-      "conviction_grade": "GRADE B SETUP",
-      "pre_gate_direction": "ABOVE",
-      "pre_gate_prob": 54.43,
-      "pre_gate_grade": "GRADE B SETUP",
-      "catalysts": [
-        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 58.0%",
-        "\ud83d\udcc9 Pattern Watch: after 3 consecutive YES closes, this series has gone on to reverse the streak 41% of the time (34 samples). (conflicts with this setup - confidence trimmed)",
-        "\ud83c\udf0c Swarm Debate Consensus: Swarm Cleared: Signal passed adversarial scrutiny (net margin 1)."
-      ],
-      "chart": {
-        "open": 102.62,
-        "close": 102.68,
-        "ema9": 102.51461883665739,
-        "ema21": 102.66385159619875,
-        "flow": 0.148
-      }
-    },
-    "GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1792811301.1733665,
-      "asset": "SOL",
-      "ticker": "KXSOL15M-26OCT232315-15",
-      "strike": 102.6363,
-      "sec_left": 393,
-      "effective_style": "GEMINI_REASONING",
       "direction": "PASS",
       "probability_percent": 50,
-      "ml_prob": 0.2645,
+      "ml_prob": 0.4827,
       "conviction_grade": "GRADE C / PASS",
-      "pre_gate_direction": "PASS",
-      "pre_gate_prob": 50.0,
-      "pre_gate_grade": "GRADE C / PASS",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.0,
+      "pre_gate_grade": "GRADE C / ML MODEL",
       "catalysts": [
-        "Market Implied Bullish Edge: Order book odds favor YES (0.7%)",
-        "Institutional Order Flow: Net bid depth imbalance (+0.0%)",
-        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID YES (ABOVE TARGET) (64%) but ML model disagrees (26.5%). The ML Engine has vetoed this trade."
+        "Model edge too weak. Sitting out."
       ],
       "chart": {
-        "open": 102.62,
-        "close": 102.68,
-        "ema9": 102.51461883665739,
-        "ema21": 102.66385159619875,
-        "flow": 0.148
+        "open": 46552.72,
+        "close": 46566.06,
+        "ema9": 46623.33277430845,
+        "ema21": 46691.02554109337,
+        "flow": 0.045
+      }
+    },
+    "BTC|AUTO|BLEND": {
+      "ts": 1797281634.0098605,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141600-00",
+      "strike": 46555.99,
+      "sec_left": 311.98185110092163,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4827,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.0,
+      "pre_gate_grade": "GRADE C / ML MODEL",
+      "catalysts": [
+        "Model edge too weak. Sitting out."
+      ],
+      "chart": {
+        "open": 46552.72,
+        "close": 46566.06,
+        "ema9": 46623.33277430845,
+        "ema21": 46691.02554109337,
+        "flow": 0.045
       }
     },
     "AUTO|AUTO": {
-      "ts": 1792811301.1733665,
-      "asset": "SOL",
-      "ticker": "KXSOL15M-26OCT232315-15",
-      "strike": 102.6363,
-      "sec_left": 393,
+      "ts": 1797281634.0098605,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141600-00",
+      "strike": 46555.99,
+      "sec_left": 311.98185110092163,
       "effective_style": "SNIPER",
       "direction": "PASS",
       "probability_percent": 50,
-      "ml_prob": 0.5796,
+      "ml_prob": 0.4827,
       "conviction_grade": "GRADE C / PASS",
-      "pre_gate_direction": "ABOVE",
-      "pre_gate_prob": 58.05,
-      "pre_gate_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.0,
+      "pre_gate_grade": "GRADE C / ML MODEL",
       "catalysts": [
-        "Market Implied Bullish Edge: Order book odds favor YES (0.7%)",
-        "Institutional Order Flow: Net bid depth imbalance (+0.0%)",
-        "\ud83d\ude80 Microstructure Confluence: Order book depth confirms aggressive institutional bidding.",
-        "\ud83e\udde0 ML Confirmation: Model agrees with BID YES (ABOVE TARGET) (58.0%), blended confidence 61.6%",
-        "\ud83d\udcc9 Pattern Watch: after 3 consecutive YES closes, this series has gone on to reverse the streak 41% of the time (34 samples). (conflicts with this setup - confidence trimmed)",
-        "CVD Volume Divergence: Spot selling pressure (-30198.6 < limit -2.0) opposes YES entry (historical loss pattern)"
+        "Model edge too weak. Sitting out."
       ],
       "chart": {
-        "open": 102.62,
-        "close": 102.68,
-        "ema9": 102.51461883665739,
-        "ema21": 102.66385159619875,
-        "flow": 0.148
+        "open": 46552.72,
+        "close": 46566.06,
+        "ema9": 46623.33277430845,
+        "ema21": 46691.02554109337,
+        "flow": 0.045
+      }
+    },
+    "BTC|AUTO|AUTO": {
+      "ts": 1797281634.0098605,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141600-00",
+      "strike": 46555.99,
+      "sec_left": 311.98185110092163,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4827,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.0,
+      "pre_gate_grade": "GRADE C / ML MODEL",
+      "catalysts": [
+        "Model edge too weak. Sitting out."
+      ],
+      "chart": {
+        "open": 46552.72,
+        "close": 46566.06,
+        "ema9": 46623.33277430845,
+        "ema21": 46691.02554109337,
+        "flow": 0.045
+      }
+    },
+    "GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1797281634.0098605,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141600-00",
+      "strike": 46555.99,
+      "sec_left": 311.98185110092163,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6079,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 56.0,
+      "pre_gate_grade": "GRADE C / ML MODEL",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "ML Conviction: No chart setup fired, falling back to ML signal (60.0%).",
+        "Primary Driver: Voting Ensemble predicts UP (60% Edge). ML Reasoning: Prediction driven primarily by Cvd Divergence Lag 0, Volume 15M Ratio Lag 0, Bb Percent B. [Voting Ensemble: dir=YES, agree=67%, unanimous=NO]",
+        "\ud83d\udcc9 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples). (conflicts with this setup - confidence trimmed)"
+      ],
+      "chart": {
+        "open": 46552.72,
+        "close": 46566.06,
+        "ema9": 46623.33277430845,
+        "ema21": 46691.02554109337,
+        "flow": 0.045
+      }
+    },
+    "BTC|GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1797281634.0098605,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141600-00",
+      "strike": 46555.99,
+      "sec_left": 311.98185110092163,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6079,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 56.0,
+      "pre_gate_grade": "GRADE C / ML MODEL",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "ML Conviction: No chart setup fired, falling back to ML signal (60.0%).",
+        "Primary Driver: Voting Ensemble predicts UP (60% Edge). ML Reasoning: Prediction driven primarily by Cvd Divergence Lag 0, Volume 15M Ratio Lag 0, Bb Percent B. [Voting Ensemble: dir=YES, agree=67%, unanimous=NO]",
+        "\ud83d\udcc9 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples). (conflicts with this setup - confidence trimmed)"
+      ],
+      "chart": {
+        "open": 46552.72,
+        "close": 46566.06,
+        "ema9": 46623.33277430845,
+        "ema21": 46691.02554109337,
+        "flow": 0.045
       }
     }
   }

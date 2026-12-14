@@ -21,6 +21,8 @@ from backend.engine.quant_lab.strategy_coder import StrategyCoder
 logger = logging.getLogger(__name__)
 
 _inc_lock = threading.Lock()
+_initialized_inc_dbs: set = set()
+_incubator_singleton: Optional["PaperIncubator"] = None
 
 # Incubation graduation and retirement rules
 MAX_INCUBATION_DRAWDOWN = 0.18
@@ -28,39 +30,55 @@ GRADUATION_MIN_TRADES = 20
 GRADUATION_MIN_WIN_RATE = 0.60
 
 
-def init_incubation_table() -> None:
-    with _inc_lock, sqlite3.connect(DB_PATH, timeout=15.0) as conn:
-        conn.executescript("""
-            CREATE TABLE IF NOT EXISTS strategy_incubation (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                strategy_id TEXT UNIQUE NOT NULL,
-                name TEXT NOT NULL,
-                asset TEXT NOT NULL,
-                code TEXT NOT NULL,
-                trades_count INTEGER DEFAULT 0,
-                wins_count INTEGER DEFAULT 0,
-                total_pnl REAL DEFAULT 0.0,
-                max_drawdown REAL DEFAULT 0.0,
-                status TEXT DEFAULT 'ACTIVE',
-                started_at TEXT NOT NULL,
-                last_evaluated_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS incubation_trades (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                strategy_id TEXT NOT NULL,
-                asset TEXT NOT NULL,
-                ticker TEXT NOT NULL,
-                side TEXT NOT NULL,
-                entry_price REAL NOT NULL,
-                strike_price REAL NOT NULL,
-                status TEXT DEFAULT 'OPEN',
-                pnl REAL DEFAULT 0.0,
-                created_at TEXT NOT NULL,
-                settled_at TEXT
-            );
-            CREATE INDEX IF NOT EXISTS idx_inc_trades_ticker ON incubation_trades(ticker, status);
-        """)
-        conn.commit()
+def init_incubation_table(force: bool = False) -> None:
+    if not force and DB_PATH in _initialized_inc_dbs:
+        return
+    with _inc_lock:
+        if not force and DB_PATH in _initialized_inc_dbs:
+            return
+        with sqlite3.connect(DB_PATH, timeout=15.0) as conn:
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS strategy_incubation (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    strategy_id TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    asset TEXT NOT NULL,
+                    code TEXT NOT NULL,
+                    trades_count INTEGER DEFAULT 0,
+                    wins_count INTEGER DEFAULT 0,
+                    total_pnl REAL DEFAULT 0.0,
+                    max_drawdown REAL DEFAULT 0.0,
+                    status TEXT DEFAULT 'ACTIVE',
+                    started_at TEXT NOT NULL,
+                    last_evaluated_at TEXT
+                );
+                CREATE TABLE IF NOT EXISTS incubation_trades (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    strategy_id TEXT NOT NULL,
+                    asset TEXT NOT NULL,
+                    ticker TEXT NOT NULL,
+                    side TEXT NOT NULL,
+                    entry_price REAL NOT NULL,
+                    strike_price REAL NOT NULL,
+                    status TEXT DEFAULT 'OPEN',
+                    pnl REAL DEFAULT 0.0,
+                    created_at TEXT NOT NULL,
+                    settled_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_inc_trades_ticker ON incubation_trades(ticker, status);
+            """)
+            conn.commit()
+        _initialized_inc_dbs.add(DB_PATH)
+
+
+def get_paper_incubator() -> "PaperIncubator":
+    """S5: process-wide singleton PaperIncubator reusing compiled strategy cache & single DDL init."""
+    global _incubator_singleton
+    if _incubator_singleton is None:
+        with _inc_lock:
+            if _incubator_singleton is None:
+                _incubator_singleton = PaperIncubator()
+    return _incubator_singleton
 
 
 class PaperIncubator:
@@ -394,7 +412,10 @@ class PaperIncubator:
         all_settled = []
         for tk in tickers:
             try:
-                res = kalshi_trader.get_market_result(tk)
+                res = kalshi_trader.get_market_result(tk, fail_fast=True)
+                if res.get("status_code") == 429 or "429" in str(res.get("error", "")):
+                    logger.warning(f"[PaperIncubator] HTTP 429 rate limit encountered for {tk} with fail_fast=True. Breaking loop to avoid rate limit spam.")
+                    break
                 ans = str(res.get("result") or "").lower().strip()
                 if ans in ("yes", "no"):
                     settled = self.settle_live_contract(tk, ans.upper(), exit_price=1.0)

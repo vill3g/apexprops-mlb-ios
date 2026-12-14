@@ -1,0 +1,76 @@
+{
+  "STANDARD": {
+    "legs_per_step": 2,
+    "target_odds": 0.5,
+    "target_steps": 10,
+    "active_leagues": [
+      "NBA",
+      "NHL",
+      "NFL",
+      "SOC",
+      "NCAAF"
+    ],
+    "market_types": [
+      "MONEYLINE",
+      "PLAYER_PROP",
+      "TOTAL",
+      "SPREAD"
+    ]
+  },
+  "ROLLOVER_90": {
+    "legs_per_step": 5,
+    "min_leg_floor": 0.8,
+    "max_leg_ceiling": 0.9,
+    "target_steps": 10,
+    "guards": [
+      "BAN_NBA_OVERS",
+      "Q4_CLOCK_GUARD",
+      "ALT_SPREADS_UNDERS",
+      "NBA_NHL_MLB",
+      "NFL_NCAAF",
+      "SOCCER_9"
+    ]
+  },
+  "COMPOUNDER_100": {
+    "legs_per_step": 5,
+    "min_leg_floor": 0.83,
+    "max_leg_ceiling": 0.92,
+    "target_steps": 10,
+    "guards": [
+      "BAN_NBA_OVERS",
+      "Q4_CLOCK_GUARD",
+      "ALT_SPREADS_UNDERS",
+      "NBA_NHL_MLB",
+      "NFL_NCAAF",
+      "SOCCER_9"
+    ]
+  },
+  "COMPOUNDER_100:u2": {
+    "legs_per_step": 5,
+    "min_leg_floor": 0.83,
+    "max_leg_ceiling": 0.92,
+    "target_steps": 20,
+    "guards": [
+      "BAN_NBA_OVERS",
+      "Q4_CLOCK_GUARD",
+      "ALT_SPREADS_UNDERS",
+      "NBA_NHL_MLB",
+      "NFL_NCAAF",
+      "SOCCER_9"
+    ]
+  },
+  "COMPOUNDER_100:u7": {
+    "legs_per_step": 4,
+    "min_leg_floor": 0.83,
+    "max_leg_ceiling": 0.92,
+    "target_steps": 20,
+    "guards": [
+      "BAN_NBA_OVERS",
+      "Q4_CLOCK_GUARD",
+      "ALT_SPREADS_UNDERS",
+      "NBA_NHL_MLB",
+      "NFL_NCAAF",
+      "SOCCER_9"
+    ]
+  }
+}

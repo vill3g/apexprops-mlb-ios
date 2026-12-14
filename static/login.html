@@ -50,9 +50,9 @@
     <meta name="color-scheme" content="dark">
     <title id="page-title">ShadowTrade AI - Copilot Login</title>
     <link rel="manifest" href="./manifest.json">
-    <link rel="icon" type="image/x-icon" href="./favicon.ico">
-    <link rel="icon" type="image/png" sizes="192x192" href="./assets/app_icon_192.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+    <link rel="icon" type="image/x-icon" href="./favicon.ico?v=glass2">
+    <link rel="icon" type="image/png" sizes="192x192" href="./assets/app_icon_192.png?v=glass2">
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=glass2">
     <!-- iOS PWA launch screens (portrait). One per device size; iOS shows a blank screen when none match. -->
     <link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./assets/splash_1320x2868.png">
     <link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./assets/splash_1290x2796.png">
@@ -292,6 +292,28 @@
             text-align: center;
             display: none;
         }
+        .reset-info-note {
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.8rem;
+            color: #fcd34d;
+            margin-bottom: 1rem;
+            line-height: 1.45;
+            text-align: left;
+        }
+        .reset-success-note {
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.8rem;
+            color: #6ee7b7;
+            margin-bottom: 1rem;
+            line-height: 1.45;
+            text-align: center;
+        }
         .admin-info-note {
             background: rgba(56, 189, 248, 0.08);
             border: 1px solid rgba(56, 189, 248, 0.2);
@@ -326,27 +348,33 @@
     </div>
 
     <script>
-        // Only hide the splash screen if they are NOT being redirected.
-        window.hideLoginSplash = function() {
+        (function() {
             const splash = document.getElementById("splash-screen");
             const bar = document.getElementById("splash-bar");
-            if (bar) bar.style.width = "100%";
-            if (splash) {
-                setTimeout(() => {
-                    splash.style.opacity = "0";
-                    splash.style.transform = "scale(1.03)";
-                    setTimeout(() => splash.remove(), 700);
-                }, 800);
+            const statusLabel = splash ? splash.querySelector("div[style*='font-size:11px']") : null;
+            if (bar) {
+                bar.style.transition = "width 2.2s cubic-bezier(0.2, 0.8, 0.2, 1)";
+                requestAnimationFrame(() => { bar.style.width = "100%"; });
             }
-        };
-        // If we stay on this page and fully load (no redirect happened), fade it out!
-        window.addEventListener('load', () => {
-            window.hideLoginSplash();
-        });
-        // Ultimate fallback
-        setTimeout(() => {
-            if(document.getElementById("splash-screen")) window.hideLoginSplash();
-        }, 3000);
+            if (statusLabel) {
+                setTimeout(() => { if (splash && !splash._dismissed) statusLabel.textContent = "Connecting to Engine..."; }, 300);
+                setTimeout(() => { if (splash && !splash._dismissed) statusLabel.textContent = "Syncing Live Markets..."; }, 1100);
+                setTimeout(() => { if (splash && !splash._dismissed) statusLabel.textContent = "Ready"; }, 2000);
+            }
+            window.hideLoginSplash = function() {
+                if (!splash || splash._dismissed) return;
+                splash._dismissed = true;
+                if (bar) bar.style.width = "100%";
+                splash.style.opacity = "0";
+                splash.style.transform = "scale(1.03)";
+                setTimeout(() => { try { splash.remove(); } catch(e){} }, 700);
+            };
+            // Guarantee dismissal after bar finishes fill
+            setTimeout(window.hideLoginSplash, 2300);
+            window.addEventListener('load', () => {
+                setTimeout(window.hideLoginSplash, 2300);
+            });
+        })();
     </script>
     
 
@@ -392,6 +420,25 @@
         </div>
     </div>
     
+    <!-- Required Password Reset Section (Activated on login if must_reset_password is true) -->
+    <div id="reset-password-section" style="display: none;">
+        <div class="reset-info-note">
+            ⚠️ <strong>Security Action Required:</strong> Your account has been scheduled for a password reset by the administrator. Please enter and confirm your new password below to proceed.
+        </div>
+        <div class="input-group">
+            <label class="input-label" for="new-password">New Password (min 6 characters)</label>
+            <input type="password" id="new-password" placeholder="Enter new password" autocomplete="new-password">
+        </div>
+        <div class="input-group">
+            <label class="input-label" for="confirm-password">Confirm New Password</label>
+            <input type="password" id="confirm-password" placeholder="Re-enter new password" autocomplete="new-password">
+        </div>
+        <button id="reset-submit-btn" class="primary-btn" style="background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #f59e0b;" onclick="submitPasswordReset()">Update Password & Access Dashboard</button>
+        <div style="text-align: center; margin-top: 0.8rem;">
+            <a href="javascript:void(0)" onclick="cancelPasswordReset()" style="color: #94a3b8; font-size: 0.78rem; text-decoration: none;">Cancel & Log out</a>
+        </div>
+    </div>
+
     <button id="submit-btn" class="primary-btn" onclick="submitAuth()">Login</button>
     
     <div id="user-toggle-row">
@@ -674,6 +721,12 @@
                     localStorage.setItem('saas_username', data.username);
                     localStorage.setItem('is_admin_session', 'true');
                     setTokenCookie(data.token);
+
+                    if (data.must_reset_password) {
+                        showPasswordResetUI(data.username);
+                        return;
+                    }
+
                     window.location.href = './admin_mobile.html';
                 } else {
                     errorMsg.innerText = data.detail || "Admin authentication failed.";
@@ -710,6 +763,12 @@
                 localStorage.setItem('saas_token', data.token);
                 localStorage.setItem('saas_username', data.username);
                 setTokenCookie(data.token);
+
+                if (data.must_reset_password) {
+                    showPasswordResetUI(data.username);
+                    return;
+                }
+
                 window.location.href = './saas_dashboard.html';
             } else {
                 errorMsg.innerText = data.detail || "Authentication failed.";
@@ -721,10 +780,122 @@
         }
     }
 
-    // Allow Enter key to trigger submitAuth
+
+    let isResettingPassword = false;
+
+    function showPasswordResetUI(uname) {
+        isResettingPassword = true;
+        document.getElementById('form-title').innerText = "Reset Password";
+        document.getElementById('form-subtitle').innerText = "Account verification successful for " + uname;
+        document.getElementById('mode-badge').innerText = "Action Required";
+        document.getElementById('mode-badge').style.borderColor = "#f59e0b";
+        document.getElementById('mode-badge').style.color = "#fcd34d";
+        document.getElementById('mode-badge').style.background = "rgba(245, 158, 11, 0.15)";
+
+        // Hide regular login inputs & buttons
+        document.getElementById('username-group').style.display = 'none';
+        document.getElementById('password-group').style.display = 'none';
+        document.getElementById('invite-code-group').style.display = 'none';
+        document.getElementById('admin-token-section').style.display = 'none';
+        document.getElementById('submit-btn').style.display = 'none';
+        document.getElementById('user-toggle-row').style.display = 'none';
+        document.getElementById('switch-divider').style.display = 'none';
+        document.getElementById('switch-admin-btn').style.display = 'none';
+        if (document.getElementById('admin-notice')) {
+            document.getElementById('admin-notice').style.display = 'none';
+        }
+
+        // Show reset password section
+        document.getElementById('reset-password-section').style.display = 'block';
+        document.getElementById('new-password').focus();
+    }
+
+    async function submitPasswordReset() {
+        const newPw = document.getElementById('new-password').value.trim();
+        const confirmPw = document.getElementById('confirm-password').value.trim();
+        const errorMsg = document.getElementById('error-msg');
+        errorMsg.style.display = 'none';
+
+        if (!newPw || !confirmPw) {
+            errorMsg.innerText = "Please fill out both password fields.";
+            errorMsg.style.display = 'block';
+            return;
+        }
+
+        if (newPw.length < 6) {
+            errorMsg.innerText = "New password must be at least 6 characters long.";
+            errorMsg.style.display = 'block';
+            return;
+        }
+
+        if (newPw !== confirmPw) {
+            errorMsg.innerText = "Passwords do not match. Please re-enter.";
+            errorMsg.style.display = 'block';
+            return;
+        }
+
+        const token = localStorage.getItem('saas_token') || getCookie('saas_token');
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) {
+            headers['Authorization'] = 'Bearer ' + token;
+        }
+
+        const btn = document.getElementById('reset-submit-btn');
+        btn.disabled = true;
+        btn.innerText = "Updating Password...";
+
+        try {
+            const res = await fetch('/api/auth/reset-password', {
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify({ new_password: newPw })
+            });
+            const data = await res.json();
+
+            if (res.ok && data.success) {
+                // Password changed successfully!
+                document.getElementById('reset-password-section').innerHTML = `
+                    <div class="reset-success-note">
+                        ✅ <strong>Password Updated!</strong><br>Your password has been changed successfully. Redirecting to your dashboard...
+                    </div>
+                `;
+                setTimeout(() => {
+                    if (localStorage.getItem('is_admin_session') === 'true') {
+                        window.location.href = './admin_mobile.html';
+                    } else {
+                        window.location.href = './saas_dashboard.html';
+                    }
+                }, 1200);
+            } else {
+                btn.disabled = false;
+                btn.innerText = "Update Password & Access Dashboard";
+                errorMsg.innerText = data.detail || "Failed to update password.";
+                errorMsg.style.display = 'block';
+            }
+        } catch (e) {
+            btn.disabled = false;
+            btn.innerText = "Update Password & Access Dashboard";
+            errorMsg.innerText = "Network error while updating password.";
+            errorMsg.style.display = 'block';
+        }
+    }
+
+    function cancelPasswordReset() {
+        localStorage.removeItem('saas_token');
+        localStorage.removeItem('saas_username');
+        localStorage.removeItem('is_admin_session');
+        document.cookie = 'saas_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+        window.location.href = './login.html';
+    }
+
+    // Allow Enter key to trigger submitAuth or submitPasswordReset
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
-            submitAuth();
+            if (isResettingPassword) {
+                submitPasswordReset();
+            } else {
+                submitAuth();
+            }
         }
     });
 </script>

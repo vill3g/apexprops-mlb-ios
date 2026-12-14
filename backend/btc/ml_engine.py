@@ -226,7 +226,7 @@ FEATURE_KEYS = [
 ]
 
 NEUTRAL_FEATURE_DEFAULTS = {
-    "rsi": 50.0,
+    "rsi": 0.5,
     "bb_percent_b": 0.5,
     "delta_to_target": 0.0,
     "heuristic_score": 0.0,
@@ -311,9 +311,12 @@ def normalize_features(raw: dict) -> dict:
         val = float(norm["cvd_value"])
         norm["cvd_value"] = math.copysign(math.log1p(abs(val)), val)
         
+    if "rsi" in norm and norm["rsi"] is not None and float(norm["rsi"]) > 1.5:
+        norm["rsi"] = float(norm["rsi"]) / 100.0
+
     for i in range(5):
         k = f"rsi_lag_{i}"
-        if k in norm and float(norm[k]) > 1.5:
+        if k in norm and norm[k] is not None and float(norm[k]) > 1.5:
             norm[k] = float(norm[k]) / 100.0
 
     return norm
@@ -443,6 +446,10 @@ def build_feature_row(df_ind, i: int) -> dict:
                 lag_features[f"{feat}_lag_{step}"] = val
 
     raw_feat = {
+        "p15h": float(p_high),
+        "p15l": float(p_low),
+        "p15_mid": float((p_high + p_low) / 2.0),
+        "p15_range": float(max(1e-5, p_high - p_low)),
         "rsi": rsi_val,
         "bb_upper": float(p.get("bb_upper", target_price)),
         "bb_lower": float(p.get("bb_lower", target_price)),
@@ -451,7 +458,7 @@ def build_feature_row(df_ind, i: int) -> dict:
         "ema_21": ema21_val,
         "ema_50": float(p.get("ema_50", target_price)),
         "atr": float(p.get("atr", 100)),
-        "price_vs_vwap": float(target_price - p.get("vwap", target_price)),
+        "price_vs_vwap": float(p_close - float(p["vwap"])) if p.get("vwap") is not None and not pd.isna(p.get("vwap")) else 0.0,
         "cvd_value": float(p.get("cvd", 0.0)),
         "delta_to_target": float(hist_delta),
         "heuristic_score": float(hist_score),
@@ -662,6 +669,10 @@ def build_live_ml_features(
                 lag_features[f"{feat}_lag_{step}"] = val
 
     features = {
+        "p15h": float(p_high),
+        "p15l": float(p_low),
+        "p15_mid": float((p_high + p_low) / 2.0),
+        "p15_range": float(max(1e-5, p_high - p_low)),
         "rsi": rsi,
         "bb_upper": bb_upper,
         "bb_lower": bb_lower,
@@ -915,13 +926,24 @@ class MLEngine:
             res = str(t.get("result", "")).upper().strip()
             direction = str(t.get("direction", "")).upper().strip()
             official_result = str(t.get("official_result", "")).upper().strip()
+            exit_reason = str(t.get("exit_reason") or t.get("close_reason") or "").upper().strip()
+            _early_tokens = ("TAKE_PROFIT", "STOP_LOSS", "TRAILING", "EARLY", "MANUAL", "PROFIT_TAKE")
+            _is_early_exit = (
+                any(tok in exit_reason for tok in _early_tokens)
+                or any(tok in res for tok in _early_tokens)
+                or res in ("TP", "SL")
+                or " TP" in res
+                or "(TP" in res
+                or " SL" in res
+                or "(SL" in res
+            )
 
             label = None
             # 1. Direct official Kalshi outcome: YES = market >= strike (1), NO = market < strike (0)
             if official_result in ["YES", "NO"]:
                 label = 1 if official_result == "YES" else 0
             # 2. Kalshi contract settlement dollar/cent value: 1.0/100.0 means YES settled ITM (1), 0.0/0 means NO settled ITM (0)
-            elif strike is not None and settle_price is not None:
+            elif not _is_early_exit and strike is not None and settle_price is not None:
                 try:
                     s_val = float(strike)
                     sp_val = float(settle_price)
@@ -931,11 +953,16 @@ class MLEngine:
                         label = 0
                     elif s_val > 1000 and sp_val > 1000:
                         label = 1 if sp_val >= s_val else 0
+                    elif 0.0 < sp_val < 1.0:
+                        # Intermediate mark-to-market exit price is not a binary terminal settlement
+                        _is_early_exit = True
                 except (ValueError, TypeError):
                     label = None
 
-            # 3. Trade result fallback: WIN/LOSS relative to trade side/direction
+            # 3. Trade result fallback: WIN/LOSS relative to trade side/direction (settled only, never early exits)
             if label is None:
+                if _is_early_exit or t.get("status") != "SETTLED":
+                    continue
                 is_win = ("WIN" in res) or ("WON" in res)
                 is_loss = ("LOSS" in res) or ("LOST" in res)
                 if not is_win and not is_loss:
@@ -943,8 +970,8 @@ class MLEngine:
 
                 legacy_fallback_count = getattr(self, "_legacy_fallback_count", 0) + 1
                 self._legacy_fallback_count = legacy_fallback_count
-                if legacy_fallback_count == 1 or legacy_fallback_count % 10 == 0:
-                    logger.warning(f"[MLEngine] Legacy fallback direction labeling used for {legacy_fallback_count} trade(s) lacking settle_price/strike.")
+                if legacy_fallback_count == 1:
+                    logger.info("[MLEngine] Legacy fallback direction labeling enabled for historical trades lacking settle_price/strike.")
 
                 if direction == "ABOVE" or side == "YES":
                     label = 1 if is_win else 0

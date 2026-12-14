@@ -6,6 +6,8 @@ engines and quantitative simulation modules, eliminating localhost HTTP roundtri
 latencies and socket timeout failures.
 """
 
+import hashlib
+import hmac
 import os
 import sys
 import json
@@ -16,6 +18,37 @@ import importlib.util
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
+
+
+def get_internal_worker_secret() -> str:
+    """Shared internal worker secret matching apexprops-mlb-ios port 8057 middleware."""
+    explicit = os.environ.get("INTERNAL_WORKER_SECRET", "").strip()
+    if explicit:
+        return explicit
+    base = (
+        os.environ.get("JWT_SECRET", "").strip()
+        or os.environ.get("AI_TRADER_JWT_SECRET", "").strip()
+        or os.environ.get("APP_API_TOKEN", "").strip()
+    )
+    if not base:
+        try:
+            from backend.auth.security import JWT_SECRET as _SEC_JWT
+            base = str(_SEC_JWT or "").strip()
+        except Exception:
+            base = ""
+    if not base:
+        return ""
+    return hmac.new(base.encode("utf-8"), b"shadowprops-internal-worker-v1", hashlib.sha256).hexdigest()
+
+
+def get_internal_worker_headers(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    headers: Dict[str, str] = {"X-Internal-Worker": "true"}
+    secret = get_internal_worker_secret()
+    if secret:
+        headers["X-Internal-Secret"] = secret
+    if extra:
+        headers.update(extra)
+    return headers
 
 _APEX_DIR = os.getenv("APEXPROPS_DIR", r"C:\Users\Vill3\.gemini\antigravity\scratch\apexprops-mlb-ios")
 _APEX_BACKEND = os.path.join(_APEX_DIR, "backend")
@@ -121,7 +154,7 @@ def _fetch_predictions_sync(http_fallback_url: str, http_timeout: float = 6.0, a
     # Path B: HTTP localhost request to running ApexProps server
     try:
         import requests
-        resp = requests.get(http_fallback_url, timeout=http_timeout)
+        resp = requests.get(http_fallback_url, headers=get_internal_worker_headers(), timeout=http_timeout)
         if resp.status_code == 200:
             data = resp.json()
             picks = _sanitize_picks(data.get("predictions", []))

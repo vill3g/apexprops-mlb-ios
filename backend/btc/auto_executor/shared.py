@@ -225,12 +225,62 @@ def classify_auto_regime(df_ind: Optional[pd.DataFrame], sec_left: Optional[floa
         }
     }
 
+# ── Veto catalysts on placed trades (audit item #3) ─────────────────────────────────
+# The analyzer adds veto/block catalysts ("ML Veto", "Trend Alignment Block", "Loss Guard
+# Veto", ...). They only stop a trade when the forecast has no direction; once a side is
+# chosen (Gemini head trader, force trade) the trade goes ahead anyway. Showing them on a
+# placed trade made the log look like a blocked trade was taken. On placed trades they are
+# moved out of "catalysts" into "overridden_vetoes" (kept for analysis, not displayed).
+VETO_CATALYST_MARKERS = (
+    "ML Veto",
+    "Trend Alignment Block",
+    "Loss Guard Veto",
+    "PASS (LOSS GUARD)",
+    "Macro Event Risk Gate",
+    "Counter-Strike Block",
+    "Longshot Block",
+    "Chop Corridor Block",
+    "Capital Guard active",
+    "Dead zone filter",
+    "STRIKE PIN",
+    "No technical chart setup fired",
+    "Model edge too weak",
+)
+
+
+def split_overridden_vetoes(catalysts):
+    """Return (catalysts_to_show, overridden_vetoes) for a trade that was actually placed."""
+    kept, vetoes = [], []
+    for c in list(catalysts or []):
+        (vetoes if any(m in str(c) for m in VETO_CATALYST_MARKERS) else kept).append(c)
+    return kept, vetoes
+
+
+def get_corridor_bounds(
+    is_eit_family: bool = False,
+    is_sniper: bool = False,
+    corridor_max: Optional[float] = None,
+) -> tuple:
+    """
+    Unified corridor pricing logic for single-user (AutoExecutor) and multi-tenant (SaaS):
+    - Ceiling: $0.70 for high-conviction / EIT family, otherwise CORRIDOR_MAX (default $0.52).
+    - Floor: Strict $0.50 empirical floor (sub-50¢ coin flips and dying OTM lotteries prohibited).
+    Returns (corridor_floor, corridor_ceiling).
+    """
+    c_max = float(corridor_max if corridor_max is not None else os.getenv("CORRIDOR_MAX", "0.52"))
+    ceiling = 0.68 if is_eit_family else c_max
+    floor = 0.50
+    return floor, ceiling
+
+
 __all__ = [
     "DATA_DIR", "HISTORY_FILE", "CONFIG_FILE",
     "_history_lock", "_saas_candle_cache", "_saas_candle_cache_lock", "_SAAS_CANDLE_TTL",
     "_saas_users_cache", "_saas_users_cache_lock", "_SAAS_USERS_TTL",
     "_user_trader_cache", "_user_trader_cache_lock",
     "_user_last_traded_cache", "_user_last_traded_lock",
-    "classify_auto_regime"
+    "classify_auto_regime",
+    "VETO_CATALYST_MARKERS", "split_overridden_vetoes",
+    "get_corridor_bounds",
 ]
 

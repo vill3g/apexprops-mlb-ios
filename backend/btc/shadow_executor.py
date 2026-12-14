@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from typing import Any, Dict
@@ -20,6 +21,133 @@ from backend.database.models import CrossProcessLock
 
 # Shared by the web server and the worker process (both run the auto-executor hooks)
 _shadow_file_lock = CrossProcessLock("rl_shadow_trades")
+SHADOW_LIFETIME_FILE = os.path.join(DATA_DIR, "shadow_ai_lifetime_stats.json")
+_lifetime_stats_cache: Dict[str, Any] = {"mtime": None, "data": None}
+_lifetime_mem_lock = threading.Lock()
+
+
+def _clone_lifetime_stats(stats: dict) -> dict:
+    """Return a shallow-safe copy of lifetime stats without mutating cached seen_ids."""
+    cloned = dict(stats)
+    if "seen_ids" in cloned and isinstance(cloned["seen_ids"], list):
+        cloned["seen_ids"] = list(cloned["seen_ids"])
+    return cloned
+
+
+def _update_lifetime_cache(stats: dict) -> None:
+    """Refresh in-memory cache with the current SHADOW_LIFETIME_FILE mtime."""
+    try:
+        mtime = os.path.getmtime(SHADOW_LIFETIME_FILE)
+    except OSError:
+        mtime = None
+    with _lifetime_mem_lock:
+        _lifetime_stats_cache["mtime"] = mtime
+        _lifetime_stats_cache["data"] = _clone_lifetime_stats(stats)
+
+
+def _seed_lifetime_stats_unlocked() -> dict:
+    """Build initial lifetime Shadow AI stats from all rl_shadow_trades files on disk."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    candidates = [
+        os.path.join(root, "backend", "data", "rl_shadow_trades.backup.json"),
+        os.path.join(root, "backups", "pre_ui_revamp_20260929_034550", "backend", "data", "rl_shadow_trades.json"),
+        os.path.join(root, "backups", "full_app_backup_20260929_042300", "backend", "data", "rl_shadow_trades.json"),
+        os.path.join(root, "backups", "full_app_backup_20260929_085225", "backend", "data", "rl_shadow_trades.json"),
+        os.path.join(root, "backups", "full_app_backup_20260930_132322", "backend", "data", "rl_shadow_trades.json"),
+        SHADOW_TRADES_FILE,
+    ]
+    seen = {}
+    for p in candidates:
+        if not os.path.exists(p):
+            continue
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                for t in data:
+                    tid = t.get("id") or f"{t.get('ticker')}_{t.get('entry_time')}"
+                    if tid not in seen or (seen[tid].get("status") != "SETTLED" and t.get("status") == "SETTLED"):
+                        seen[tid] = t
+        except Exception:
+            pass
+    settled = [t for t in seen.values() if str(t.get("status", "")).upper() == "SETTLED"]
+    wins = sum(1 for t in settled if float(t.get("pnl") or 0) > 0)
+    losses = sum(1 for t in settled if float(t.get("pnl") or 0) < 0)
+    total_pnl = round(sum(float(t.get("pnl") or 0) for t in settled), 2)
+    seen_ids = [t.get("id") for t in settled if t.get("id")][-2000:]
+    stats = {
+        "wins": wins,
+        "losses": losses,
+        "settled_count": len(settled),
+        "total_pnl": total_pnl,
+        "seen_ids": seen_ids,
+    }
+    try:
+        atomic_json_write(SHADOW_LIFETIME_FILE, stats, indent=2)
+    except Exception:
+        pass
+    _update_lifetime_cache(stats)
+    return stats
+
+
+def get_shadow_lifetime_stats() -> dict:
+    """Return cumulative all-time Shadow AI stats since implementation, cached by file mtime."""
+    try:
+        mtime = os.path.getmtime(SHADOW_LIFETIME_FILE)
+        with _lifetime_mem_lock:
+            if _lifetime_stats_cache["mtime"] == mtime and _lifetime_stats_cache["data"] is not None:
+                return _clone_lifetime_stats(_lifetime_stats_cache["data"])
+    except OSError:
+        pass
+
+    with _shadow_file_lock:
+        if os.path.exists(SHADOW_LIFETIME_FILE):
+            try:
+                with open(SHADOW_LIFETIME_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict) and "wins" in data:
+                    _update_lifetime_cache(data)
+                    return _clone_lifetime_stats(data)
+            except Exception:
+                pass
+        return _clone_lifetime_stats(_seed_lifetime_stats_unlocked())
+
+
+def _record_lifetime_settlements_unlocked(newly_settled: list):
+    """Increment cumulative lifetime stats for newly settled Shadow AI trades."""
+    if not newly_settled:
+        return
+    if os.path.exists(SHADOW_LIFETIME_FILE):
+        try:
+            with open(SHADOW_LIFETIME_FILE, "r", encoding="utf-8") as f:
+                stats = json.load(f)
+        except Exception:
+            stats = _seed_lifetime_stats_unlocked()
+    else:
+        stats = _seed_lifetime_stats_unlocked()
+
+    seen_set = set(stats.get("seen_ids") or [])
+    changed = False
+    for t in newly_settled:
+        tid = t.get("id")
+        if tid and tid in seen_set:
+            continue
+        pnl = float(t.get("pnl") or 0.0)
+        stats["settled_count"] = int(stats.get("settled_count", 0)) + 1
+        if pnl > 0:
+            stats["wins"] = int(stats.get("wins", 0)) + 1
+        elif pnl < 0:
+            stats["losses"] = int(stats.get("losses", 0)) + 1
+        stats["total_pnl"] = round(float(stats.get("total_pnl", 0.0)) + pnl, 2)
+        if tid:
+            seen_set.add(tid)
+            stats.setdefault("seen_ids", []).append(tid)
+        changed = True
+    if changed:
+        if len(stats.get("seen_ids", [])) > 2000:
+            stats["seen_ids"] = stats["seen_ids"][-2000:]
+        atomic_json_write(SHADOW_LIFETIME_FILE, stats, indent=2)
+        _update_lifetime_cache(stats)
 
 RL_DEFAULT_TRADE_SIZE_DOLLARS = 100.0
 
@@ -80,8 +208,11 @@ def execute_shadow_trade(forecast: Dict[str, Any], kalshi_market: dict = None):
             live_eval = {}
 
         # 0: PASS, 1: BUY YES (ABOVE), 2: BUY NO (BELOW)
-        if action == 0:
+        # Gate shadow entry on the live price/fee/edge-aware policy (live_policy_action != 0)
+        live_policy_action = int(live_eval.get("action") or 0) if live_eval else 0
+        if action == 0 or live_policy_action == 0:
             return # PASS, do nothing
+        action = live_policy_action
 
         direction = "ABOVE" if action == 1 else "BELOW"
         strike = kalshi_market.get("strike_price", 0.0) if kalshi_market else 0.0
@@ -328,6 +459,8 @@ def update_shadow_settlements(kalshi_trader, official_results=None):
                         fresh_trades[i] = settled_map[ft["id"]]
                 
                 atomic_json_write(SHADOW_TRADES_FILE, fresh_trades, indent=2)
+                newly_settled = [t for t in settled_map.values() if t.get("status") == "SETTLED"]
+                _record_lifetime_settlements_unlocked(newly_settled)
             rl_agent.save()
             logger.info("[ShadowExecutor] Updated RL shadow settlements and trained DQN.")
 

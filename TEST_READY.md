@@ -1,90 +1,93 @@
-# TEST_READY.md: Comprehensive Test Suite Certification (Tiers 1–4)
+# TEST_READY: Quantum-Grade Command Dashboard Test Harness
 
-**Project:** ShadowTrader AI / Kalshi AI Trader (`kalshi-ai-trader`)  
-**Certification Status:** **TEST_READY (100% PASS)**  
-**Author:** E2E Test Writer (`teamwork_preview_test_writer_r6`)  
-**Timestamp:** 2026-10-07T21:22:30Z  
-**Virtual Environment:** `.venv\Scripts\python.exe` (Python 3.12.10, PyTorch 2.14.1+cpu, XGBoost 3.4.1, Scikit-Learn 1.5.2)
-
----
-
-## 1. Executive Certification
-
-The comprehensive opaque-box E2E test suite covering **Tiers 1 through 4** for the ShadowTrader AI trading engine upgrades is complete, fully verified, and ready for continuous regression and milestone validation.
-
-All **33 newly implemented test cases** across three core test suites executed with a **100% pass rate (33 passed, 0 failed, 0 errors)** in **9.36s**. In addition, existing regression test suites (`test_analyzer_blend.py`, `test_paper_trading_realism.py`) executed cleanly with **100% pass rate (12 passed, 0 failed)**, verifying **zero regressions** to legacy trading operations.
+## Status: OPERATIONAL (100% Pass Rate)
+- **Suite Target**: `tests/test_quantum_command_dashboard.py`
+- **Specification**: `TEST_INFRA.md` & `PROJECT.md`
+- **Authoritative Request**: `ORIGINAL_REQUEST.md ## 2026-10-27T18:30:16Z`
+- **Execution Command**: `python -m pytest tests/test_quantum_command_dashboard.py -v`
+- **Total Tests**: 48
+- **Passed**: 48
+- **Failed**: 0
+- **Pass Rate**: 100.0%
+- **Execution Duration**: 10.26s
+- **Linter Status**: Clean (0 ruff violations)
 
 ---
 
-## 2. Test Suites Inventory & Coverage
+## 4-Tier Test Architecture Breakdown
 
-| Test Suite File | Test Class | Passed / Total | Tier Coverage | Key Features Validated |
-| :--- | :--- | :---: | :---: | :--- |
-| `tests/test_ppo_transformer.py` | `TestPPOTransformerArchitecture`<br>`TestPPOLossAndBuffer`<br>`TestRLAgentInterfaceContracts`<br>`TestPPOBoundaryAndCornerCases` | **14 / 14** | Tier 1, Tier 2 | PyTorch `nn.TransformerEncoder` backbone ($d_{\text{model}}=64, n_{\text{head}}=4$, Pre-LN, SiLU), PositionalEncoding on 25 sequence features fused with 41 static indicators (66 total); 3D continuous action heads ($a_{\text{dir}} \in [-1, 1]$, $a_{\text{size}} \in [0, 1]$, $a_{\text{price}} \in [0.01, 0.99]$); Critic value head $V(s) \in \mathbb{R}$; PPORolloutBuffer and PPO clipped surrogate loss computation; backward-compatible adapters (`select_action` $\to \{0,1,2\}$, `q_values`, `epsilon`, `memory`, `policy_net`). |
-| `tests/test_voting_ensemble_kelly.py` | `TestVotingEnsembleCore`<br>`TestKellyCriterionMathematics`<br>`TestKellyBoundaryAndRiskCaps`<br>`TestMLEngineConsensusIntegration` | **11 / 11** | Tier 1, Tier 2 | Unified `VotingEnsemble` with simultaneous fitting & soft-voting across XGBoost, LightGBM, and CatBoost with resilient fallback shims; consensus calculation (unanimity 3/3 = 1.0 vs majority 2/3 = 0.67, dispersion spread); closed-form binary options Kelly math ($f^* = \frac{p - C}{1.0 - C}$ where $C = P_{\text{eff}} + \text{TakerFee}$); consensus amplification (Half-Kelly $\lambda=0.50$ doubling allocation vs majority at $\lambda=0.25$); negative/zero EV gating, 15% bankroll cap, and zero bankroll safeguards. |
-| `tests/test_m3_m4_model_integration.py` | `TestRLContinuousOutputIntegration`<br>`TestDimensionSafetyAcrossModules`<br>`TestPaperTradingExecutionCycles`<br>`TestZeroRegressionUserConfigsAndTradingStyles` | **8 / 8** | Tier 3, Tier 4 | Cross-feature integration: RL continuous outputs flowing through `contract_eval.py` and `shadow_executor.py`; 66-dim state vector building and dimensionality safety (1D list, 1D array, 2D batched tensor); simulated 15m paper trading cycles for both RL and ML models using synthetic 15m indicators DataFrame and realistic Kalshi order placement; shadow trade settlement and buffer update cycle; SQLite user config schema stability and zero regressions on trading styles. |
-| **Total** | **All New Suites** | **33 / 33 (100%)** | **Tiers 1–4** | **Zero Failures, Zero Facade Tests, Genuine Execution** |
-
----
-
-## 3. Tier-by-Tier Verification Details
-
-### Tier 1: Feature Coverage (100% Pass)
-1. **Transformer Encoder Backbone**: Verified `nn.TransformerEncoder` with 2 layers, 4 attention heads, `norm_first=True`, and `PositionalEncoding` processing 5 lags $\times$ 5 indicators fused with 41 static features.
-2. **Continuous Action Space**: Verified $a_{\text{dir}} \in [-1.0, 1.0]$ via `tanh`, $a_{\text{size}} \in [0.0, 1.0]$ via `sigmoid`, and $a_{\text{price}} \in [0.01, 0.99]$ via scaled sigmoid.
-3. **Critic Head & PPO Loss**: Verified Critic scalar value $V(s)$, autograd backpropagation across all layers, rollout buffer storage, and PPO loss calculation in `train_step()`.
-4. **Voting Classifier Ensemble**: Verified simultaneous training of gradient boosting estimators, soft voting class probabilities summing to 1.0, and graceful fallback shims.
-5. **Consensus Detection**: Verified exact calculation of agreement count, agreement ratio (1.0 on unanimity, 0.67 on majority), and probability spread.
-6. **Closed-Form Kelly Criterion Math**: Verified $f^* = \frac{p - C}{1.0 - C}$ with exact mathematical precision.
-7. **Consensus Amplification**: Verified that unanimous 3/3 consensus doubles capital allocation compared to majority consensus ($\lambda = 0.50$ vs $0.25$).
-
-### Tier 2: Boundary & Corner Cases (100% Pass)
-1. **Dimensionality Flexibility**: Verified that unbatched 1D lists `[0.0]*66`, 1D numpy arrays `(66,)`, and batched 2D tensors `(B, 66)` execute without shape mismatch errors.
-2. **Extreme Inputs & Numerical Stability**: Tested saturation at $+10^5$ and $-10^5$; verified outputs remain bounded and finite with zero NaN/Inf.
-3. **Kalshi Market Extremes**: Tested ask prices at $0.01$ and $0.99$, offline/None market states, and synthetic markets.
-4. **Negative EV Gate**: Verified that sub-threshold EV ($< \$0.01$) or non-positive Kelly edge strictly blocks trades (`contracts = 0`).
-5. **Bankroll & Risk Caps**: Verified that position sizing never exceeds the 15% single-trade bankroll cap or user dollar maximum.
-6. **Zero Bankroll Safety**: Verified that $\$0$ available capital returns 0 contracts without division by zero.
-
-### Tier 3: Cross-Feature Combinations (100% Pass)
-1. **Contract Evaluation**: Verified `evaluate_next_15m_contract` returns full forecast including continuous RL attributes and ML probabilities.
-2. **Shadow Executor**: Verified `execute_shadow_trade` consumes 66-dim state vectors, checks actions, and logs without exception.
-3. **Multi-Tenant SaaS Safety**: Verified user config persistence with new model selections (`RL_PPO`, `VOTING_ENSEMBLE`) in SQLite without database corruption.
-
-### Tier 4: Real-World Scenarios (100% Pass)
-1. **RL Paper Trading Cycle**: Simulated full 15m candle evaluation $\to$ forecast generation $\to$ shadow execution $\to$ paper order placement via `kalshi_trader.place_order(dry_run=True)` with zero runtime exceptions.
-2. **ML Paper Trading Cycle**: Simulated full 15m candle evaluation $\to$ ML ensemble forecast $\to$ Kelly sizing with consensus amplification $\to$ paper order execution with zero runtime exceptions.
-3. **Settlement & Learning Loop**: Simulated trade settlement $\to$ buffer transition push $\to$ PPO training step with finite scalar loss.
-
----
-
-## 4. How to Run the Tests
-
-To independently reproduce the test suite results:
-
-```powershell
-# Run RL PPO Transformer Suite (Tiers 1 & 2)
-.venv\Scripts\python.exe -m pytest tests/test_ppo_transformer.py -v
-
-# Run ML Voting Ensemble & Kelly Suite (Tiers 1 & 2)
-.venv\Scripts\python.exe -m pytest tests/test_voting_ensemble_kelly.py -v
-
-# Run Integration & Paper Trading Cycle Suite (Tiers 3 & 4)
-.venv\Scripts\python.exe -m pytest tests/test_m3_m4_model_integration.py -v
-
-# Run All Three E2E Suites Simultaneously
-.venv\Scripts\python.exe -m pytest tests/test_ppo_transformer.py tests/test_voting_ensemble_kelly.py tests/test_m3_m4_model_integration.py -v
-
-# Run Key Regression Suites
-.venv\Scripts\python.exe -m pytest tests/test_analyzer_blend.py tests/test_paper_trading_realism.py -v
-```
+### Tier 1: Feature Coverage (Primary Behavior) — 30 Tests [30/30 PASSED]
+- **Digital Greeks Telemetry Pipeline (5 tests)**:
+  - `test_tier1_greeks_deep_itm_call`: Deep In-The-Money binary call ($S \gg K$) yields $\ge 95\%$ fair prob, $d_2 > 2.0$, and momentum conviction.
+  - `test_tier1_greeks_deep_otm_call`: Deep Out-of-The-Money binary call ($S \ll K$) yields $\le 5\%$ fair prob and $d_2 < -2.0$.
+  - `test_tier1_greeks_atm_gamma_cliff`: At-The-Money option near expiry ($|d_2| < 0.25$) triggers `HIGH_GAMMA_CLIFF (High pin volatility)`.
+  - `test_tier1_greeks_multi_asset_volatility`: Dynamic calibrated volatility scaling ($\sigma=0.50$ BTC, $0.65$ ETH, $0.85$ SOL).
+  - `test_tier1_greeks_dislocation_edge_detection`: Fair value dislocation $\ge 12\%$ flags `UNDERPRICED_YES` or `UNDERPRICED_NO` with mathematical edge.
+- **Orderbook Microstructure Depth Imbalance & Walls (5 tests)**:
+  - `test_tier1_microstructure_heavy_bid_imbalance`: Top-5 book depth imbalance evaluates positive ($\ge +0.50$) on bid-heavy books.
+  - `test_tier1_microstructure_heavy_ask_imbalance`: Top-5 book depth imbalance evaluates negative ($\le -0.50$) on ask-heavy books.
+  - `test_tier1_microstructure_bid_wall_detection`: Institutional bid defense wall detection at $\ge 3.5\times$ average depth.
+  - `test_tier1_microstructure_ask_wall_detection`: Institutional ask defense wall detection at $\ge 3.5\times$ average depth.
+  - `test_tier1_microstructure_distance_weighted_skew`: Exponential decay $e^{-0.08 i}$ prioritizes near-the-money depth.
+- **Whale Tape & Taker Aggressor CVD (5 tests)**:
+  - `test_tier1_taker_aggressor_strong_buy_bias`: Taker buy ratio $\ge 65\%$ flags `STRONG_TAKER_BUYING_AGGRESSION`.
+  - `test_tier1_taker_aggressor_strong_sell_bias`: Taker sell ratio $\ge 65\%$ flags `STRONG_TAKER_SELLING_AGGRESSION`.
+  - `test_tier1_taker_aggressor_balanced_flow`: Balanced 50/50 flow flags `BALANCED` bias.
+  - `test_tier1_whale_tape_sweeps_and_block_trades`: Panel summary preserves whale sweep verdict and sets `bull`/`bear` tones.
+  - `test_tier1_rolling_greeks_and_cvd_tracker`: 24-hour rolling tracker aggregates samples, cumulative CVD, and gamma regimes.
+- **Dual-Engine Council & Active Math Guards (5 tests)**:
+  - `test_tier1_council_unanimous_confluence_boost`: Unanimous agreement boosts conviction by $1.10\times$ (capped at $95\%$).
+  - `test_tier1_council_spot_above_strike_guard_pass`: Spot $> \text{Strike} + 0.15\text{ ATR}$ vetoes contrarian NO to `PASS`.
+  - `test_tier1_council_oversold_shorting_ban_pass`: RSI $< 42$ and BB %b $< 0.15$ vetoes NO entry to `PASS`.
+  - `test_tier1_council_cushion_boundary_cro_caution`: Low conviction within pin-risk buffer triggers `CRO_BUFFER_PASS`.
+  - `test_tier1_council_trend_alignment_bullish_uptrend_guard`: Strong bullish uptrend (EMA9 > EMA21, Spot > VWAP) vetoes NO to `PASS`.
+- **REST Endpoints & Performance Contracts (5 tests)**:
+  - `test_tier1_endpoint_engine_status_sub200ms`: `/api/engine/status` responds in $< 200\text{ms}$ with valid JSON.
+  - `test_tier1_endpoint_engine_council_contract`: Council Arbiter outputs structured payload matching Interface Contract 2.
+  - `test_tier1_endpoint_btc_dossier_contract`: Live dossier outputs structured payload matching Interface Contract 1.
+  - `test_tier1_endpoint_multi_asset_dossier_support`: Multi-asset query parameters supported for BTC and ETH.
+  - `test_tier1_endpoint_in_memory_cache_speed`: In-memory master cache retrieval executes in $< 25\text{ms}$.
+- **DOM Structure, Unique IDs & Sports Isolation (5 tests)**:
+  - `test_tier1_dom_html_syntax_and_unclosed_tags`: Validates `saas_dashboard.html` parses cleanly without syntax errors.
+  - `test_tier1_dom_dossier_card_container_hierarchy`: Validates `#gemini-live-dossier-card` exists in the DOM.
+  - `test_tier1_dom_unique_element_ids_no_duplicates`: Validates zero duplicate DOM IDs inside `#gemini-live-dossier-card`.
+  - `test_tier1_dom_sports_universe_isolation_rule`: Validates CSS rule `body.universe-sports #gemini-live-dossier-card { display: none !important; }`.
+  - `test_tier1_dom_investments_universe_isolation_rule`: Validates CSS rule `body.universe-investments #gemini-live-dossier-card { display: none !important; }`.
 
 ---
 
-## 5. Test Suite Architectural Artifacts
+### Tier 2: Boundary & Corner Cases — 10 Tests [10/10 PASSED]
+- `test_tier2_boundary_zero_or_negative_sec_remaining`: Zero or negative time remaining falls back safely to 50/50 without division by zero.
+- `test_tier2_boundary_non_positive_strike_price`: Non-positive strike prices handle gracefully without log or float errors.
+- `test_tier2_boundary_exact_atm_pin_risk_deadzone`: Exact ATM expiring option flags `HIGH_GAMMA_CLIFF` risk.
+- `test_tier2_boundary_extreme_oversold_rsi_under_10`: Single-digit RSI ($6.5$) triggers Oversold Shorting Ban cleanly.
+- `test_tier2_boundary_extreme_overbought_rsi_above_90`: Overbought RSI ($94.0$) counter-trend NO is vetoed by Trend Alignment Guard.
+- `test_tier2_boundary_zero_spot_cushion_cro_veto`: Zero spot cushion ($|S - K| = 0$) with low confidence triggers `CRO_BUFFER_PASS`.
+- `test_tier2_boundary_empty_master_cache_handling`: Empty master cache handled cleanly without 500 errors.
+- `test_tier2_boundary_empty_orderbook_depth`: Empty order book depth returns neutral structured snapshot.
+- `test_tier2_boundary_massive_taker_cvd_volume_outlier`: Extreme institutional taker volume (5,000,000 contracts) computes without float overflow.
+- `test_tier2_boundary_corrupted_dossier_payload_safety`: Empty/sparse input payloads handled safely by panel summary and council arbiter.
 
-- `TEST_INFRA.md` (project root): Detailed test infrastructure architecture, test cases, and pass/fail criteria.
-- `tests/test_ppo_transformer.py`: 14 comprehensive tests covering R1 PPO Transformer and continuous heads.
-- `tests/test_voting_ensemble_kelly.py`: 11 comprehensive tests covering R2 Voting Ensemble and Kelly math.
-- `tests/test_m3_m4_model_integration.py`: 8 comprehensive tests covering R3 integration, dimension safety, and paper cycles.
-- `TEST_READY.md` (project root): Official certification of test readiness.
+---
+
+### Tier 3: Pairwise Combinations — 5 Tests [5/5 PASSED]
+- `test_tier3_pairwise_gamma_cliff_and_unanimous_agreement`: ATM Gamma Cliff combined with Unanimous Agreement verifies $1.10\times$ conviction boost while retaining cliff warning.
+- `test_tier3_pairwise_spot_above_strike_veto_eit_flip`: Spot-Above-Strike under Every-Interval Trading (EIT) mode flips contrarian NO to YES (68% confidence).
+- `test_tier3_pairwise_oversold_ban_with_cvd_dumping_divergence`: Oversold condition triggers ban when CVD is passive, but allows NO breakdown entry when violent CVD dumping ($< -15,000$) confirms momentum.
+- `test_tier3_pairwise_multi_asset_cushion_adaptation`: Cushion threshold dynamically adapts to asset volatility ($35 for BTC vs $3.50 for ETH).
+- `test_tier3_pairwise_macro_freeze_with_lead_proposal`: Strategic macro freeze imminent vetoes Lead Trader aggressive proposal to `PASS`.
+
+---
+
+### Tier 4: Real-World Scenarios & Latency SLA — 3 Tests [3/3 PASSED]
+- `test_tier4_realworld_15m_interval_lifecycle_simulation`: Simulates full 15m interval lifecycle from T+0 opening, T+35 prefetch, T+45 Dual Council debate, cache storage, to client endpoint delivery.
+- `test_tier4_realworld_sub200ms_sla_latency_verification`: 20 consecutive endpoint requests verified at 100% $< 200\text{ms}$ with average latency $< 50\text{ms}$.
+- `test_tier4_realworld_sports_and_crypto_universe_isolation`: Proves complete universe isolation; sports operations cause zero modification or leakage into crypto caches.
+
+---
+
+## Discoveries & Implementation Escalations for Backend Workers
+1. **Defensive Dict Access in `backend/btc/council_arbiter.py`**:
+   - In `council_arbiter.py` line 83: `pa = (dossier or {}).get("price_action_and_indicators", {})`
+   - If `dossier` explicitly contains `{"price_action_and_indicators": None}`, `.get(..., {})` returns `None`, causing line 84 `c_sum = pa.get(...)` to raise `AttributeError: 'NoneType' object has no attribute 'get'`.
+   - **Recommendation**: Update to `pa = (dossier.get("price_action_and_indicators") or {})`.

@@ -27,10 +27,11 @@ class CrossProcessLock:
         self._fh = None
         self._count = 0
 
-    def _os_lock(self):
+    def _os_lock(self, timeout: float = None):
         os.makedirs(os.path.dirname(self._path), exist_ok=True)
         self._fh = open(self._path, "a+b")
-        deadline = time.time() + self._timeout
+        eff_timeout = self._timeout if (timeout is None or timeout < 0) else timeout
+        deadline = time.time() + eff_timeout
         while True:
             try:
                 if os.name == "nt":
@@ -42,8 +43,11 @@ class CrossProcessLock:
                     fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return
             except OSError:
-                if time.time() > deadline:
-                    self._fh.close()
+                if eff_timeout <= 0 or time.time() >= deadline:
+                    try:
+                        self._fh.close()
+                    except Exception:
+                        pass
                     self._fh = None
                     raise TimeoutError(f"Timed out waiting for lock {self._path}")
                 time.sleep(0.05)
@@ -52,15 +56,21 @@ class CrossProcessLock:
         if self._fh is None:
             return
         try:
-            if os.name == "nt":
-                import msvcrt
-                self._fh.seek(0)
-                msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self._fh.seek(0)
+                    msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
         finally:
-            self._fh.close()
+            try:
+                self._fh.close()
+            except Exception:
+                pass
             self._fh = None
 
     def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
@@ -68,9 +78,12 @@ class CrossProcessLock:
             return False
         if self._count == 0:
             try:
-                self._os_lock()
+                os_timeout = 0.0 if not blocking else (timeout if timeout >= 0 else self._timeout)
+                self._os_lock(timeout=os_timeout)
             except Exception:
                 self._thread_lock.release()
+                if not blocking:
+                    return False
                 raise
         self._count += 1
         return True
@@ -108,9 +121,16 @@ import threading
 _thread_local = threading.local()
 
 def _open_db_connection():
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    old_conn = getattr(_thread_local, 'connection', None)
+    if old_conn is not None:
+        try:
+            old_conn.close()
+        except Exception:
+            pass
+    conn = sqlite3.connect(DB_PATH, timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=10000;")
     conn.execute("PRAGMA synchronous=NORMAL;")
     _thread_local.connection = conn
     _thread_local.db_path = DB_PATH
@@ -129,8 +149,19 @@ def get_db_connection():
     return conn
 
 REQUIRED_COLUMNS = {
-    "trade_size_dollars": "REAL DEFAULT 5.0",
-    "paper_trade_size_dollars": "REAL DEFAULT 50.0",
+    "crypto_trading_mode": "TEXT DEFAULT 'PAPER'",
+    "crypto_ai_enabled": "BOOLEAN DEFAULT 1",
+    "must_reset_password": "BOOLEAN DEFAULT 0",
+    "sports_trading_mode": "TEXT DEFAULT 'PAPER'",
+    "sports_ai_enabled": "BOOLEAN DEFAULT 1",
+    "investments_trading_mode": "TEXT DEFAULT 'PAPER'",
+    "investments_ai_enabled": "BOOLEAN DEFAULT 1",
+    "trade_size_dollars": "REAL DEFAULT 2.0",
+    "paper_trade_size_dollars": "REAL DEFAULT 2.0",
+    "compounding_enabled": "BOOLEAN DEFAULT 0",
+    "compounding_current_size_live": "REAL DEFAULT 0.0",
+    "compounding_current_size_paper": "REAL DEFAULT 0.0",
+    "compounding_max_dollars": "REAL DEFAULT 250.0",
     "stop_loss_pct": "REAL DEFAULT 75.0",
     "stop_loss_enabled": "BOOLEAN DEFAULT 1",
     "one_click_trade": "BOOLEAN DEFAULT 0",
@@ -154,7 +185,7 @@ REQUIRED_COLUMNS = {
     "class_weight": "TEXT DEFAULT 'balanced'",
     "xgb_estimators": "INTEGER DEFAULT 300",
         "xgb_max_depth": "INTEGER DEFAULT 5",
-    "trading_universe": "TEXT DEFAULT 'FINANCIAL'",
+    "trading_universe": "TEXT DEFAULT 'CRYPTO'",
     "min_sports_confidence": "REAL DEFAULT 70.0",
     "min_sports_edge": "REAL DEFAULT 3.0",
     "sports_max_wager": "REAL DEFAULT 10.0",
@@ -214,6 +245,12 @@ REQUIRED_COLUMNS = {
     "pre_settlement_seconds": "INTEGER DEFAULT 90",
     # Every-Interval Gemini High-Reasoning Force Execution Mode
     "gemini_every_interval_enabled": "BOOLEAN DEFAULT 0",
+    "eit_enabled_assets": "TEXT DEFAULT ''",
+    "pure_ai_mode": "BOOLEAN DEFAULT 0",
+    "execute_opposite": "BOOLEAN DEFAULT 0",
+    "ai_dynamic_exits_enabled": "BOOLEAN DEFAULT 1",
+    "eit_pullback_sniper_enabled": "BOOLEAN DEFAULT 0",
+    "eit_sniper_max_wait_minutes": "INTEGER DEFAULT 0",
     # Market Regime Adaptive Engine & Specialized Chop Trader
     "regime_mode": "TEXT DEFAULT 'AUTO_ADAPTIVE'",
     "chop_engine_enabled": "BOOLEAN DEFAULT 1",
@@ -221,8 +258,8 @@ REQUIRED_COLUMNS = {
     "investments_strategy": "TEXT DEFAULT 'ALL'",
     "investments_min_confidence": "REAL DEFAULT 72.0",
     "investments_min_rvol": "REAL DEFAULT 1.3",
-    "investments_max_daily_trades": "INTEGER DEFAULT 8",
-    "investments_max_open_positions": "INTEGER DEFAULT 4",
+    "investments_max_daily_trades": "INTEGER DEFAULT 50",
+    "investments_max_open_positions": "INTEGER DEFAULT 5",
     "investments_max_daily_risk": "REAL DEFAULT 500.0",
     "investments_stock_tp_pct": "REAL DEFAULT 2.5",
     "investments_stock_sl_pct": "REAL DEFAULT 1.0",
@@ -247,6 +284,11 @@ REQUIRED_COLUMNS = {
     "investments_cooldown_minutes": "INTEGER DEFAULT 60",
     "investments_kill_switch": "BOOLEAN DEFAULT 0",
     "investments_kill_switch_at": "REAL DEFAULT NULL",
+    "investments_dividend_autotrade_enabled": "BOOLEAN DEFAULT 0",
+    "investments_daytrade_autotrade_enabled": "BOOLEAN DEFAULT 0",
+    "investments_daytrade_trade_size_dollars": "REAL DEFAULT 100.0",
+    "investments_daytrade_max_daily_spend": "REAL DEFAULT 2500.0",
+    "investments_daytrade_max_open_positions": "INTEGER DEFAULT 5",
 }
 
 INVESTMENTS_RISK_COLUMNS = (
@@ -288,6 +330,11 @@ def init_db():
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_user_status ON trades(user_id, status)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_user_mode ON trades(user_id, mode)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_status ON trades(status)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_user_ts ON trades(user_id, timestamp DESC)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_user_status_ts ON trades(user_id, status, timestamp DESC)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_user_ticker ON trades(user_id, ticker)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_status_ticker ON trades(status, ticker)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_trades_user_mode_ts ON trades(user_id, mode, timestamp DESC)')
 
         cursor.executescript('''
             
@@ -351,11 +398,62 @@ CREATE TABLE IF NOT EXISTS users (
         # Ensure performance indexes exist (idempotent with IF NOT EXISTS)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_is_active ON users(is_active)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS revoked_tokens (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER,
+                revoked_at REAL
+            )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_revoked_tokens_revoked_at ON revoked_tokens(revoked_at)")
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS user_portfolio_configs (
+                user_id INTEGER PRIMARY KEY,
+                config_json TEXT NOT NULL,
+                updated_at REAL NOT NULL
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS gemini_calls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                asset TEXT NOT NULL,
+                ticker TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                ts REAL NOT NULL
+            )
+        ''')
+        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_gemini_calls_asset_ticker ON gemini_calls(asset, ticker)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_gemini_calls_asset_ts ON gemini_calls(asset, ts DESC)")
         conn.commit()
         _limit_admins_to_owner_once(cursor)
         conn.commit()
         _fix_bot_trades_labeled_manual_once(cursor)
         conn.commit()
+        _upgrade_daytrade_slot_caps_once(cursor)
+        conn.commit()
+        try:
+            cursor.execute('''
+                UPDATE users
+                SET crypto_trading_mode = COALESCE(crypto_trading_mode, trading_mode, 'PAPER'),
+                    sports_trading_mode = COALESCE(sports_trading_mode, trading_mode, 'PAPER'),
+                    investments_trading_mode = COALESCE(investments_trading_mode, trading_mode, 'PAPER')
+                WHERE crypto_trading_mode IS NULL OR sports_trading_mode IS NULL OR investments_trading_mode IS NULL
+            ''')
+            conn.commit()
+        except Exception as _bf_err:
+            logger.warning(f"Backfill per-universe mode failed: {_bf_err}")
+        try:
+            cursor.execute('''
+                UPDATE users
+                SET crypto_ai_enabled = COALESCE(crypto_ai_enabled, ai_enabled, 1),
+                    sports_ai_enabled = COALESCE(sports_ai_enabled, ai_enabled, 1),
+                    investments_ai_enabled = COALESCE(investments_ai_enabled, ai_enabled, 1)
+                WHERE crypto_ai_enabled IS NULL OR sports_ai_enabled IS NULL OR investments_ai_enabled IS NULL
+            ''')
+            conn.commit()
+        except Exception as _bf_err2:
+            logger.warning(f"Backfill per-universe ai_enabled failed: {_bf_err2}")
     finally:
         conn.close()
 
@@ -460,11 +558,36 @@ def _limit_admins_to_owner_once(cursor):
     except sqlite3.Error as e:
         logger.warning(f"[Security] Admin cleanup skipped: {e}")
 
+def _upgrade_daytrade_slot_caps_once(cursor):
+    """One-time upgrade: bump legacy DayTrading defaults (3 slots / 8 trades / $250 spend) to 5 / 50 / $2500."""
+    try:
+        cursor.execute("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)")
+        cursor.execute("SELECT value FROM app_meta WHERE key = 'daytrade_slot_caps_v2'")
+        if cursor.fetchone():
+            return
+        cursor.execute("UPDATE users SET investments_daytrade_max_open_positions = 5 WHERE investments_daytrade_max_open_positions IS NULL OR investments_daytrade_max_open_positions = 3")
+        cursor.execute("UPDATE users SET investments_max_open_positions = 5 WHERE investments_max_open_positions IS NULL OR investments_max_open_positions = 4")
+        cursor.execute("UPDATE users SET investments_max_daily_trades = 50 WHERE investments_max_daily_trades IS NULL OR investments_max_daily_trades = 8")
+        cursor.execute("UPDATE users SET investments_daytrade_max_daily_spend = 2500.0 WHERE investments_daytrade_max_daily_spend IS NULL OR investments_daytrade_max_daily_spend = 250.0")
+        cursor.execute("INSERT INTO app_meta (key, value) VALUES ('daytrade_slot_caps_v2', ?)", (str(int(time.time())),))
+    except sqlite3.Error as e:
+        logger.warning(f"[DayTrade] One-time slot cap upgrade skipped: {e}")
+
 def update_user_ai_enabled(user_id: int, enabled: bool):
+    val_int = 1 if enabled else 0
     conn = get_db_connection()
     try:
         c = conn.cursor()
-        c.execute("UPDATE users SET ai_enabled = ? WHERE id = ?", (1 if enabled else 0, user_id))
+        c.execute("SELECT trading_universe FROM users WHERE id = ?", (user_id,))
+        row = c.fetchone()
+        active_u = (row[0] or "CRYPTO").upper().strip() if row else "CRYPTO"
+        if "SPORTS" in active_u:
+            col = "sports_ai_enabled"
+        elif "INVESTMENTS" in active_u:
+            col = "investments_ai_enabled"
+        else:
+            col = "crypto_ai_enabled"
+        c.execute(f"UPDATE users SET ai_enabled = ?, {col} = ? WHERE id = ?", (val_int, val_int, user_id))
         conn.commit()
     finally:
         conn.close()
@@ -474,16 +597,16 @@ def update_user_ai_enabled(user_id: int, enabled: bool):
     except Exception as e:
         logger.warning(f"Failed to invalidate cache: {e}")
 
-VALID_TRADING_UNIVERSES = {"FINANCIAL", "SPORTS", "INVESTMENTS", "BOTH", "ALL"}
+VALID_TRADING_UNIVERSES = {"CRYPTO", "SPORTS", "INVESTMENTS", "BOTH", "ALL"}
 
 def _normalize_trading_universe(universe: str) -> str:
     """Map a trading_universe value to one of VALID_TRADING_UNIVERSES.
 
-    Legacy names (CRYPTO, FOREX, ...) map to FINANCIAL. Anything else raises ValueError, so a
+    Legacy names (FINANCIAL, CRYPTO/FOREX, FOREX, ...) map to CRYPTO. Anything else raises ValueError, so a
     typo can't silently put a user into the wrong universe. None means "not provided" and is
     handled by callers before this is reached."""
     if universe is None:
-        return "FINANCIAL"
+        return "CRYPTO"
     raw = str(universe).strip().upper()
     if raw in VALID_TRADING_UNIVERSES:
         return raw
@@ -491,7 +614,7 @@ def _normalize_trading_universe(universe: str) -> str:
     norm_parts = set()
     for p in parts:
         if p in ("CRYPTO", "CRYPTO/FOREX", "CRYPTO_FOREX", "FOREX", "FINANCIAL"):
-            norm_parts.add("FINANCIAL")
+            norm_parts.add("CRYPTO")
         elif p == "SPORTS":
             norm_parts.add("SPORTS")
         elif p == "INVESTMENTS":
@@ -500,9 +623,9 @@ def _normalize_trading_universe(universe: str) -> str:
             raise ValueError(f"Invalid trading_universe: {universe!r}")
     if not norm_parts:
         raise ValueError(f"Invalid trading_universe: {universe!r}")
-    if norm_parts == {"FINANCIAL", "SPORTS", "INVESTMENTS"}:
+    if norm_parts == {"CRYPTO", "SPORTS", "INVESTMENTS"}:
         return "ALL"
-    if norm_parts == {"FINANCIAL", "SPORTS"}:
+    if norm_parts == {"CRYPTO", "SPORTS"}:
         return "BOTH"
     return ",".join(sorted(list(norm_parts)))
 
@@ -520,6 +643,157 @@ def update_user_trading_universe(user_id: int, universe: str):
         invalidate_saas_users_cache(user_id)
     except Exception as e:
         logger.warning(f"Failed to invalidate cache: {e}")
+
+def get_user_universe_mode(user: dict, universe: str = "CRYPTO") -> str:
+    """Return user's PAPER/LIVE trading mode for a specific universe, falling back to legacy trading_mode."""
+    if not isinstance(user, dict):
+        return "PAPER"
+    u = (universe or "CRYPTO").upper().strip()
+    if u in ("SPORTS", "SPORT"):
+        val = user.get("sports_trading_mode")
+    elif u in ("INVESTMENTS", "INVESTMENT", "EQUITY", "OPTIONS", "STOCKS"):
+        val = user.get("investments_trading_mode")
+    else:
+        val = user.get("crypto_trading_mode")
+    if not val:
+        val = user.get("trading_mode")
+    return str(val or "PAPER").upper().strip()
+
+def update_user_universe_trading_mode(user_id: int, universe: str, mode: str):
+    """Update trading mode for a specific universe (CRYPTO, SPORTS, INVESTMENTS).
+    Also syncs trading_mode if this universe matches the user's active trading_universe."""
+    u = (universe or "CRYPTO").upper().strip()
+    mode_clean = str(mode or "PAPER").upper().strip()
+    if mode_clean not in ("PAPER", "LIVE"):
+        mode_clean = "PAPER"
+    col_map = {
+        "SPORTS": "sports_trading_mode",
+        "SPORT": "sports_trading_mode",
+        "INVESTMENTS": "investments_trading_mode",
+        "INVESTMENT": "investments_trading_mode",
+        "EQUITY": "investments_trading_mode",
+        "OPTIONS": "investments_trading_mode",
+        "STOCKS": "investments_trading_mode",
+    }
+    col = col_map.get(u, "crypto_trading_mode")
+    conn = get_db_connection()
+    try:
+        c = conn.cursor()
+        c.execute("SELECT trading_universe FROM users WHERE id = ?", (user_id,))
+        row = c.fetchone()
+        active_u = (row[0] or "CRYPTO").upper().strip() if row else "CRYPTO"
+        if u in active_u or active_u in u or active_u in ("ALL", "BOTH"):
+            c.execute(f"UPDATE users SET {col} = ?, trading_mode = ? WHERE id = ?", (mode_clean, mode_clean, user_id))
+        else:
+            c.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (mode_clean, user_id))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from backend.btc.auto_executor.saas_broadcaster import invalidate_saas_users_cache
+        invalidate_saas_users_cache(user_id)
+    except Exception as e:
+        logger.warning(f"Failed to invalidate cache: {e}")
+    try:
+        user_cfg_file = os.path.join(DATA_DIR, "users", str(user_id), "trading_config.json")
+        if os.path.exists(user_cfg_file):
+            with get_user_lock(user_id):
+                with open(user_cfg_file, "r", encoding="utf-8") as f:
+                    cfg_data = json.load(f)
+                if isinstance(cfg_data, dict):
+                    cfg_data[col] = mode_clean
+                    if u in active_u or active_u in u:
+                        cfg_data["mode"] = mode_clean
+                        if "ai_settings" in cfg_data and isinstance(cfg_data["ai_settings"], dict):
+                            cfg_data["ai_settings"]["dryRun"] = (mode_clean == "PAPER")
+                    with open(user_cfg_file, "w", encoding="utf-8") as f:
+                        json.dump(cfg_data, f, indent=2)
+    except Exception as e:
+        logger.warning(f"Failed to sync user trading_config.json: {e}")
+
+def get_user_universe_ai_enabled(user: dict, universe: str = "CRYPTO") -> bool:
+    """Return user's AUTO toggle for a specific universe, falling back to legacy ai_enabled."""
+    if not isinstance(user, dict):
+        return True
+    u = (universe or "CRYPTO").upper().strip()
+    if u in ("SPORTS", "SPORT"):
+        val = user.get("sports_ai_enabled")
+    elif u in ("INVESTMENTS", "INVESTMENT", "EQUITY", "OPTIONS", "STOCKS"):
+        val = user.get("investments_ai_enabled")
+    else:
+        val = user.get("crypto_ai_enabled")
+    if val is None:
+        val = user.get("ai_enabled", 1)
+    return bool(int(val) if isinstance(val, (int, str)) and str(val).isdigit() else val)
+
+def update_user_universe_ai_enabled(user_id: int, universe: str, enabled: bool):
+    """Update auto trading toggle for a specific universe (CRYPTO, SPORTS, INVESTMENTS).
+    Also syncs legacy ai_enabled if this universe matches the user's active trading_universe."""
+    u = (universe or "CRYPTO").upper().strip()
+    val_int = 1 if enabled else 0
+    col_map = {
+        "SPORTS": "sports_ai_enabled",
+        "SPORT": "sports_ai_enabled",
+        "INVESTMENTS": "investments_ai_enabled",
+        "INVESTMENT": "investments_ai_enabled",
+        "EQUITY": "investments_ai_enabled",
+        "OPTIONS": "investments_ai_enabled",
+        "STOCKS": "investments_ai_enabled",
+    }
+    col = col_map.get(u, "crypto_ai_enabled")
+    conn = get_db_connection()
+    try:
+        c = conn.cursor()
+        c.execute("SELECT trading_universe FROM users WHERE id = ?", (user_id,))
+        row = c.fetchone()
+        active_u = (row[0] or "CRYPTO").upper().strip() if row else "CRYPTO"
+        if u in active_u or active_u in u or active_u in ("ALL", "BOTH"):
+            c.execute(f"UPDATE users SET {col} = ?, ai_enabled = ? WHERE id = ?", (val_int, val_int, user_id))
+        else:
+            c.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (val_int, user_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        from backend.btc.auto_executor.saas_broadcaster import invalidate_saas_users_cache
+        invalidate_saas_users_cache(user_id)
+    except Exception as e:
+        logger.warning(f"Failed to invalidate cache: {e}")
+
+    try:
+        user_cfg_file = os.path.join(DATA_DIR, "users", str(user_id), "trading_config.json")
+        if os.path.exists(user_cfg_file):
+            with get_user_lock(user_id):
+                with open(user_cfg_file, "r", encoding="utf-8") as f:
+                    cfg_data = json.load(f)
+                if isinstance(cfg_data, dict):
+                    cfg_data[col] = bool(enabled)
+                    if u in active_u or active_u in u:
+                        cfg_data["ai_enabled"] = bool(enabled)
+                        if "ai_settings" in cfg_data and isinstance(cfg_data["ai_settings"], dict):
+                            cfg_data["ai_settings"]["enabled"] = bool(enabled)
+                    with open(user_cfg_file, "w", encoding="utf-8") as f:
+                        json.dump(cfg_data, f, indent=2)
+    except Exception as e:
+        logger.warning(f"Failed to sync user trading_config.json: {e}")
+
+def ensure_user_investments_universe(user_id: int) -> str:
+    """Ensure INVESTMENTS is included in the user's trading_universe without clobbering existing universes."""
+    user = get_user_by_id(user_id)
+    cur = str((user or {}).get("trading_universe") or "CRYPTO").upper().strip()
+    if "INVESTMENTS" in cur or cur == "ALL":
+        return cur
+    if cur == "BOTH" or ("CRYPTO" in cur and "SPORTS" in cur):
+        new_u = "ALL"
+    elif cur in ("CRYPTO", "FINANCIAL", "") or "CRYPTO" in cur:
+        new_u = "CRYPTO,INVESTMENTS"
+    elif "SPORTS" in cur:
+        new_u = "INVESTMENTS,SPORTS"
+    else:
+        new_u = "INVESTMENTS"
+    update_user_trading_universe(user_id, new_u)
+    return new_u
 
 def update_user_trading_mode(user_id: int, mode: str):
     conn = get_db_connection()
@@ -661,7 +935,7 @@ def create_user(username, password_hash):
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
-        cursor.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)", (username, password_hash))
+        cursor.execute("INSERT INTO users (username, password_hash, investments_max_daily_trades, investments_max_open_positions, investments_daytrade_max_daily_spend, investments_daytrade_max_open_positions) VALUES (?, ?, 50, 5, 2500.0, 5)", (username, password_hash))
         user_id = cursor.lastrowid
         conn.commit()
         
@@ -755,6 +1029,9 @@ def update_user_investments_config(user_id: int, updates: dict) -> bool:
         "investments_eod_auto_flatten", "investments_extended_hours", "investments_allow_fractional",
         "investments_options_delta_target", "investments_options_dte_window",
         "investments_options_max_spread_pct", "investments_options_min_oi", "investments_use_kelly",
+        "investments_dividend_autotrade_enabled", "investments_daytrade_autotrade_enabled",
+        "investments_daytrade_trade_size_dollars", "investments_daytrade_max_daily_spend",
+        "investments_daytrade_max_open_positions",
         *INVESTMENTS_RISK_COLUMNS
     }
     filtered = {k: v for k, v in updates.items() if k in allowed_cols}
@@ -767,9 +1044,16 @@ def update_user_investments_config(user_id: int, updates: dict) -> bool:
         c = conn.cursor()
         c.execute(f"UPDATE users SET {', '.join(set_clauses)} WHERE id = ?", values)
         conn.commit()
-        return c.rowcount > 0
+        updated = c.rowcount > 0
     finally:
         conn.close()
+    if updated:
+        try:
+            from backend.btc.auto_executor import invalidate_saas_users_cache
+            invalidate_saas_users_cache(user_id)
+        except Exception:
+            pass
+    return updated
 
 def get_all_active_users():
     conn = get_db_connection()
@@ -796,6 +1080,47 @@ def get_all_users():
     finally:
         conn.close()
 
+def update_user_pure_ai_mode(user_id: int, enabled: bool):
+    conn = get_db_connection()
+    try:
+        conn.execute("UPDATE users SET pure_ai_mode = ? WHERE id = ?", (1 if enabled else 0, int(user_id)))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from backend.btc.auto_executor import invalidate_saas_users_cache
+        invalidate_saas_users_cache(user_id)
+    except Exception:
+        pass
+
+def update_user_execute_opposite(user_id: int, enabled: bool):
+    conn = get_db_connection()
+    try:
+        conn.execute("UPDATE users SET execute_opposite = ? WHERE id = ?", (1 if enabled else 0, int(user_id)))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from backend.btc.auto_executor import invalidate_saas_users_cache
+        invalidate_saas_users_cache(user_id)
+    except Exception:
+        pass
+
+def update_user_eit_enabled_assets(user_id: int, eit_assets: str) -> None:
+    """Save user's per-asset EIT configuration string (e.g. 'BTC,ETH')."""
+    conn = get_db_connection()
+    try:
+        conn.execute("UPDATE users SET eit_enabled_assets = ? WHERE id = ?", (str(eit_assets or '').strip(), int(user_id)))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from backend.btc.auto_executor import invalidate_saas_users_cache
+        invalidate_saas_users_cache(user_id)
+    except Exception:
+        pass
+
+
 def update_user_gemini_every_interval(user_id: int, enabled: bool) -> None:
     """Save user's Every-Interval Gemini High Reasoning Force Mode toggle."""
     conn = get_db_connection()
@@ -810,6 +1135,31 @@ def update_user_gemini_every_interval(user_id: int, enabled: bool) -> None:
     except Exception:
         pass
 
+
+def update_user_eit_pullback_sniper(user_id: int, enabled: bool = None, max_wait_minutes: int = None):
+    """Save user's EIT Pullback Sniper settings."""
+    sets, vals = [], []
+    if enabled is not None:
+        sets.append("eit_pullback_sniper_enabled = ?")
+        vals.append(1 if enabled else 0)
+    if max_wait_minutes is not None:
+        clamped_wait = 0 if int(max_wait_minutes) <= 0 else max(3, min(7, int(max_wait_minutes)))
+        sets.append("eit_sniper_max_wait_minutes = ?")
+        vals.append(clamped_wait)
+    if not sets:
+        return
+    vals.append(int(user_id))
+    conn = get_db_connection()
+    try:
+        conn.execute(f"UPDATE users SET {', '.join(sets)} WHERE id = ?", tuple(vals))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from backend.btc.auto_executor import invalidate_saas_users_cache
+        invalidate_saas_users_cache(user_id)
+    except Exception:
+        pass
 
 def update_user_edge_gate(user_id: int, enabled=None, min_edge_cents=None) -> None:
     """Save a user's edge-guard settings. None leaves a value unchanged."""
@@ -835,11 +1185,114 @@ def update_user_atr_risk(user_id: int, enabled) -> None:
     conn.commit()
 
 
+CRYPTO_COMPOUNDING_SKIM_PCT = 0.25  # 25% profit skim / 75% rollover (LIVE & PAPER)
+
+
+def update_user_compounding_size(user_id: int, mode: str, new_size: float) -> None:
+    """Persist updated compounded stake for LIVE or PAPER mode and invalidate broadcaster cache."""
+    col = "compounding_current_size_live" if str(mode or "PAPER").upper() == "LIVE" else "compounding_current_size_paper"
+    conn = get_db_connection()
+    try:
+        conn.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (round(max(0.0, float(new_size)), 2), int(user_id)))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from backend.btc.auto_executor import invalidate_saas_users_cache
+        invalidate_saas_users_cache(int(user_id))
+    except Exception:
+        pass
+
+
+def apply_crypto_compounding_result(
+    user: dict,
+    mode: str,
+    ticker: str,
+    pnl: float,
+    asset: str = "",
+) -> Optional[dict]:
+    """Update crypto compounding stake on a closed BTC/ETH trade with a 25% profit skim (75% rollover) and reset on loss."""
+    if not user or not bool(user.get("compounding_enabled", 0)):
+        return None
+    tkr_u = str(ticker or "").upper()
+    ast_u = str(asset or ("ETH" if "ETH" in tkr_u else ("BTC" if "BTC" in tkr_u else ""))).upper()
+    if ast_u not in ("BTC", "ETH"):
+        return None
+    mode_u = str(mode or "PAPER").upper()
+    is_live = (mode_u == "LIVE")
+    base_sz = max(0.50, float(user.get("trade_size_dollars" if is_live else "paper_trade_size_dollars", 2.0) or 2.0))
+    raw_cap = float(user.get("compounding_max_dollars", 250.0) or 250.0)
+    cap_sz = max(base_sz, raw_cap) if is_live else max(base_sz * 2.0, raw_cap)
+    col = "compounding_current_size_live" if is_live else "compounding_current_size_paper"
+    cur_sz = max(base_sz, float(user.get(col) or 0.0))
+    pnl_f = float(pnl or 0.0)
+    skim_dollars = 0.0
+    rollover_dollars = 0.0
+    if pnl_f > 0:
+        roll_mult = 1.0 - CRYPTO_COMPOUNDING_SKIM_PCT  # 0.75 rollover / 0.25 profit skim
+        skim_dollars = round(pnl_f * CRYPTO_COMPOUNDING_SKIM_PCT, 2)
+        rollover_dollars = round(pnl_f * roll_mult, 2)
+        next_sz = round(min(cap_sz, cur_sz + (pnl_f * roll_mult)), 2)
+    elif pnl_f < 0:
+        next_sz = round(base_sz, 2)
+    else:
+        next_sz = round(cur_sz, 2)
+    update_user_compounding_size(int(user["id"]), mode_u, next_sz)
+    user[col] = next_sz
+    return {
+        "asset": ast_u,
+        "mode": mode_u,
+        "prev_size": round(cur_sz, 2),
+        "next_size": next_sz,
+        "skim_dollars": skim_dollars,
+        "skim_pct": int(round(CRYPTO_COMPOUNDING_SKIM_PCT * 100)),
+        "rollover_dollars": rollover_dollars,
+    }
+
+
+def update_user_compounding_config(
+    user_id: int,
+    enabled: Optional[bool] = None,
+    max_dollars: Optional[float] = None,
+    reset_live_size: Optional[float] = None,
+    reset_paper_size: Optional[float] = None,
+) -> None:
+    """Update user compounding toggle, cap, and optional LIVE/PAPER stake resets."""
+    sets, vals = [], []
+    if enabled is not None:
+        sets.append("compounding_enabled = ?")
+        vals.append(1 if enabled else 0)
+    if max_dollars is not None:
+        sets.append("compounding_max_dollars = ?")
+        vals.append(round(max(1.0, min(500.0, float(max_dollars))), 2))
+    if reset_live_size is not None:
+        sets.append("compounding_current_size_live = ?")
+        vals.append(round(max(0.50, float(reset_live_size)), 2))
+    if reset_paper_size is not None:
+        sets.append("compounding_current_size_paper = ?")
+        vals.append(round(max(0.50, float(reset_paper_size)), 2))
+    if not sets:
+        return
+    vals.append(int(user_id))
+    conn = get_db_connection()
+    try:
+        conn.execute(f"UPDATE users SET {', '.join(sets)} WHERE id = ?", tuple(vals))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from backend.btc.auto_executor import invalidate_saas_users_cache
+        invalidate_saas_users_cache(int(user_id))
+    except Exception:
+        pass
+
+
 def admin_update_user(user_id: int, updates: dict) -> bool:
     """Update user fields directly from admin control panel."""
     allowed_cols = {
-        "is_active", "role", "trading_mode", "paper_balance", "ai_enabled",
-        "trade_size_dollars", "paper_trade_size_dollars", "stop_loss_pct", "stop_loss_enabled", "take_profit_pct", "take_profit_enabled",
+        "is_active", "must_reset_password", "role", "trading_mode", "crypto_trading_mode", "sports_trading_mode", "investments_trading_mode", "paper_balance", "ai_enabled",
+        "crypto_ai_enabled", "sports_ai_enabled", "investments_ai_enabled",
+        "trade_size_dollars", "paper_trade_size_dollars", "compounding_enabled", "compounding_current_size_live", "compounding_current_size_paper", "compounding_max_dollars", "stop_loss_pct", "stop_loss_enabled", "take_profit_pct", "take_profit_enabled",
         "trading_style", "signal_source", "auto_force_trade", "one_click_trade",
         "trailing_stop_enabled", "trailing_stop_activation_pct", "trailing_stop_distance_pct",
         "second_entry_enabled", "second_entry_max_ask", "reentry_after_stop_loss", "ignore_pass_technical",
@@ -850,6 +1303,7 @@ def admin_update_user(user_id: int, updates: dict) -> bool:
         "edge_gate_enabled", "min_edge_cents", "use_kelly_criterion", "atr_risk_enabled",
         "spike_dip_strategy_enabled", "pre_settlement_guard_enabled", "pre_settlement_seconds",
         "gemini_every_interval_enabled",
+        "pure_ai_mode", "execute_opposite", "ai_dynamic_exits_enabled", "eit_pullback_sniper_enabled", "eit_sniper_max_wait_minutes",
         "target_asset", "trading_universe",
         "min_sports_confidence", "min_sports_edge", "sports_max_wager", "sports_include_live",
         "sports_trade_size_dollars", "sports_active_leagues", "sports_min_price", "sports_max_price",
@@ -867,6 +1321,9 @@ def admin_update_user(user_id: int, updates: dict) -> bool:
         "investments_eod_auto_flatten", "investments_extended_hours", "investments_allow_fractional",
         "investments_options_delta_target", "investments_options_dte_window",
         "investments_options_max_spread_pct", "investments_options_min_oi", "investments_use_kelly",
+        "investments_dividend_autotrade_enabled", "investments_daytrade_autotrade_enabled",
+        "investments_daytrade_trade_size_dollars", "investments_daytrade_max_daily_spend",
+        "investments_daytrade_max_open_positions",
         *INVESTMENTS_RISK_COLUMNS
     }
     filtered = {k: v for k, v in updates.items() if k in allowed_cols}
@@ -889,12 +1346,35 @@ def admin_update_user(user_id: int, updates: dict) -> bool:
             logger.warning(f"Failed to invalidate cache: {e}")
     return c.rowcount > 0
 
+def _is_preserved_investments_trade(trade_dict: dict) -> bool:
+    """Never wipe long-term Dividend / Portfolio Builder / Investments holdings when resetting Kalshi/Crypto paper balance."""
+    asset_val = str(trade_dict.get("asset") or "").upper()
+    t_id_val = str(trade_dict.get("id") or "").upper()
+    t_style_val = str(trade_dict.get("trading_style") or "").upper()
+    meta_val = trade_dict.get("metadata")
+    if isinstance(meta_val, str):
+        try:
+            meta_val = json.loads(meta_val)
+        except Exception:
+            meta_val = {}
+    if not isinstance(meta_val, dict):
+        meta_val = {}
+    if asset_val in ("INVESTMENTS", "STOCK", "ETF") or str(meta_val.get("universe") or "").upper() == "INVESTMENTS":
+        return True
+    if t_id_val.startswith("RH-") or t_id_val.startswith("INV-"):
+        return True
+    if t_style_val in ("PORTFOLIO_BUILDER", "DIVIDEND_LONGTERM", "AUTO_DEPOSIT_REBALANCE", "SYNC", "ROBINHOOD_SYNC"):
+        return True
+    if meta_val.get("portfolio_builder") or meta_val.get("long_term_hold") or str(meta_val.get("sub_desk") or "").upper() == "DIVIDEND":
+        return True
+    return False
+
+
 def reset_user_paper_balance_and_pnl(user_id: int, balance: float = 500.0, archive_all: bool = False) -> bool:
     """
     Resets a user's paper trading balance to `balance` (default 500.0)
     AND resets their paper trading PnL by archiving trades.
-    If archive_all is True, all trades (including historical test live trades) are archived.
-    If archive_all is False, only paper trades are archived and live trades are preserved.
+    Preserves INVESTMENTS / long-term Dividend Portfolio Builder positions so Kalshi/Crypto balance resets never wipe stock holdings.
     """
     conn = get_db_connection()
     updated = False
@@ -902,8 +1382,17 @@ def reset_user_paper_balance_and_pnl(user_id: int, balance: float = 500.0, archi
         c = conn.cursor()
         c.execute("UPDATE users SET paper_balance = ? WHERE id = ?", (float(balance), user_id))
         updated = c.rowcount > 0
-        # CRITICAL: Delete PAPER trades to reset PnL. Never delete LIVE trades.
-        c.execute("DELETE FROM trades WHERE user_id = ? AND mode = 'PAPER'", (user_id,))
+        # Preserve INVESTMENTS / long-term Dividend Portfolio Builder paper trades in SQLite
+        rows = c.execute("SELECT * FROM trades WHERE user_id = ? AND mode = 'PAPER'", (user_id,)).fetchall()
+        preserved_ids = [str(dict(r).get("id")) for r in rows if _is_preserved_investments_trade(dict(r))]
+        if preserved_ids:
+            placeholders = ",".join("?" for _ in preserved_ids)
+            c.execute(
+                f"DELETE FROM trades WHERE user_id = ? AND mode = 'PAPER' AND id NOT IN ({placeholders})",
+                (user_id, *preserved_ids),
+            )
+        else:
+            c.execute("DELETE FROM trades WHERE user_id = ? AND mode = 'PAPER'", (user_id,))
         conn.commit()
     finally:
         conn.close()
@@ -911,7 +1400,7 @@ def reset_user_paper_balance_and_pnl(user_id: int, balance: float = 500.0, archi
     if not updated:
         return False
 
-    # Reset paper trades & PnL in user directory
+    # Reset paper trades & PnL in user directory (preserving INVESTMENTS / Dividend holdings)
     user_dir = os.path.join(DATA_DIR, "users", str(user_id))
     hist_path = os.path.join(user_dir, "trades_history.json")
     archive_path = os.path.join(user_dir, "trades_history_archive.json")
@@ -927,8 +1416,14 @@ def reset_user_paper_balance_and_pnl(user_id: int, balance: float = 500.0, archi
                 logger.warning(f"Failed to read trades history: {e}")
                 trades = []
 
-            trades_to_archive = [t for t in trades if t.get("mode", "PAPER") == "PAPER"]
-            trades_to_keep = [t for t in trades if t.get("mode") == "LIVE"]
+            trades_to_archive = [
+                t for t in trades
+                if t.get("mode", "PAPER") == "PAPER" and not _is_preserved_investments_trade(t)
+            ]
+            trades_to_keep = [
+                t for t in trades
+                if t.get("mode") == "LIVE" or _is_preserved_investments_trade(t)
+            ]
 
             if trades_to_archive:
                 os.makedirs(user_dir, exist_ok=True)
@@ -1105,7 +1600,7 @@ def update_user_config(
                 model_choice = ?, train_window = ?, regularization_c = ?, class_weight = ?, 
                 xgb_estimators = ?, xgb_max_depth = ?, xgb_learning_rate = ?, 
                 ignore_pass_technical = ?, one_shot_ai = ?, notify_trade_results = ?, notify_market_trends = ?,
-                use_kelly_criterion = ?, trading_universe = COALESCE(?, trading_universe, 'FINANCIAL'),
+                use_kelly_criterion = ?, trading_universe = COALESCE(?, trading_universe, 'CRYPTO'),
                 min_sports_confidence = ?, min_sports_edge = ?, sports_max_wager = COALESCE(?, sports_max_wager, 10.0), sports_trade_size_dollars = COALESCE(?, sports_trade_size_dollars, sports_max_wager), sports_include_live = ?,
                 sports_active_leagues = COALESCE(?, sports_active_leagues, 'NFL,MLB,NPB/KBO,SOC,UFC,TEN,NHL'),
                 sports_min_price = COALESCE(?, sports_min_price, 0.20),
@@ -1231,8 +1726,8 @@ def copy_user_settings(source_user_id: int, target_user_id: int) -> dict:
         "investments_strategy": str(source_user.get("investments_strategy") or "ALL"),
         "investments_min_confidence": float(source_user.get("investments_min_confidence") if source_user.get("investments_min_confidence") is not None else 72.0),
         "investments_min_rvol": float(source_user.get("investments_min_rvol") if source_user.get("investments_min_rvol") is not None else 1.3),
-        "investments_max_daily_trades": int(source_user.get("investments_max_daily_trades") if source_user.get("investments_max_daily_trades") is not None else 8),
-        "investments_max_open_positions": int(source_user.get("investments_max_open_positions") if source_user.get("investments_max_open_positions") is not None else 4),
+        "investments_max_daily_trades": int(source_user.get("investments_max_daily_trades") if source_user.get("investments_max_daily_trades") is not None else 50),
+        "investments_max_open_positions": int(source_user.get("investments_max_open_positions") if source_user.get("investments_max_open_positions") is not None else 5),
         "investments_max_daily_risk": float(source_user.get("investments_max_daily_risk") if source_user.get("investments_max_daily_risk") is not None else 500.0),
         "investments_stock_tp_pct": float(source_user.get("investments_stock_tp_pct") if source_user.get("investments_stock_tp_pct") is not None else 2.5),
         "investments_stock_sl_pct": float(source_user.get("investments_stock_sl_pct") if source_user.get("investments_stock_sl_pct") is not None else 1.0),
@@ -1295,7 +1790,7 @@ def copy_user_settings(source_user_id: int, target_user_id: int) -> dict:
         "target_user_id": int(target_user_id),
         "target_username": target_user.get("username"),
         "copied_settings": copy_fields,
-        "preserved_trade_size_dollars": target_user.get("trade_size_dollars", 5.0),
+        "preserved_trade_size_dollars": target_user.get("trade_size_dollars", 2.0),
         "preserved_sports_trade_size_dollars": target_user.get("sports_trade_size_dollars") or target_user.get("sports_max_wager", 10.0)
     }
 
@@ -1391,4 +1886,76 @@ def enrich_trade_metadata(trade: dict, default_style: str = "AUTO", default_sour
 
     return trade
 
+_REVOKED_TOKENS_LOCK = threading.Lock()
+_REVOKED_TOKENS_CACHE: set = set()
+_REVOKED_TOKENS_SYNC_TS: float = 0.0
+_REVOKED_TOKENS_DB_PATH: Optional[str] = None
+_REVOKED_TOKENS_TTL_SEC = 15.0
 
+
+def _refresh_revoked_tokens_cache(force: bool = False) -> None:
+    global _REVOKED_TOKENS_CACHE, _REVOKED_TOKENS_SYNC_TS, _REVOKED_TOKENS_DB_PATH
+    now = time.time()
+    if (
+        not force
+        and _REVOKED_TOKENS_DB_PATH == DB_PATH
+        and (now - _REVOKED_TOKENS_SYNC_TS) < _REVOKED_TOKENS_TTL_SEC
+    ):
+        return
+    with _REVOKED_TOKENS_LOCK:
+        now2 = time.time()
+        if (
+            not force
+            and _REVOKED_TOKENS_DB_PATH == DB_PATH
+            and (now2 - _REVOKED_TOKENS_SYNC_TS) < _REVOKED_TOKENS_TTL_SEC
+        ):
+            return
+        try:
+            conn = get_db_connection()
+            rows = conn.execute("SELECT token_hash FROM revoked_tokens").fetchall()
+            _REVOKED_TOKENS_CACHE = {r[0] for r in rows if r and r[0]}
+            _REVOKED_TOKENS_SYNC_TS = now2
+            _REVOKED_TOKENS_DB_PATH = DB_PATH
+        except Exception as e:
+            logger.debug(f"[Auth] Revoked token cache sync notice: {e}")
+
+
+def revoke_jwt_token(token_hash: str, user_id: int = None) -> bool:
+    try:
+        conn = get_db_connection()
+        conn.execute(
+            "INSERT OR REPLACE INTO revoked_tokens (token_hash, user_id, revoked_at) VALUES (?, ?, ?)",
+            (token_hash, user_id, time.time())
+        )
+        conn.commit()
+        with _REVOKED_TOKENS_LOCK:
+            if token_hash:
+                _REVOKED_TOKENS_CACHE.add(token_hash)
+        return True
+    except Exception as e:
+        logger.error(f"[Auth] Failed to record revoked token: {e}")
+        return False
+
+
+def is_jwt_token_revoked(token_hash: str) -> bool:
+    """S10 fix: O(1) in-memory revoked-token check (synced from SQLite every 15s + immediately on revoke)."""
+    if not token_hash:
+        return False
+    try:
+        _refresh_revoked_tokens_cache(force=False)
+        with _REVOKED_TOKENS_LOCK:
+            return token_hash in _REVOKED_TOKENS_CACHE
+    except Exception as e:
+        logger.error(f"[Auth] Error checking token revocation: {e}")
+        return False
+
+def update_user_password(user_id: int, new_password_hash: str) -> bool:
+    """Update a user's password hash and clear the must_reset_password flag."""
+    conn = get_db_connection()
+    try:
+        c = conn.cursor()
+        c.execute("UPDATE users SET password_hash = ?, must_reset_password = 0 WHERE id = ?", (new_password_hash, int(user_id)))
+        conn.commit()
+        return c.rowcount > 0
+    finally:
+        conn.close()

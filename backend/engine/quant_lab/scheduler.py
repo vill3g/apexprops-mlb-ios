@@ -9,15 +9,14 @@ logger = logging.getLogger("QuantLabScheduler")
 
 # (asset, target_interval)
 FINANCIAL_ASSETS = [
-    ("BTC", "15m"), ("ETH", "15m"), ("SOL", "15m"), ("DOGE", "15m"), ("GOLD", "15m"),
+    ("BTC", "15m"),
 ]
 SPORTS_ASSETS = [
     ("NFL", "GAME"), ("MLB", "GAME"), ("NHL", "GAME"), ("NBA", "GAME"), ("NCAAF", "GAME"),
     ("NPB", "GAME"), ("KBO", "GAME"), ("EPL", "GAME"), ("MLS", "GAME"), ("SOC", "GAME"),
     ("UFC", "GAME"), ("TEN", "GAME"),
 ]
-# Metals markets are closed on weekends; skip them then.
-WEEKEND_CLOSED = {"GOLD"}
+WEEKEND_CLOSED = set()
 
 DEFAULT_INTERVAL_SEC = 20 * 60
 
@@ -53,6 +52,16 @@ def start_quant_lab_scheduler(interval_sec: int = DEFAULT_INTERVAL_SEC) -> threa
                     sp_idx = new_idx
                 turn += 1
                 if asset:
+                    # S9: Yield across entire M4-M10 active crypto entry windows (220s-610s) so backtests never cause GIL freezes during live fills
+                    try:
+                        from backend.btc.kalshi_client import get_kalshi_epoch
+                        sec_in_15m = get_kalshi_epoch() % 900.0
+                    except Exception:
+                        sec_in_15m = time.time() % 900.0
+                    if 220.0 <= sec_in_15m <= 610.0:
+                        wait_s = round(611.0 - sec_in_15m, 1)
+                        logger.info(f"[QuantLabScheduler] Yielding {wait_s}s during active M4-M10 crypto entry window before {asset} cycle.")
+                        time.sleep(wait_s)
                     if not is_fin:
                         try:
                             from backend.engine.quant_lab.history_builder import build_history

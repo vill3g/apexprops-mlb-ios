@@ -1,0 +1,9 @@
+714:                     "trend_1h": "NEUTRAL", "roc_15m": 0.0, "roc_1h": 0.0, "roc_4h": 0.0
+836:                 "trend_1h": str(curr.get("trend_1h", "NEUTRAL")),
+886:                 "trend_1h": "NEUTRAL", "roc_15m": 0.0, "roc_1h": 0.0, "roc_4h": 0.0
+2519:                     b_macro_1h = str(mtf_b.get("trend_1h_macro") or mtf_b.get("htf_alignment") or "NEUTRAL").upper()
+4823:    - You MUST inspect `multitimeframe_trend_confluence`: if `htf_alignment` is 'BULLISH_TREND' (1H & 4H both BULLISH) or `trend_1h_macro` is BULLISH, NEVER bet NO on minor 15m dips or pullbacks! Dips are institutional buy-the-dip liquidity sweeps.
+4875:      * Inspect `htf_structural_levels` (`high_24h`, `low_24h`, `range_24h_position_pct`, `resistance_4h`, `support_4h`, `dist_to_4h_resistance_atr`): avoid buying YES right into `PRESSING_HTF_CEILING_RESISTANCE` (>= 95% of 24h range or <= 0.25 ATR below 4H ceiling) or NO right into `TESTING_HTF_FLOOR_SUPPORT`!
+4928:    - Inspect `singularity_5_tier_telemetry` (`tier_1_brownian_survival_cushion`, `tier_2_wick_absorption_geometry`, `tier_3_institutional_cvd_orderflow`, `tier_4_session_anchored_vwap`, `tier_5_asymmetric_ev_pricing_skew`), `ema_9` vs `ema_21`, `rsi`, `macd_hist`, `adx`, `bb_pct_b`, and `trend_1h`.
+5576:                 macro_1h = mtf_data.get("trend_1h_macro")
+5706:                         _btc_1h_raw = str(_btc_mtf.get("trend_1h_macro") or "").upper()

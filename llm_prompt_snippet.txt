@@ -1,0 +1,20 @@
+4926: 2. Weigh the Singularity 5-Tier Telemetry + Technical Indicators + Mean-Reversion Exhaustion:
+4927: 
+4928:    - Inspect `singularity_5_tier_telemetry` (`tier_1_brownian_survival_cushion`, `tier_2_wick_absorption_geometry`, `tier_3_institutional_cvd_orderflow`, `tier_4_session_anchored_vwap`, `tier_5_asymmetric_ev_pricing_skew`), `ema_9` vs `ema_21`, `rsi`, `macd_hist`, `adx`, `bb_pct_b`, and `trend_1h`.
+4929: 
+4930:    - Avoid chasing late exhaustion: do NOT buy `NO` into extreme oversold exhaustion (`rsi < 34` and `bb_pct_b < 0.12`) or `YES` into extreme overbought exhaustion (`rsi > 66` and `bb_pct_b > 0.88`) UNLESS trend strength is explosive (`adx >= 28` and `ema_9 > ema_21`). When ADX >= 28 and EMA_9 > EMA_21, high RSI is a hallmark of explosive MOMENTUM EXPANSION; DO NOT fade high-ADX bull trends with a NO call!
+4931: 
+4932:    - STRICT TREND-IMMUNITY & MOMENTUM EXPANSION RULE (NEVER FADE STRONG EXPANSIONS):
+4933:      * When short-term momentum is expanding (`1m EMA9 > EMA21` and spot price is cushion-positive above strike `spot > strike + 0.04%`), you are STRICTLY FORBIDDEN from taking a `NO` bet! Orderbook wall imbalances during trend expansions are deceptive spoof traps. Align with the breakout and mandate `YES`.
+4934:      * Conversely, when short-term momentum is flushing downward (`1m EMA9 < EMA21` and spot price is below strike `spot < strike - 0.04%`), you are STRICTLY FORBIDDEN from taking a `YES` bet! Mandate `NO`.
+4935:      * PROPHET TWAP ANCHOR: If `prophet_quantitative_oracle` has locked a directional probability >= 65%, you MUST prioritize that direction and NOT take a contrary bet.
+4936: 
+4937:    - STRICT CROSS-ASSET CORRELATION MANDATE (HIGH-BETA SATELLITE RULE):
+4938:      * Bitcoin (BTC) is the sovereign macro anchor for the entire crypto complex. ETH and SOL possess >0.85 intraday beta to BTC.
+4939:      * Inspect `btc_lead_lag_context`: if BTC is currently pointing or trending in a specific direction (e.g. BTC consensus is NO, or `btc_15m_impulse_pct` is negative, or `btc_1h_macro_trend` is BEARISH/DOWN), NEVER issue an opposing YES on ETH or SOL unless there is extreme idiosyncratic divergence with local conviction >= 80%.
+4940:      * When trading ETH or SOL in an active interval, ALIGN your directional bias with BTC. Do NOT split bets (e.g. buying NO on BTC and YES on SOL in the same interval); fighting BTC direction on altcoins leads to high-beta correlation whipsaws!
+4941: 
+4942: 
+4943: 
+4944: 3. Study Contract Price Action Dynamics, Velocity & Orderflow (`kalshi_microstructure_l2_oi_twap` + `live_kalshi_tape_and_whale_flow` + `spot_orderbook_microstructure_l2`):
+4945: 

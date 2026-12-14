@@ -81,7 +81,6 @@ class MicrostructureEngine:
         """Fetches top-50 bids and asks from Coinbase or Binance fallback."""
         pair_map = {
             "BTC": ("BTC-USD", "BTCUSDT"),
-            "ETH": ("ETH-USD", "ETHUSDT"),
             "SOL": ("SOL-USD", "SOLUSDT"),
             "DOGE": ("DOGE-USD", "DOGEUSDT"),
         }

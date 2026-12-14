@@ -131,10 +131,6 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
             pip_unit = 0.0001
             max_delta_threshold = 1.25 * pip_unit
             max_atr_threshold = 2.5 * pip_unit
-    elif asset.upper() == "ETH":
-        # Empirical ETH 15M Invariant: 25th percentile compression <= $1.10, ATR < $3.00
-        max_delta_threshold = max(1.10, target * (18.0 / 60000.0))
-        max_atr_threshold = max(3.00, target * (45.0 / 60000.0))
     elif asset.upper() == "SOL":
         # Empirical SOL 15M Invariant: 25th percentile compression <= $0.08, ATR < $0.25
         max_delta_threshold = max(0.08, target * (18.0 / 60000.0))
@@ -221,10 +217,6 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
         logger.debug(f"[Analyzer] Liquidation data unavailable: {_e}")
 
     macro_data = {"ndq_roc": 0.0, "dxy_roc": 0.0}
-    try:
-        pass # get_macro_correlation() is undefined
-    except Exception as _e:
-        logger.debug(f"[Analyzer] Macro data unavailable: {_e}")
 
     fng_value = 50.0
     try:
@@ -400,16 +392,17 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
                     cons_dir = str(consensus_data.get("consensus_direction", "NEUTRAL"))
                     
                     kelly_res = None
-                    should_call_kelly = False  # EV/Kelly removed: fixed trade size, focus on winning trades only
+                    should_call_kelly = bool(kalshi_m and not kalshi_m.get("is_synthetic") and ml_prob != 0.50)
                     if should_call_kelly:
                         try:
                             ask_px = 0.50
                             if kalshi_m:
                                 ask_px = float(kalshi_m.get("yes_ask", 0.50) if ml_prob >= 0.50 else kalshi_m.get("no_ask", 0.50) or 0.50)
+                            p_win_side = ml_prob if ml_prob >= 0.50 else (1.0 - ml_prob)
                             k_out = ml_engine.calculate_kelly_wager(
                                 current_raw_features=raw_feat,
                                 market_price=ask_px,
-                                p_win=ml_prob,
+                                p_win=p_win_side,
                                 is_unanimous=is_unanimous,
                                 agreement_ratio=agree_ratio,
                             )
@@ -856,7 +849,7 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
             prob = max(prob, 64) if "YES" in pred else 64
             catalysts.append(f"Market Implied Bullish Edge: Order book odds favor YES ({k_yes:.1f}%)")
             catalysts.append(f"Institutional Order Flow: Net bid depth imbalance (+{imbalance:.1f}%)")
-        elif k_no >= THRESHOLDS["kalshi_override_no"] or imbalance <= -THRESHOLDS["kalshi_imbalance_threshold"]:
+        elif k_no_cents >= THRESHOLDS["kalshi_override_no"] or imbalance <= -THRESHOLDS["kalshi_imbalance_threshold"]:
             pred = "BID NO (BELOW TARGET)"
             grade = "GRADE B+ SETUP"
             badge = "⚠️ 3-STAR B+ (64%)"
@@ -1100,18 +1093,33 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
 
     # 3. Graduated Quant Lab Alpha Integration (Production Handoff)
     # Check if this asset has any strategies that survived walk-forward validation AND live forward incubation
+    # P0-16: Define delta_target_pts BEFORE Quant Lab snapshot so L1108 never raises UnboundLocalError
+    delta_target_pts = c_close - target
     try:
-        from backend.engine.quant_lab.incubator import PaperIncubator
-        _cur_p = (kalshi_m.get("yes_bid") or 50) / 100.0 if kalshi_m and (kalshi_m.get("yes_bid") or 0) > 1 else 0.50
+        from backend.engine.quant_lab.incubator import get_paper_incubator
+        _cur_p = 0.50
+        if kalshi_m:
+            _raw_yb_d = kalshi_m.get("yes_bid_dollars")
+            _raw_yb = kalshi_m.get("yes_bid")
+            if _raw_yb_d is not None and str(_raw_yb_d).strip() != "":
+                _cur_p = float(_raw_yb_d)
+            elif _raw_yb is not None:
+                if isinstance(_raw_yb, int) and not isinstance(_raw_yb, bool):
+                    _cur_p = round(_raw_yb / 100.0, 4)
+                else:
+                    _f_yb = float(_raw_yb)
+                    _cur_p = round(_f_yb / 100.0, 4) if _f_yb > 1.0 else _f_yb
+            if not (0.01 <= _cur_p <= 0.99):
+                _cur_p = 0.50
         _ql_snap = {
             "raw_features": raw_feat if "raw_feat" in locals() and isinstance(raw_feat, dict) else {},
             "indicators": df_ind.iloc[-1].to_dict() if len(df_ind) > 0 else {},
             "cur_price": _cur_p,
             "yes_bid": _cur_p,
             "delta_to_target": delta_target_pts,
-            "market_regime": market_regime if "market_regime" in locals() else "UNKNOWN"
+            "market_regime": locals().get("market_regime", "UNKNOWN")
         }
-        grad_signals = PaperIncubator().evaluate_graduated_signals(asset, _ql_snap)
+        grad_signals = get_paper_incubator().evaluate_graduated_signals(asset, _ql_snap)
         if grad_signals:
             best_grad = max(grad_signals, key=lambda s: s.get("confidence", 0.0))
             g_side = str(best_grad.get("side", "YES")).upper()
@@ -1177,16 +1185,26 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
                 prob = max(50.5, prob - nudge)
                 catalysts.append(f"📉 {pattern_signal['description']} (conflicts with this setup - confidence trimmed)")
 
-    # 4. Kalshi Market-Implied Order Flow Confluence
+    # 4. Kalshi Market-Implied Order Flow Confluence (P0-16: direction-aware & skip PASS)
     try:
-        if kalshi_m:
+        if kalshi_m and direction != "PASS":
             yes_p = float(kalshi_m.get("yes_prob", 50.0) or 50.0)
+            _is_yes_dir = ("YES" in str(pred) or direction in ("YES", "ABOVE"))
+            _is_no_dir = ("NO" in str(pred) or direction in ("NO", "BELOW"))
             if yes_p >= THRESHOLDS["kalshi_whales_extreme_yes"]:
-                prob = min(99, prob + 5)
-                catalysts.append(f"Kalshi Whales Heavily Bullish ({yes_p:.0f}% YES)")
+                if _is_yes_dir:
+                    prob = min(99, prob + 5)
+                    catalysts.append(f"Kalshi Whales Heavily Bullish ({yes_p:.0f}% YES - aligned +5)")
+                elif _is_no_dir:
+                    prob = max(50.5, prob - 5)
+                    catalysts.append(f"Kalshi Whales Heavily Bullish ({yes_p:.0f}% YES - opposes NO -5)")
             elif yes_p <= THRESHOLDS["kalshi_whales_extreme_no"]:
-                prob = min(99, prob + 5)
-                catalysts.append(f"Kalshi Whales Heavily Bearish ({yes_p:.0f}% YES)")
+                if _is_no_dir:
+                    prob = min(99, prob + 5)
+                    catalysts.append(f"Kalshi Whales Heavily Bearish ({yes_p:.0f}% YES - aligned +5)")
+                elif _is_yes_dir:
+                    prob = max(50.5, prob - 5)
+                    catalysts.append(f"Kalshi Whales Heavily Bearish ({yes_p:.0f}% YES - opposes YES -5)")
     except (ValueError, TypeError) as _e_km:
         logger.debug(f"[Analyzer] Kalshi market parsing: {_e_km}")
 
@@ -1200,8 +1218,8 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
 
     # --- WEEKEND FILTER ENHANCEMENT ---
     # Traditional financial markets close Friday 17:00 ET to Sunday 17:00 ET.
-    # Crypto (BTC, ETH, SOL, DOGE) trades 24/7/365 without weekend closure.
-    if is_weekend == 1.0 and asset.upper() not in ["BTC", "ETH", "SOL", "DOGE"] and direction != "PASS":
+    # Crypto (BTC, SOL, DOGE) trades 24/7/365 without weekend closure.
+    if is_weekend == 1.0 and asset.upper() not in ["BTC", "SOL", "DOGE"] and direction != "PASS":
         # 1. Bump the confidence requirement for weekends due to lower liquidity and choppiness
         if prob < 62.0:
             catalysts.insert(0, "🛡️ Weekend Chop Filter: Rejecting setup under 62% confidence due to low-volume weekend environment.")
@@ -1235,8 +1253,12 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
                 grade = "GRADE C / PASS"
                 
         elif is_below and ema_9 > ema_21 and ("vwap" in df_ind.columns and c_close > float(df_ind["vwap"].iloc[-1])):
-            # Trying to buy NO while trend is up and price is over VWAP. Only allow if extreme overbought.
-            if rsi < 70.0:
+            # Trying to buy NO while trend is up and price is over VWAP.
+            # Allow if RSI >= 70.0 OR if confirmed overbought exhaustion (RSI > 64.0 with negative CVD divergence or negative CVD).
+            _cvd_div = float(df_ind["cvd_divergence"].iloc[-1]) if "cvd_divergence" in df_ind.columns else 0.0
+            _cvd_val = float(df_ind["cvd_value"].iloc[-1]) if "cvd_value" in df_ind.columns else (float(df_ind["cvd"].iloc[-1]) if "cvd" in df_ind.columns else 0.0)
+            _is_overbought_cvd_fade = (rsi > 64.0 and (_cvd_div < -2.0 or _cvd_val < 0.0))
+            if rsi < 70.0 and not _is_overbought_cvd_fade:
                 catalysts.insert(0, "🛑 Trend Alignment Block: Blocked BELOW (NO) prediction because EMA9 is above EMA21 and price is over VWAP, and RSI is not overbought.")
                 direction = "PASS"
                 pred = "PASS"
@@ -1399,13 +1421,16 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
                                 except (ValueError, TypeError):
                                     pass
                     if rsi < rsi_thresh or min_rsi_recent < (rsi_thresh - 4.0):
-                        direction = "PASS"
-                        pred = "PASS"
-                        grade = "GRADE C / PASS"
-                        badge = "🛑 PASS (LOSS GUARD)"
-                        prob = 50
-                        catalysts.insert(0, f"🛑 Loss Guard Veto: Repeating failure pattern active (Oversold Breakdown Bounce). RSI {rsi:.1f} (recent low {min_rsi_recent:.1f}) < {rsi_thresh:.1f}. Blocking NO entry.")
-                        break
+                        if adx_val >= 28.0 and ema_9 < ema_21:
+                            catalysts.insert(0, f"⚡ Oversold Expansion: RSI {rsi:.1f} riding bear trend with explosive ADX ({adx_val:.1f}). Oversold veto bypassed.")
+                        else:
+                            direction = "PASS"
+                            pred = "PASS"
+                            grade = "GRADE C / PASS"
+                            badge = "🛑 PASS (LOSS GUARD)"
+                            prob = 50
+                            catalysts.insert(0, f"🛑 Loss Guard Veto: Repeating failure pattern active (Oversold Breakdown Bounce). RSI {rsi:.1f} (recent low {min_rsi_recent:.1f}) < {rsi_thresh:.1f}. Blocking NO entry.")
+                            break
                 elif v_type == "BLOCK_OVERBOUGHT_YES" and (direction in ["YES", "ABOVE"] or "YES" in str(pred)):
                     rsi_thresh = float(lv.get("rsi_threshold", 62.0))
                     max_rsi_recent = rsi
@@ -1420,7 +1445,7 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
                                     pass
                     if (rsi > rsi_thresh or max_rsi_recent > (rsi_thresh + 4.0)):
                         # ADX Trend Continuation Rule: do not veto bullish entry if explosive ADX trend is active
-                        if adx_val >= 28.0 and c_ema9 > c_ema21:
+                        if adx_val >= 28.0 and ema_9 > ema_21:
                             catalysts.insert(0, f"⚡ Overbought Expansion: RSI {rsi:.1f} riding bull trend with explosive ADX ({adx_val:.1f}). Overbought veto bypassed.")
                         else:
                             direction = "PASS"
@@ -1505,6 +1530,7 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
         "roc_15m": float(df_ind["roc_15m"].iloc[-1]) if "roc_15m" in df_ind.columns else 0.0,
         "roc_1h": float(df_ind["roc_1h"].iloc[-1]) if "roc_1h" in df_ind.columns else 0.0,
         "roc_4h": float(df_ind["roc_4h"].iloc[-1]) if "roc_4h" in df_ind.columns else 0.0,
+        "cvd_acceleration": float(df_ind["cvd_acceleration"].iloc[-1]) if "cvd_acceleration" in df_ind.columns else 0.0,
         "cvd_divergence": cvd_val / (float(atr) + 1e-5),
         "vol_regime_percentile": float(
             (df_ind["atr"].dropna().tail(min(96, len(df_ind["atr"].dropna()))) <= float(atr)).mean()

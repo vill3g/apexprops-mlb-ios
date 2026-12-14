@@ -35,7 +35,7 @@ from .shared import _history_lock
 
 
 class StopManagerMixin:
-        def _exit_open_trade(self, trade: Dict[str, Any], reason: str, estimated_exit_price: Optional[float] = None) -> Dict[str, Any]:
+        def _exit_open_trade(self, trade: Dict[str, Any], reason: str, estimated_exit_price: Optional[float] = None, count_to_close: Optional[float] = None) -> Dict[str, Any]:
             """Close a recorded position at its current Kalshi bid.
     
             Paper trades use the same public bid as a simulated exit (or estimated_exit_price
@@ -45,13 +45,14 @@ class StopManagerMixin:
             side = str(trade.get("side", "")).upper().strip()
             ticker = str(trade.get("ticker", "")).strip()
             try:
-                count = float(trade.get("count", 0))
+                initial_count = float(trade.get("count", 0))
                 entry_price = float(trade.get("entry_price", 0))
             except (TypeError, ValueError):
                 return {"success": False, "error": "Trade has invalid price or contract count."}
-            if side not in {"YES", "NO"} or not ticker or count <= 0:
+            if side not in {"YES", "NO"} or not ticker or initial_count <= 0:
                 return {"success": False, "error": "Trade is missing a valid ticker, side, or contract count."}
     
+            count = min(initial_count, float(count_to_close)) if (count_to_close is not None and count_to_close > 0) else initial_count
             mode = str(trade.get("mode", self.mode)).upper()
             is_sim = str(trade.get("id", "")).startswith("sim_") or (mode == "PAPER")
             exit_res = kalshi_trader.close_position(
@@ -84,7 +85,7 @@ class StopManagerMixin:
             previous_realized = float(trade.get("realized_pnl", 0) or 0)
             exit_pnl = round((exit_price - entry_price) * filled_count - fee_paid - entry_fee_share, 4)
             realized_pnl = round(previous_realized + exit_pnl, 4)
-            remaining_count = max(0.0, round(count - filled_count, 4))
+            remaining_count = max(0.0, round(initial_count - filled_count, 4))
             closed_at = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d %I:%M:%S %p ET")
     
             trade["last_exit_price"] = exit_price
@@ -128,27 +129,41 @@ class StopManagerMixin:
                 "closed": remaining_count <= 0,
             }
 
-        def close_specific_trade(self, trade_id: str, reason: str = "SCALP", estimated_exit_price: Optional[float] = None) -> Dict[str, Any]:
-            """Close one tracked trade at its current contract bid."""
+        def close_specific_trade(self, trade_id: str, reason: str = "SCALP", estimated_exit_price: Optional[float] = None, count_to_close: Optional[float] = None) -> Dict[str, Any]:
+            """Close one tracked trade at its current contract bid (supporting full or partial exit)."""
+            trade_copy = None
             with _history_lock:
                 trades = self.get_trades_history()
                 for trade in trades:
                     if trade.get("id") == trade_id and trade.get("status") == "OPEN":
-                        result = self._exit_open_trade(trade, reason, estimated_exit_price=estimated_exit_price)
-                        if not result.get("success"):
-                            return result
-                        self._save_trades_history(trades)
-                        try:
-                            _se = get_scalp_engine(self.asset)
-                            with _se._trade_lock:
-                                if hasattr(_se, "_active_positions") and trade_id in _se._active_positions:
-                                    del _se._active_positions[trade_id]
-                                if _se._active_trade and _se._active_trade.get("id") == trade_id:
-                                    _se._active_trade.clear()
-                        except Exception as e:
-                            logger.warning(f"Swallowed exception: {e}")
-                        return result
-            return {"success": False, "error": f"Trade {trade_id} not found or not open"}
+                        trade_copy = dict(trade)
+                        break
+            if trade_copy is None:
+                return {"success": False, "error": f"Trade {trade_id} not found or not open"}
+
+            result = self._exit_open_trade(trade_copy, reason, estimated_exit_price=estimated_exit_price, count_to_close=count_to_close)
+            if not result.get("success"):
+                return result
+
+            with _history_lock:
+                trades = self.get_trades_history()
+                for trade in trades:
+                    if trade.get("id") == trade_id:
+                        trade.update(trade_copy)
+                        break
+                self._save_trades_history(trades)
+
+            if result.get("closed", False):
+                try:
+                    _se = get_scalp_engine(self.asset)
+                    with _se._trade_lock:
+                        if hasattr(_se, "_active_positions") and trade_id in _se._active_positions:
+                            del _se._active_positions[trade_id]
+                        if _se._active_trade and _se._active_trade.get("id") == trade_id:
+                            _se._active_trade.clear()
+                except Exception as e:
+                    logger.warning(f"Swallowed exception: {e}")
+            return result
 
         def close_open_trades(self) -> Dict[str, Any]:
             """Close each open trade at its current contract bid.
@@ -158,40 +173,51 @@ class StopManagerMixin:
             """
             with _history_lock:
                 trades = self.get_trades_history()
-                open_trades = [trade for trade in trades if trade.get("status") == "OPEN"]
-                if not open_trades:
-                    return {"success": False, "error": "No open trades to close."}
-    
-                completed = 0
-                partial = 0
-                realized_pnl = 0.0
-                failures = []
-                for trade in open_trades:
-                    # Dynamic realistic contract price estimation for paper/simulated fallback
-                    strike = float(trade.get("strike", 0.0) or 0.0)
-                    side = str(trade.get("side", "YES")).upper()
-                    est_exit = None
-                    if strike > 0:
-                        try:
-                            spot = float(get_btc_ticker(self.asset).get("price", 0.0))
-                            if spot > 0:
-                                diff = (spot - strike) if side == "YES" else (strike - spot)
-                                prob = 1.0 / (1.0 + math.exp(-diff / 150.0))
-                                est_exit = round(max(0.10, min(0.90, prob)), 2)  # Kalshi only quotes/fills in whole cents
-                        except Exception as e:
-                            logger.warning(f"Swallowed exception: {e}")
-    
-                    result = self._exit_open_trade(trade, "MANUAL_CLOSE", estimated_exit_price=est_exit)
-                    if not result.get("success"):
-                        failures.append({"trade_id": trade.get("id"), "error": result.get("error", "Close failed.")})
-                        continue
-                    realized_pnl += float(result.get("pnl", 0) or 0)
-                    if result.get("closed"):
-                        completed += 1
-                    else:
-                        partial += 1
-    
-                if completed or partial:
+                open_trades = [dict(trade) for trade in trades if trade.get("status") == "OPEN"]
+            if not open_trades:
+                return {"success": False, "error": "No open trades to close."}
+
+            completed = 0
+            partial = 0
+            realized_pnl = 0.0
+            failures = []
+            updated_by_id: Dict[str, Dict[str, Any]] = {}
+            for trade in open_trades:
+                # Dynamic realistic contract price estimation for paper/simulated fallback
+                strike = float(trade.get("strike", 0.0) or 0.0)
+                side = str(trade.get("side", "YES")).upper()
+                est_exit = None
+                if strike > 0:
+                    try:
+                        spot = float(get_btc_ticker(self.asset).get("price", 0.0))
+                        if spot > 0:
+                            diff = (spot - strike) if side == "YES" else (strike - spot)
+                            # P2-3 fix: asset-proportional scale (~0.2% of strike) instead of hardcoded BTC $150
+                            scale = max(1.0, strike * 0.002)
+                            prob = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, diff / scale))))
+                            est_exit = round(max(0.10, min(0.90, prob)), 2)  # Kalshi only quotes/fills in whole cents
+                    except Exception as e:
+                        logger.warning(f"Swallowed exception: {e}")
+
+                result = self._exit_open_trade(trade, "MANUAL_CLOSE", estimated_exit_price=est_exit)
+                if not result.get("success"):
+                    failures.append({"trade_id": trade.get("id"), "error": result.get("error", "Close failed.")})
+                    continue
+                if trade.get("id"):
+                    updated_by_id[trade["id"]] = trade
+                realized_pnl += float(result.get("pnl", 0) or 0)
+                if result.get("closed"):
+                    completed += 1
+                else:
+                    partial += 1
+
+            if updated_by_id:
+                with _history_lock:
+                    trades = self.get_trades_history()
+                    for trade in trades:
+                        tid = trade.get("id")
+                        if tid in updated_by_id:
+                            trade.update(updated_by_id[tid])
                     self._save_trades_history(trades)
     
             message = f"Closed {completed} position(s)"
@@ -363,11 +389,22 @@ class StopManagerMixin:
                                         self._attempt_profit_reentry(trade, minutes_remaining, spot_price)
                                     continue
 
-                            # 2. Exit Discipline & Pre-Settlement Expiration Guard
+                            # 2. Exit Discipline, Scalp-Lock Free-Roll & Pre-Settlement Expiration Guard
                             exit_res = evaluate_exit_discipline(trade, bid_price, spot_price, strike, time_remaining_sec)
                             if exit_res.get("should_close"):
                                 logger.info(f"[AutoExecutor] EXIT DISCIPLINE: {exit_res['reason']} for {trade_id}.")
-                                if "PROFIT" in exit_res['reason']:
+                                if exit_res.get("is_scalp_lock"):
+                                    curr_count = float(trade.get("count", 1))
+                                    if curr_count > 1:
+                                        # Free-Roll Engine: Extract capital by selling half of contracts at >= 80c
+                                        partial_cnt = max(1.0, math.floor(curr_count / 2.0))
+                                        logger.info(f"[AutoExecutor] 🚀 SCALP-LOCK FREE-ROLL: Closing {partial_cnt}/{curr_count} contracts @ ${bid_price:.2f} to free-roll remainder!")
+                                        close_res = self.close_specific_trade(trade_id, reason="SCALP_LOCK_FREE_ROLL", estimated_exit_price=exit_res["exit_price"], count_to_close=partial_cnt)
+                                        trade["scalp_locked"] = True
+                                        continue
+                                    else:
+                                        reason_str = "SCALP_LOCK_TAKE_PROFIT"
+                                elif "PROFIT" in exit_res['reason']:
                                     reason_str = "TAKE_PROFIT"
                                 elif "PRE_SETTLEMENT" in exit_res['reason']:
                                     reason_str = "PRE_SETTLEMENT_SALVAGE"
@@ -375,7 +412,7 @@ class StopManagerMixin:
                                     reason_str = "DYNAMIC_STOP_LOSS"
                                 close_res = self.close_specific_trade(trade_id, reason=reason_str, estimated_exit_price=exit_res["exit_price"])
                                 if close_res.get("success"):
-                                    if reason_str == "TAKE_PROFIT":
+                                    if "PROFIT" in reason_str:
                                         self._attempt_profit_reentry(trade, minutes_remaining, spot_price)
                                 continue
 
@@ -425,13 +462,14 @@ class StopManagerMixin:
     
             # Guardrail 3: Market quote on opposite contract
             opposite_ask = 0.50
-            active_m = kalshi_trader.get_active_15m_market(series_ticker=f"KX{self.asset}15M", allow_synthetic=(self.mode == "PAPER"))
+            active_m = kalshi_trader.get_active_15m_market(series_ticker=f"KX{self.asset}15M", allow_synthetic=False)
             if active_m and (active_m.get("ticker") == ticker or not ticker):
                 if opposite_side == "YES":
                     opposite_ask = float(active_m.get("yes_ask", 0.50) or 0.50)
                 else:
                     opposite_ask = float(active_m.get("no_ask", 0.50) or 0.50)
     
+            reversal_max_price = min(float(reversal_max_price), 0.70)
             if opposite_ask > reversal_max_price:
                 logger.info(
                     f"[AutoExecutor] Reversal rejected: Opposite {opposite_side} ask ${opposite_ask:.2f} "
@@ -493,12 +531,15 @@ class StopManagerMixin:
             dry_run = (self.mode == "PAPER") or bool(self.ai_settings.get("dryRun", False)) or (str(stopped_trade.get("mode", "")).upper() == "PAPER")
             trade_mode = "PAPER" if dry_run else "LIVE"
             try:
+                rev_slip_buf = min(0.04, max(0.0, round(0.70 - opposite_ask, 4)))
                 order_res = kalshi_trader.place_order(
                     ticker=ticker,
                     side=opposite_side.lower(),
                     count=count,
                     limit_price_dollars=opposite_ask,
-                    dry_run=dry_run
+                    dry_run=dry_run,
+                    slippage_buffer_dollars=rev_slip_buf,
+                    max_fill_price_dollars=0.70,
                 )
                 if order_res.get("success"):
                     # SaaS Broadcast (handled by saas multitenant)
@@ -598,7 +639,7 @@ class StopManagerMixin:
             # Fetch active market and live analysis
             try:
     
-                active_m = kalshi_trader.get_active_15m_market(series_ticker=f"KX{self.asset}15M", allow_synthetic=(self.mode == "PAPER"), min_seconds_left=15)
+                active_m = kalshi_trader.get_active_15m_market(series_ticker=f"KX{self.asset}15M", allow_synthetic=False, min_seconds_left=15, require_window_open=True)
                 if not active_m:
                     logger.info("[AutoExecutor] Profit re-entry skipped: No active Kalshi contract found with >=15s remaining.")
                     return None
@@ -685,8 +726,8 @@ class StopManagerMixin:
                 market_price = float(active_m.get(f"{side}_ask", 0.50) or 0.50)
                 reentry_cap = 0.68 if conf > 85.0 else 0.62
                 max_reentry_ask = min(float(self.ai_settings.get("profitReentryMaxAsk", 0.62) or 0.62), reentry_cap)
-                if market_price < 0.46 or market_price >= max_reentry_ask:
-                    logger.info(f"[AutoExecutor] Profit re-entry: {side.upper()} ask is ${market_price:.2f} outside safe corridor [0.46, {max_reentry_ask:.2f}]. Standing down.")
+                if market_price < 0.45 or market_price >= max_reentry_ask:
+                    logger.info(f"[AutoExecutor] Profit re-entry: {side.upper()} ask is ${market_price:.2f} outside safe corridor [0.45, {max_reentry_ask:.2f}]. Standing down.")
                     return None
 
                 last_exit_price = float(closed_trade.get("exit_price") or closed_trade.get("entry_price") or 0.50)
@@ -723,13 +764,15 @@ class StopManagerMixin:
                     f"@ ${market_price:.2f} ({minutes_remaining:.1f}m left, Conf: {conf:.1f}%, Count: {contracts_to_buy})"
                 )
     
+                re_slip_buf = min(0.04, max(0.0, round(0.70 - market_price, 4)))
                 order_res = kalshi_trader.place_order(
                     ticker=ticker,
                     side=side,
                     count=contracts_to_buy,
                     limit_price_dollars=market_price,
                     dry_run=dry_run,
-                    slippage_buffer_dollars=0.04
+                    slippage_buffer_dollars=re_slip_buf,
+                    max_fill_price_dollars=0.70,
                 )
     
                 if order_res.get("success"):

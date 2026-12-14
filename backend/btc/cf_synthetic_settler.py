@@ -14,27 +14,39 @@ This module:
 
 from collections import deque
 import logging
+import math
 import threading
 import time
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
-# Running buffer of (timestamp, spot_price) for last 90 seconds per asset
+# Running buffer of (timestamp, spot_price) for last 120 seconds per asset (up to 1200 samples)
+_MAX_SAMPLES = 1200
 _SETTLEMENT_SAMPLES: Dict[str, deque] = {}
 _LOCK = threading.Lock()
 
 
-def record_spot_sample(asset: str, spot_price: float):
+def record_spot_sample(asset: str, spot_price: float, timestamp: Optional[float] = None):
     """Records one second tick for the running 60s TWAP calculation."""
-    if spot_price <= 0:
+    if spot_price is None or math.isnan(spot_price) or math.isinf(spot_price) or spot_price <= 0.0:
         return
     a_up = str(asset or "BTC").upper().strip()
-    now = time.time()
+    now = time.time() if timestamp is None else float(timestamp)
     with _LOCK:
         if a_up not in _SETTLEMENT_SAMPLES:
-            _SETTLEMENT_SAMPLES[a_up] = deque(maxlen=90)
-        _SETTLEMENT_SAMPLES[a_up].append((now, spot_price))
+            _SETTLEMENT_SAMPLES[a_up] = deque(maxlen=_MAX_SAMPLES)
+        q = _SETTLEMENT_SAMPLES[a_up]
+        q.append((now, float(spot_price)))
+        # Prune samples older than 120 seconds
+        while q and (now - q[0][0]) > 120.0:
+            q.popleft()
+
+
+def clear_settlement_samples():
+    """Clear in-memory samples (for test isolation)."""
+    with _LOCK:
+        _SETTLEMENT_SAMPLES.clear()
 
 
 def evaluate_synthetic_settlement_lock(
@@ -42,6 +54,7 @@ def evaluate_synthetic_settlement_lock(
     strike: float,
     seconds_remaining: float,
     current_side: Optional[str] = None,
+    current_spot: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Evaluates running 60-second settlement math in the final 90 seconds.
@@ -73,7 +86,10 @@ def evaluate_synthetic_settlement_lock(
         samples = list(_SETTLEMENT_SAMPLES.get(a_up, []))
 
     # Filter samples from the last 60 seconds
-    recent_ticks = [p for t, p in samples if (now - t) <= 60.0]
+    recent_ticks = [
+        p for t, p in samples
+        if (now - t) <= 60.0 and p is not None and not (math.isnan(p) or math.isinf(p) or p <= 0.0)
+    ]
     if not recent_ticks:
         return default_res
 
@@ -95,24 +111,60 @@ def evaluate_synthetic_settlement_lock(
     # Extreme clearance: needed price to flip is > 1.5% away
     flip_pct = abs((needed_avg_to_flip - running_twap) / running_twap * 100.0)
 
-    if running_twap > strike:
-        if ticks_elapsed >= 40 and flip_pct > 0.40:
+    # Exact Asian-TWAP remaining-variance conditional probability
+    try:
+        from backend.btc.prophet_engine import compute_prophet_fair_value, get_deribit_dvol
+        _dvol_hint = float((get_deribit_dvol(asset) or {}).get("dvol_decimal") or 0.0) or None
+        _asian_eval = compute_prophet_fair_value(
+            asset=asset,
+            spot=float(current_spot if (current_spot and current_spot > 0) else recent_ticks[-1]),
+            strike=float(strike),
+            sec_remaining=float(seconds_remaining),
+            dvol_dec=_dvol_hint,
+            twap_ticks_elapsed=int(ticks_elapsed),
+            twap_running_avg=float(running_twap),
+        )
+        p_yes_lock = float(_asian_eval.get("p_asian_survival_yes", 0.50))
+        p_no_lock = 1.0 - p_yes_lock
+        z_lock = float(_asian_eval.get("z_spot", 0.0))
+        if p_yes_lock >= 0.975 or (ticks_elapsed >= 40 and flip_pct > 0.40 and running_twap > strike):
             locked_outcome = "LOCKED_YES"
-            lock_pct = 99.0
-            rec = "HOLD_TO_EXPIRATION (Mathematically locked YES win)"
-        elif ticks_elapsed >= 25 and delta > (strike * 0.0008):
+            lock_pct = round(max(p_yes_lock * 100.0, 97.5), 2)
+            rec = f"HOLD_TO_EXPIRATION (Asian TWAP locked YES win, P={lock_pct}%, z={z_lock:+.2f})"
+        elif p_yes_lock >= 0.80:
             locked_outcome = "PROBABLE_YES"
-            lock_pct = 85.0
-            rec = "HOLD_TO_EXPIRATION"
-    elif running_twap < strike:
-        if ticks_elapsed >= 40 and flip_pct > 0.40:
+            lock_pct = round(p_yes_lock * 100.0, 2)
+            rec = f"HOLD_TO_EXPIRATION (Asian conditional YES P={lock_pct}%, z={z_lock:+.2f})"
+        elif p_no_lock >= 0.975 or (ticks_elapsed >= 40 and flip_pct > 0.40 and running_twap < strike):
             locked_outcome = "LOCKED_NO"
-            lock_pct = 99.0
-            rec = "HOLD_TO_EXPIRATION (Mathematically locked NO win)"
-        elif ticks_elapsed >= 25 and delta < -(strike * 0.0008):
+            lock_pct = round(max(p_no_lock * 100.0, 97.5), 2)
+            rec = f"HOLD_TO_EXPIRATION (Asian TWAP locked NO win, P={lock_pct}%, z={z_lock:+.2f})"
+        elif p_no_lock >= 0.80:
             locked_outcome = "PROBABLE_NO"
-            lock_pct = 85.0
-            rec = "HOLD_TO_EXPIRATION"
+            lock_pct = round(p_no_lock * 100.0, 2)
+            rec = f"HOLD_TO_EXPIRATION (Asian conditional NO P={lock_pct}%, z={z_lock:+.2f})"
+    except Exception:
+        pass
+
+    if locked_outcome == "UNRESOLVED":
+        if running_twap > strike:
+            if ticks_elapsed >= 40 and flip_pct > 0.40:
+                locked_outcome = "LOCKED_YES"
+                lock_pct = 99.0
+                rec = "HOLD_TO_EXPIRATION (Mathematically locked YES win)"
+            elif ticks_elapsed >= 25 and delta > (strike * 0.0008):
+                locked_outcome = "PROBABLE_YES"
+                lock_pct = 85.0
+                rec = "HOLD_TO_EXPIRATION"
+        elif running_twap < strike:
+            if ticks_elapsed >= 40 and flip_pct > 0.40:
+                locked_outcome = "LOCKED_NO"
+                lock_pct = 99.0
+                rec = "HOLD_TO_EXPIRATION (Mathematically locked NO win)"
+            elif ticks_elapsed >= 25 and delta < -(strike * 0.0008):
+                locked_outcome = "PROBABLE_NO"
+                lock_pct = 85.0
+                rec = "HOLD_TO_EXPIRATION"
 
     return {
         "is_settlement_window": True,
@@ -126,3 +178,147 @@ def evaluate_synthetic_settlement_lock(
         "confidence_lock_pct": lock_pct,
         "recommendation": rec,
     }
+
+
+def compute_cf_1hz_twap(samples: list, window_start: float, window_end: float) -> float:
+    """
+    Computes CF Benchmarks 1Hz time-weighted average price (TWAP) across a 60-second window.
+
+    Discretizes the 60-second window [window_start, window_start + 60.0] into 60 1-second buckets.
+    For each second bucket, computes the mean of all valid ticks within that second.
+    Forward-fills empty seconds from the immediately preceding second (or seeds from
+    the latest tick prior to window_start, or earliest tick in the window).
+    Returns sum(bucket_means) / 60.0.
+    """
+    valid = [
+        (float(t), float(p))
+        for t, p in samples
+        if p is not None and not (math.isnan(p) or math.isinf(p) or p <= 0.0)
+    ]
+    if not valid:
+        return 0.0
+
+    window_ticks = [
+        (t, p)
+        for t, p in valid
+        if window_start <= t <= window_end
+    ]
+    if not window_ticks:
+        return 0.0
+
+    # Seed for initial bucket: latest tick prior to window_start, or earliest tick in window
+    prior_ticks = [(t, p) for t, p in valid if t < window_start]
+    if prior_ticks:
+        seed_price = prior_ticks[-1][1]
+    else:
+        seed_price = window_ticks[0][1]
+
+    # 60 1-second buckets across [window_start, window_end]
+    bucket_ticks = [[] for _ in range(60)]
+    for t, p in window_ticks:
+        if t < window_start or t > window_end:
+            continue
+        sec_idx = int(t - window_start)
+        sec_idx = max(0, min(59, sec_idx))
+        bucket_ticks[sec_idx].append(p)
+
+    bucket_means = [0.0] * 60
+    current_val = seed_price
+    for i in range(60):
+        if bucket_ticks[i]:
+            current_val = sum(bucket_ticks[i]) / len(bucket_ticks[i])
+        bucket_means[i] = current_val
+
+    return sum(bucket_means) / 60.0
+
+
+def resolve_cf_settlement(
+    ticker: str,
+    strike: float,
+    asset: Optional[str] = None,
+    close_epoch: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Sub-5-second settlement resolution via CF Benchmarks 60-second TWAP benchmark.
+
+    Kalshi 15m crypto contracts settle against the simple arithmetic mean of 60 seconds of spot ticks
+    during the final minute of the contract (second :00 to :59 before expiration).
+
+    Kalshi rule: YES settles to $1.00 if TWAP >= strike; NO settles to $1.00 if TWAP < strike.
+    """
+    clean_ticker = str(ticker or "").strip()
+    if isinstance(asset, (int, float)) and close_epoch is None:
+        close_epoch = float(asset)
+        asset = "BTC"
+
+    a_up = str(asset or "").upper().strip()
+    if not a_up:
+        if "SOL" in clean_ticker:
+            a_up = "SOL"
+        elif "DOGE" in clean_ticker:
+            a_up = "DOGE"
+        else:
+            a_up = "BTC"
+
+    if close_epoch is None:
+        try:
+            from backend.btc.market_results import market_close_epoch
+            close_epoch = market_close_epoch(clean_ticker)
+        except Exception:
+            close_epoch = None
+
+    now = time.time()
+    if close_epoch is None:
+        close_epoch = now
+
+    window_start = close_epoch - 60.0
+    window_end = close_epoch
+
+    with _LOCK:
+        samples = list(_SETTLEMENT_SAMPLES.get(a_up, []))
+
+    # Valid ticks filter: strictly within window, excluding NaNs, Infs, non-positive
+    valid_ticks = [
+        p
+        for t, p in samples
+        if window_start <= t <= window_end and p is not None and not (math.isnan(p) or math.isinf(p) or p <= 0.0)
+    ]
+
+    if len(valid_ticks) < 5:
+        return {
+            "resolved": False,
+            "source": "insufficient_settlement_ticks_deferred",
+            "twap_price": 0.0,
+            "outcome": None,
+            "error": "Insufficient spot ticks in settlement window (< 5)",
+            "strike": strike,
+            "reason": "Fewer than 5 ticks in settlement window; safely deferred to Kalshi official resolution",
+        }
+
+    twap = compute_cf_1hz_twap(samples, window_start, window_end)
+
+    if math.isnan(twap) or math.isinf(twap) or twap <= 0.0 or strike <= 0.0 or math.isnan(strike) or math.isinf(strike):
+        return {
+            "resolved": False,
+            "source": "invalid_twap_or_strike",
+            "outcome": None,
+            "error": "Invalid TWAP or strike price",
+            "strike": strike,
+            "twap_price": twap,
+            "reason": "Invalid TWAP or strike value",
+        }
+
+    source = "cf_benchmarks_60s_twap"
+    outcome = "yes" if twap >= strike else "no"
+    delta = round(twap - strike, 2)
+    return {
+        "resolved": True,
+        "outcome": outcome,
+        "twap_price": round(twap, 2),
+        "strike": round(strike, 2),
+        "sample_count": len(valid_ticks),
+        "source": source,
+        "delta": delta,
+        "reason": f"Settlement TWAP ${twap:.2f} {' >= ' if twap >= strike else ' < '} Strike ${strike:.2f}",
+    }
+

@@ -247,7 +247,7 @@ class ScalpEngine:
         mode = self.config.get("mode", get_auto_executor(self.asset).mode)
         dry_run = (mode == "PAPER")
 
-        active_market = kalshi_trader.get_active_15m_market(allow_synthetic=dry_run)
+        active_market = kalshi_trader.get_active_15m_market(allow_synthetic=dry_run, require_window_open=True)
         if not active_market:
             logger.error("[ScalpEngine] No active Kalshi market is available; scalp order was not submitted.")
             return

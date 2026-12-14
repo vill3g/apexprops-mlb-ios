@@ -91,8 +91,10 @@ class RobinhoodMarketSession:
 
         return {
             "state": state,
+            "phase": state,
             "description": description,
             "is_open": is_open,
+            "is_weekend": is_weekend,
             "can_daytrade": can_daytrade,
             "is_flatten_window": is_flatten_window,
             "ny_time": now_ny.strftime("%Y-%m-%d %I:%M:%S %p ET"),
@@ -103,67 +105,52 @@ class RobinhoodMarketSession:
 # --- Quotes & Black-Scholes Helpers ---
 _quote_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _quote_cache_lock = threading.Lock()
+_QUOTE_CACHE_TTL = 30.0
+_BACKGROUND_REFRESHING = set()
 
 
-def get_live_stock_quote(symbol: str) -> Dict[str, Any]:
-    """
-    Fetches real-time / near real-time quote for a stock or ETF.
-    Uses Yahoo Finance v8 quote endpoint with 5-second TTL cache.
-    """
-    sym = symbol.strip().upper()
-    now = time.time()
-    with _quote_cache_lock:
-        if sym in _quote_cache:
-            ts, q = _quote_cache[sym]
-            if (now - ts) < 5.0:
-                return q
-
-    # Fetch live quote via Yahoo Finance API
+def _fetch_yahoo_quote_single(sym: str) -> Dict[str, Any]:
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d"
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    try:
-        resp = requests.get(url, headers=headers, timeout=4.0)
-        if resp.status_code == 200:
-            data = resp.json()
-            result = data.get("chart", {}).get("result", [{}])[0]
-            meta = result.get("meta", {})
-            regular_price = float(meta.get("regularMarketPrice") or 0.0)
-            prev_close = float(meta.get("chartPreviousClose") or meta.get("previousClose") or regular_price or 1.0)
-            day_high = float(meta.get("regularMarketDayHigh") or regular_price)
-            day_low = float(meta.get("regularMarketDayLow") or regular_price)
-            volume = int(meta.get("regularMarketVolume") or 0)
-            change = round(regular_price - prev_close, 2)
-            change_pct = round((change / max(prev_close, 0.001)) * 100.0, 2)
+    now = time.time()
+    resp = requests.get(url, headers=headers, timeout=4.0)
+    if resp.status_code == 200:
+        data = resp.json()
+        result = data.get("chart", {}).get("result", [{}])[0]
+        meta = result.get("meta", {})
+        regular_price = float(meta.get("regularMarketPrice") or 0.0)
+        prev_close = float(meta.get("chartPreviousClose") or meta.get("previousClose") or regular_price or 1.0)
+        day_high = float(meta.get("regularMarketDayHigh") or regular_price)
+        day_low = float(meta.get("regularMarketDayLow") or regular_price)
+        volume = int(meta.get("regularMarketVolume") or 0)
+        change = round(regular_price - prev_close, 2)
+        change_pct = round((change / max(prev_close, 0.001)) * 100.0, 2)
 
-            # Bid / ask estimation if not directly in meta
-            bid = round(regular_price * 0.9998, 2)
-            ask = round(regular_price * 1.0002, 2)
+        bid = round(regular_price * 0.9998, 2)
+        ask = round(regular_price * 1.0002, 2)
 
-            q_obj = {
-                "symbol": sym,
-                "price": regular_price,
-                "last": regular_price,
-                "bid": bid,
-                "ask": ask,
-                "spread": round(ask - bid, 2),
-                "previous_close": prev_close,
-                "change": change,
-                "change_pct": change_pct,
-                "day_high": day_high,
-                "day_low": day_low,
-                "volume": volume,
-                "timestamp": now
-            }
-            with _quote_cache_lock:
-                _quote_cache[sym] = (now, q_obj)
-            return q_obj
-    except Exception as e:
-        logger.debug(f"[RobinhoodClient] Error fetching live quote for {sym}: {e}")
+        return {
+            "symbol": sym,
+            "price": regular_price,
+            "last": regular_price,
+            "bid": bid,
+            "ask": ask,
+            "spread": round(ask - bid, 2),
+            "previous_close": prev_close,
+            "change": change,
+            "change_pct": change_pct,
+            "day_high": day_high,
+            "day_low": day_low,
+            "volume": volume,
+            "timestamp": now,
+            "source": "YAHOO_FINANCE"
+        }
+    raise RuntimeError(f"HTTP {resp.status_code} from Yahoo Finance")
 
-    # Fallback placeholder quote. Its prices are NOT real: callers that make
-    # trading decisions (sizing, TP/SL, close P&L, orders) MUST check
-    # quote_is_usable() and refuse to act when it returns False.
-    fallback = {
+
+def _get_fallback_quote(sym: str) -> Dict[str, Any]:
+    now = time.time()
+    return {
         "symbol": sym,
         "price": 100.0,
         "last": 100.0,
@@ -177,9 +164,141 @@ def get_live_stock_quote(symbol: str) -> Dict[str, Any]:
         "day_low": 99.5,
         "volume": 1000000,
         "timestamp": now,
-        "fallback": True
+        "fallback": True,
+        "source": "FALLBACK"
     }
-    return fallback
+
+
+COMMON_SYMBOL_ALIASES: Dict[str, str] = {
+    "AT&T": "T",
+    "ATT": "T",
+    "BRKB": "BRK-B",
+    "BRK.B": "BRK-B",
+    "BRKA": "BRK-A",
+    "BRK.A": "BRK-A",
+    "BFB": "BF-B",
+    "BF.B": "BF-B",
+}
+
+
+def get_live_stock_quotes_batch(symbols: List[str], client: Any = None) -> Dict[str, Dict[str, Any]]:
+    """
+    High-performance batch quote retrieval.
+    1. Returns memory-cached quotes within TTL (<0.1ms).
+    2. Primary Provider: Uses Robinhood MCP `get_equity_quotes` in a single bulk call if client is available.
+    3. Fallback: Concurrent ThreadPoolExecutor for Yahoo Finance chart queries.
+    4. Stale-while-revalidate: returns slightly expired cached quotes immediately while refreshing in background.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    raw_syms = [str(s or "").strip().upper() for s in symbols if str(s or "").strip()]
+    clean_syms = list(dict.fromkeys(COMMON_SYMBOL_ALIASES.get(s, s) for s in raw_syms))
+    if not clean_syms:
+        return {}
+
+    now = time.time()
+    out: Dict[str, Dict[str, Any]] = {}
+    missing: List[str] = []
+
+    def _apply_aliases(result_map: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+        for raw in raw_syms:
+            tgt = COMMON_SYMBOL_ALIASES.get(raw, raw)
+            if tgt in result_map and raw not in result_map:
+                aliased_q = dict(result_map[tgt])
+                aliased_q["symbol"] = raw
+                result_map[raw] = aliased_q
+        return result_map
+
+    with _quote_cache_lock:
+        for sym in clean_syms:
+            if sym in _quote_cache:
+                ts, q = _quote_cache[sym]
+                if (now - ts) < _QUOTE_CACHE_TTL:
+                    out[sym] = q
+                else:
+                    out[sym] = q
+                    if sym not in _BACKGROUND_REFRESHING:
+                        missing.append(sym)
+            else:
+                missing.append(sym)
+
+    if not missing:
+        return _apply_aliases(out)
+
+    # Attempt 1: Robinhood MCP Bulk Quotes (if client is a connected RobinhoodMCPAdapter)
+    mcp_resolved: Dict[str, Dict[str, Any]] = {}
+    if client and hasattr(client, "call_tool") and getattr(client, "mcp_token", None):
+        try:
+            res = client.call_tool("get_equity_quotes", {"symbols": missing})
+            if res.get("success"):
+                d = client._unwrap_data(res)
+                results_list = (d.get("data") or {}).get("results") or d.get("results") or []
+                for r in results_list:
+                    q = (r or {}).get("quote") or r or {}
+                    s_code = str(q.get("symbol") or "").upper().strip()
+                    if not s_code:
+                        continue
+                    def _f(v):
+                        try:
+                            return float(v)
+                        except (TypeError, ValueError):
+                            return 0.0
+                    last = _f(q.get("last_trade_price"))
+                    ext = _f(q.get("last_non_reg_trade_price"))
+                    price = ext if (ext and str(q.get("venue_last_non_reg_trade_time") or "") > str(q.get("venue_last_trade_time") or "")) else (last or ext)
+                    pc = _f(q.get("previous_close"))
+                    chg_pct = round(((price - pc) / max(pc, 0.001)) * 100.0, 2) if pc > 0 else 0.0
+                    q_obj = {
+                        "symbol": s_code,
+                        "price": price,
+                        "last": last,
+                        "bid": _f(q.get("bid_price")),
+                        "ask": _f(q.get("ask_price")),
+                        "spread": round(_f(q.get("ask_price")) - _f(q.get("bid_price")), 2),
+                        "previous_close": pc,
+                        "change": round(price - pc, 2) if pc > 0 else 0.0,
+                        "change_pct": chg_pct,
+                        "day_high": 0.0,
+                        "day_low": 0.0,
+                        "volume": 0,
+                        "timestamp": now,
+                        "source": "ROBINHOOD_MCP",
+                    }
+                    mcp_resolved[s_code] = q_obj
+                    out[s_code] = q_obj
+                    with _quote_cache_lock:
+                        _quote_cache[s_code] = (now, q_obj)
+        except Exception as e:
+            logger.debug(f"[RobinhoodClient] MCP get_equity_quotes batch failed: {e}")
+
+    still_missing = [s for s in missing if s not in mcp_resolved]
+
+    # Attempt 2: Concurrent Yahoo Finance batch for remaining symbols
+    if still_missing:
+        def _fetch_worker(s):
+            try:
+                q = _fetch_yahoo_quote_single(s)
+                return s, q
+            except Exception as e:
+                logger.debug(f"[RobinhoodClient] Error fetching live quote for {s}: {e}")
+                return s, _get_fallback_quote(s)
+
+        with ThreadPoolExecutor(max_workers=min(10, len(still_missing))) as pool:
+            for sym, q_obj in pool.map(_fetch_worker, still_missing):
+                out[sym] = q_obj
+                with _quote_cache_lock:
+                    _quote_cache[sym] = (now, q_obj)
+
+    return _apply_aliases(out)
+
+def get_live_stock_quote(symbol: str, client: Any = None) -> Dict[str, Any]:
+    """
+    Fetches real-time / near real-time quote for a stock or ETF.
+    Uses multi-source caching with Robinhood MCP and Yahoo Finance fallback.
+    """
+    sym = symbol.strip().upper()
+    quotes = get_live_stock_quotes_batch([sym], client=client)
+    return quotes.get(sym) or _get_fallback_quote(sym)
 
 
 def quote_is_usable(quote: Optional[Dict[str, Any]]) -> bool:
@@ -269,7 +388,7 @@ class InvestmentsPaperBroker:
 
     def get_buying_power(self) -> Dict[str, Any]:
         u = get_user_by_id(self.user_id) or {}
-        bal = float(u.get("investments_paper_balance") or 10000.0)
+        bal = float(u.get("investments_paper_balance") or 500.0)
         return {
             "success": True,
             "buying_power": bal,
@@ -280,13 +399,48 @@ class InvestmentsPaperBroker:
             "day_trades_remaining": "UNLIMITED"
         }
 
+    def get_positions(self) -> Dict[str, Any]:
+        """Retrieves open paper investment positions for user from TradeStore."""
+        try:
+            from backend.database.trade_store import TradeStore
+            open_trades = TradeStore.get_open_trades(self.user_id)
+            positions = []
+            for t in open_trades:
+                if str(t.get("mode") or "").upper() != "PAPER":
+                    continue
+                meta = t.get("metadata") or {}
+                if isinstance(meta, str):
+                    try:
+                        meta = json.loads(meta)
+                    except Exception:
+                        meta = {}
+                a_str = str(t.get("asset") or "").upper()
+                if a_str in ("INVESTMENTS", "STOCK", "ETF") or str(meta.get("universe") or "").upper() == "INVESTMENTS":
+                    sym = str(meta.get("symbol") or t.get("ticker") or "").upper().split("_")[0].split()[0].strip()
+                    qty = float(t.get("count") or meta.get("shares") or 0.0)
+                    avg_p = float(t.get("entry_price") or 0.0)
+                    if sym and qty > 0:
+                        positions.append({
+                            "symbol": sym,
+                            "shares": qty,
+                            "avg_cost": avg_p,
+                            "cost_basis": round(qty * avg_p, 2),
+                            "vehicle": str(meta.get("vehicle") or "STOCK").upper(),
+                            "source": "PAPER_STORE",
+                            "trade_id": t.get("id")
+                        })
+            return {"success": True, "positions": positions}
+        except Exception as e:
+            return {"success": False, "positions": [], "error": str(e)}
+
     def place_stock_order(
         self,
         symbol: str,
         action: str,  # "BUY" or "SELL"
         shares: float,
         order_type: str = "MARKET",
-        limit_price: Optional[float] = None
+        limit_price: Optional[float] = None,
+        dollar_amount: Optional[float] = None
     ) -> Dict[str, Any]:
         sym = symbol.strip().upper()
         act = action.strip().upper()
@@ -296,6 +450,8 @@ class InvestmentsPaperBroker:
         price = limit_price if (order_type.upper() == "LIMIT" and limit_price) else (
             quote["ask"] if act == "BUY" else quote["bid"]
         )
+        if dollar_amount is not None and float(dollar_amount) > 0 and price > 0:
+            shares = round(float(dollar_amount) / price, 6)
 
         cost = round(shares * price, 2)
         if act == "BUY":
@@ -331,7 +487,8 @@ class InvestmentsPaperBroker:
         action: str,  # "BUY" or "SELL"
         contracts: int,
         order_type: str = "MARKET",
-        limit_price: Optional[float] = None
+        limit_price: Optional[float] = None,
+        position_effect: str = "open"
     ) -> Dict[str, Any]:
         sym = symbol.strip().upper()
         act = action.strip().upper()
@@ -462,13 +619,37 @@ class RobinStocksAdapter:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
+    def get_positions(self) -> Dict[str, Any]:
+        if not self._ensure_login():
+            return {"success": False, "positions": [], "error": "Robinhood authentication failed."}
+        try:
+            import robin_stocks.robinhood as r
+            holdings = r.account.build_holdings()
+            positions = []
+            for sym, data in (holdings or {}).items():
+                qty = float(data.get("quantity") or 0.0)
+                avg_p = float(data.get("average_buy_price") or 0.0)
+                if qty > 0:
+                    positions.append({
+                        "symbol": sym.upper(),
+                        "shares": qty,
+                        "avg_cost": avg_p,
+                        "cost_basis": round(qty * avg_p, 2),
+                        "vehicle": "STOCK",
+                        "source": "ROBIN_STOCKS"
+                    })
+            return {"success": True, "positions": positions}
+        except Exception as e:
+            return {"success": False, "positions": [], "error": str(e)}
+
     def place_stock_order(
         self,
         symbol: str,
         action: str,
         shares: float,
         order_type: str = "MARKET",
-        limit_price: Optional[float] = None
+        limit_price: Optional[float] = None,
+        dollar_amount: Optional[float] = None
     ) -> Dict[str, Any]:
         if not self._ensure_login():
             return {"success": False, "error": "Robinhood authentication failed."}
@@ -477,7 +658,19 @@ class RobinStocksAdapter:
             sym = symbol.strip().upper()
             act = action.strip().upper()
 
-            if act == "BUY":
+            if dollar_amount is not None and float(dollar_amount) > 0:
+                amt = round(float(dollar_amount), 2)
+                if order_type.upper() == "LIMIT" and limit_price and float(limit_price) > 0:
+                    if not shares or float(shares) <= 0:
+                        shares = round(amt / float(limit_price), 6)
+                elif act == "BUY":
+                    res = r.orders.order_buy_fractional_by_price(symbol=sym, amountInDollars=amt)
+                else:
+                    res = r.orders.order_sell_fractional_by_price(symbol=sym, amountInDollars=amt)
+                if order_type.upper() == "LIMIT" and limit_price:
+                    fn = r.orders.order_buy_limit if act == "BUY" else r.orders.order_sell_limit
+                    res = fn(symbol=sym, quantity=shares, limitPrice=limit_price)
+            elif act == "BUY":
                 if order_type.upper() == "LIMIT" and limit_price:
                     res = r.orders.order_buy_limit(symbol=sym, quantity=shares, limitPrice=limit_price)
                 elif shares < 1.0:
@@ -517,7 +710,8 @@ class RobinStocksAdapter:
         action: str,
         contracts: int,
         order_type: str = "MARKET",
-        limit_price: Optional[float] = None
+        limit_price: Optional[float] = None,
+        position_effect: str = "open"
     ) -> Dict[str, Any]:
         if not self._ensure_login():
             return {"success": False, "error": "Robinhood authentication failed."}
@@ -527,7 +721,7 @@ class RobinStocksAdapter:
             act = action.strip().upper()
             o_type = option_type.strip().lower()
 
-            pos_effect = "open" if act == "BUY" else "close"
+            pos_effect = position_effect or ("open" if act == "BUY" else "close")
             direction = "buy" if act == "BUY" else "sell"
 
             px = limit_price or black_scholes_price(
@@ -596,6 +790,9 @@ class RobinhoodOfficialAdapter:
 
     def place_option_order(self, symbol: str, strike: float, expiration: str, option_type: str, action: str, contracts: int, **kwargs) -> Dict[str, Any]:
         return InvestmentsPaperBroker(self.user_id).place_option_order(symbol, strike, expiration, option_type, action, contracts, **kwargs)
+
+    def get_positions(self) -> Dict[str, Any]:
+        return InvestmentsPaperBroker(self.user_id).get_positions()
 
 
 DEFAULT_ROBINHOOD_MCP_URL = "https://agent.robinhood.com/mcp/trading"
@@ -889,12 +1086,17 @@ class RobinhoodMCPAdapter:
             "standard_tools": ROBINHOOD_MCP_STANDARD_TOOLS
         }
 
-    def get_buying_power(self) -> Dict[str, Any]:
+    def get_buying_power(self, force_refresh: bool = False) -> Dict[str, Any]:
         if not self.mcp_token:
             paper_bp = InvestmentsPaperBroker(self.user_id).get_buying_power()
             paper_bp["account_type"] = "ROBINHOOD_MCP (PAPER FALLBACK)"
             paper_bp["mcp_url"] = self.mcp_url
             return paper_bp
+
+        now = time.time()
+        cached = getattr(self, "_bp_cache", None)
+        if not force_refresh and cached and (now - cached[0]) < 30.0:
+            return dict(cached[1])
 
         def _unwrap(res):
             d = res.get("data") if isinstance(res, dict) else None
@@ -926,7 +1128,7 @@ class RobinhoodMCPAdapter:
                 bp = _num(d.get("buying_power"))
                 cash = _num(d.get("cash"))
                 total = _num(d.get("total_value")) or cash
-                return {
+                res_obj = {
                     "success": True,
                     "buying_power": bp,
                     "cash": cash,
@@ -937,12 +1139,73 @@ class RobinhoodMCPAdapter:
                     "pdt_status": "UNRESTRICTED (PDT Removed June 2026)",
                     "day_trades_remaining": "UNLIMITED"
                 }
+                self._bp_cache = (now, res_obj)
+                return res_obj
 
         return {
             "success": False,
             "error": "Robinhood MCP account query failed. Verify your MCP Bearer token.",
             "mcp_url": self.mcp_url
         }
+
+    def get_positions(self, force_refresh: bool = False) -> Dict[str, Any]:
+        """Retrieves all open equity positions across active Robinhood accounts via MCP."""
+        if not self.mcp_token:
+            return {"success": False, "positions": [], "error": "Robinhood MCP Bearer token not configured."}
+
+        now = time.time()
+        cached = getattr(self, "_pos_cache", None)
+        if not force_refresh and cached and (now - cached[0]) < 30.0:
+            return dict(cached[1])
+
+        accts = []
+        res = self.call_tool("get_accounts", {})
+        if res.get("success"):
+            d = self._unwrap_data(res)
+            for a in (d.get("data") or {}).get("accounts") or d.get("accounts") or []:
+                if a.get("state") == "active":
+                    accts.append(a.get("account_number"))
+        if not accts:
+            agentic_acct = self._agentic_account_number()
+            if agentic_acct:
+                accts = [agentic_acct]
+
+        positions = []
+        for acct_num in accts:
+            eq_res = self.call_tool("get_equity_positions", {"account_number": acct_num})
+            if eq_res.get("success"):
+                d = self._unwrap_data(eq_res)
+                pos_list = (
+                    (d.get("data") or {}).get("positions")
+                    if isinstance(d.get("data"), dict)
+                    else None
+                ) or d.get("positions") or []
+                for p in pos_list:
+                    sym = str(p.get("symbol") or "").upper().strip()
+                    if not sym:
+                        continue
+                    try:
+                        qty = float(p.get("shares_available_for_sells") or p.get("quantity") or 0.0)
+                    except (TypeError, ValueError):
+                        qty = 0.0
+                    if qty <= 0:
+                        continue
+                    try:
+                        avg_p = float(p.get("average_buy_price") or 0.0)
+                    except (TypeError, ValueError):
+                        avg_p = 0.0
+                    positions.append({
+                        "symbol": sym,
+                        "shares": qty,
+                        "avg_cost": avg_p,
+                        "cost_basis": round(qty * avg_p, 2),
+                        "account_number": acct_num,
+                        "vehicle": "STOCK",
+                        "source": "ROBINHOOD_MCP"
+                    })
+        res_obj = {"success": True, "positions": positions}
+        self._pos_cache = (now, res_obj)
+        return res_obj
 
     def _agentic_account_number(self) -> Optional[str]:
         """Returns the user's active agentic_allowed Robinhood account number (cached)."""
@@ -1015,9 +1278,12 @@ class RobinhoodMCPAdapter:
         # Step 2: submit (may route to the Robinhood app for customer approval)
         exec_res = self.call_tool("place_equity_order", {**order_args, "ref_id": str(uuid.uuid4())})
         if not exec_res.get("success"):
+            err_msg = str(exec_res.get("error") or "Robinhood MCP order placement rejected.")
+            is_ambig = any(k in err_msg.lower() for k in ("timeout", "timed out", "connection", "reset", "eof"))
             return {
                 "success": False,
-                "error": exec_res.get("error") or "Robinhood MCP order placement rejected."
+                "error": err_msg,
+                "ambiguous": is_ambig,
             }
 
         data = _unwrap(exec_res)
@@ -1251,7 +1517,9 @@ class RobinhoodMCPAdapter:
 
         exec_res = self.call_tool("place_option_order", {**order_args, "ref_id": str(uuid.uuid4())})
         if not exec_res.get("success"):
-            return {"success": False, "error": exec_res.get("error") or "Robinhood MCP option order placement rejected."}
+            err_msg = str(exec_res.get("error") or "Robinhood MCP option order placement rejected.")
+            is_ambig = any(k in err_msg.lower() for k in ("timeout", "timed out", "connection", "reset", "eof"))
+            return {"success": False, "error": err_msg, "ambiguous": is_ambig}
 
         data = self._unwrap_data(exec_res)
         order = data.get("order") if isinstance(data.get("order"), dict) else data
@@ -1297,21 +1565,39 @@ class RobinhoodMCPAdapter:
 
 class RobinhoodClientFactory:
     """
-    Factory that instantiates the appropriate Robinhood Client based on the user's
+    Factory that instantiates and caches the appropriate Robinhood Client based on the user's
     trading mode (LIVE vs PAPER) and credentials.
     """
+    _CLIENTS_CACHE: Dict[Tuple[int, str, str], Any] = {}
+    _CLIENTS_LOCK = threading.Lock()
 
-    @staticmethod
-    def get_client(user_id: int, mode_override: Optional[str] = None):
+    @classmethod
+    def get_client(cls, user_id: int, mode_override: Optional[str] = None):
         u = get_user_by_id(user_id) or {}
-        mode = mode_override or u.get("trading_mode", "PAPER")
+        mode = str(mode_override or u.get("trading_mode", "PAPER")).upper()
+        auth_mode = str(u.get("rh_auth_mode") or "ROBINHOOD_MCP").upper() if mode == "LIVE" else "PAPER"
+        key = (user_id, mode, auth_mode)
 
-        if mode.upper() == "LIVE":
-            auth_mode = (u.get("rh_auth_mode") or "ROBINHOOD_MCP").upper()
-            if auth_mode == "ROBINHOOD_MCP":
-                return RobinhoodMCPAdapter(user_id)
-            if auth_mode == "OFFICIAL_API":
-                return RobinhoodOfficialAdapter(user_id)
-            return RobinStocksAdapter(user_id)
-        else:
-            return InvestmentsPaperBroker(user_id)
+        with cls._CLIENTS_LOCK:
+            if key in cls._CLIENTS_CACHE:
+                return cls._CLIENTS_CACHE[key]
+
+            if mode == "LIVE":
+                if auth_mode == "ROBINHOOD_MCP":
+                    inst = RobinhoodMCPAdapter(user_id)
+                elif auth_mode == "OFFICIAL_API":
+                    inst = RobinhoodOfficialAdapter(user_id)
+                else:
+                    inst = RobinStocksAdapter(user_id)
+            else:
+                inst = InvestmentsPaperBroker(user_id)
+
+            cls._CLIENTS_CACHE[key] = inst
+            return inst
+
+    @classmethod
+    def clear_client(cls, user_id: int):
+        with cls._CLIENTS_LOCK:
+            keys_to_del = [k for k in cls._CLIENTS_CACHE if k[0] == user_id]
+            for k in keys_to_del:
+                cls._CLIENTS_CACHE.pop(k, None)

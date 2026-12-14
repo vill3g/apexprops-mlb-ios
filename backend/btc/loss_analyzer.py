@@ -93,9 +93,9 @@ class LossAnalyzer:
         side = str(trade.get("side", trade.get("direction", "YES"))).upper().strip()
         ticker = str(trade.get("ticker", "")).upper()
         
-        # Derive asset from ticker (e.g. KXBTC15M -> BTC, KXETH15M -> ETH)
+        # Derive asset from ticker (e.g. KXBTC15M -> BTC)
         asset = "BTC"
-        for a in ["BTC", "ETH", "SOL", "DOGE", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "GOLD"]:
+        for a in ["BTC", "SOL", "DOGE", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "GOLD"]:
             if a in ticker:
                 asset = a
                 break
@@ -142,7 +142,7 @@ class LossAnalyzer:
             severity = "HIGH"
         
         # 2. Choppy / Narrow Range Bound Diagnosis (asset-scaled)
-        elif (asset in ["BTC", "GOLD"] and 0 < atr < 50.0) or (asset == "ETH" and 0 < atr < 3.0) or (asset in ["SOL", "DOGE"] and 0 < atr < 0.20):
+        elif (asset in ["BTC", "GOLD"] and 0 < atr < 50.0) or (asset in ["SOL", "DOGE"] and 0 < atr < 0.20):
             category = "CHOPPY_RANGE_BOUND"
             summary = f"Low ATR volatility (${atr:.2f}) caused sideways chop without clear directional expansion"
             severity = "HIGH"
@@ -195,7 +195,71 @@ class LossAnalyzer:
                 self.recent_loss_categories = self.recent_loss_categories[-50:]
 
         logger.info(f"[LossAnalyzer] Loss Diagnosis for {ticker} ({side}): {category} -> {summary}")
+
+        # Asynchronously enhance diagnosis with Gemini 3.5 Lite Post-Mortem Forensics (Role 2)
+        self._async_gemini_forensics(trade_key, diagnosis, raw_features)
+
+        # Asynchronously trigger Claude 3.5 Sonnet Quant Loss Forensics (Background Strategic Loop)
+        try:
+            from backend.btc.claude_strategic_director import trigger_background_loss_forensics
+            trigger_background_loss_forensics(trade, market_snapshot or feats.get("snapshot"))
+        except Exception as e:
+            logger.debug(f"[LossAnalyzer] Claude forensics dispatch note: {e}")
+
         return diagnosis
+
+    def _async_gemini_forensics(self, trade_key: str, diagnosis: Dict[str, Any], raw_features: Dict[str, Any]):
+        # Optimization: bypassed redundant post-loss LLM call
+        import os
+        if os.environ.get("ENABLE_GEMINI_LOSS_ANALYZER", "0").strip() != "1":
+            return
+        """Runs Gemini 3.5 Flash-Lite post-mortem on settled loss in background thread."""
+        def _worker():
+            try:
+                import requests
+                from backend.btc.gemini_quota import order_keys, record_success, PRIMARY_GEMINI_KEYS
+                from backend.btc.gemini_15m_gate import get_gemini_api_key
+
+                keys = PRIMARY_GEMINI_KEYS if PRIMARY_GEMINI_KEYS else [get_gemini_api_key()]
+                keys_to_attempt = order_keys(keys, "gemini-3.5-flash-lite")
+                if not keys_to_attempt:
+                    return
+
+                prompt = f"""You are an algorithmic sentiment and trade outcome data summarizer providing educational post-mortem observations.
+Trade details:
+Asset: {diagnosis.get('asset')} | Ticker: {diagnosis.get('ticker')} | Side: {diagnosis.get('side')}
+Category: {diagnosis.get('category')} | Summary: {diagnosis.get('summary')}
+RSI at Entry: {diagnosis.get('rsi_at_entry')} | Min BB %b: {diagnosis.get('min_bb_b')} | CVD: {diagnosis.get('cvd_at_entry')}
+
+Return ONLY JSON:
+{{
+  "ai_post_mortem": "concise 1-sentence institutional diagnosis of the exact market trap",
+  "actionable_guard": "1 concrete trading rule to prevent this loss (e.g. Block NO bids when RSI < 35 on BTC for next 2 intervals)"
+}}"""
+                payload = {
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.1, "maxOutputTokens": 300, "responseMimeType": "application/json"}
+                }
+                for k in keys_to_attempt:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={k}"
+                    r = requests.post(url, json=payload, timeout=5.0)
+                    if r.status_code == 200:
+                        record_success(k, "gemini-3.5-flash-lite")
+                        data = r.json()
+                        text = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                        if "{" in text and "}" in text:
+                            text = text[text.find("{"):text.rfind("}") + 1]
+                        parsed = json.loads(text)
+                        with self._lock:
+                            if trade_key in self._diagnosed_cache:
+                                self._diagnosed_cache[trade_key]["ai_post_mortem"] = parsed.get("ai_post_mortem")
+                                self._diagnosed_cache[trade_key]["actionable_guard"] = parsed.get("actionable_guard")
+                        break
+            except Exception as e:
+                logger.debug(f"[LossAnalyzer] Gemini post-mortem skipped: {e}")
+
+        t = threading.Thread(target=_worker, daemon=True)
+        t.start()
 
     def calculate_regime_penalties(self, trades_history: List[Dict[str, Any]]) -> Dict[str, Any]:
         """

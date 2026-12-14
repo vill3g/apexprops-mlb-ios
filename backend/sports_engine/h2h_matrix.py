@@ -247,25 +247,36 @@ class HeadToHeadEngine:
     """
 
     @classmethod
-    def get_h2h_stats(cls, participant_a: str, participant_b: str) -> Optional[Dict[str, Any]]:
+    def get_h2h_stats(cls, participant_a: str, participant_b: str, sport: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Look up verified historical head-to-head records between two competitors."""
         if not participant_a or not participant_b:
             return None
 
+        req_sport = (sport or "").upper().strip()
+
         # Try direct key
         key = _build_h2h_key(participant_a, participant_b)
         if key in _H2H_DATABASE:
-            return dict(_H2H_DATABASE[key])
+            rec = dict(_H2H_DATABASE[key])
+            if not req_sport or req_sport == "SPORTS" or str(rec.get("sport", "")).upper() in (req_sport, ""):
+                return rec
 
-        # Partial token match fallback
-        toks_a = set(_normalize_name(participant_a).split())
-        toks_b = set(_normalize_name(participant_b).split())
+        # Partial token match fallback (excluding generic city/club stopwords)
+        _STOPWORDS = {"new", "los", "san", "st", "fc", "sc", "cf", "ac", "city", "united", "real", "club", "sporting", "atletico", "inter", "bay", "red", "blue", "white", "golden", "north", "south", "east", "west", "state", "university", "college", "the"}
+        toks_a = {t for t in _normalize_name(participant_a).split() if len(t) >= 3 and t not in _STOPWORDS}
+        toks_b = {t for t in _normalize_name(participant_b).split() if len(t) >= 3 and t not in _STOPWORDS}
+        if not toks_a or not toks_b:
+            return None
 
         for db_key, data in _H2H_DATABASE.items():
+            if req_sport and req_sport != "SPORTS":
+                db_sp = str(data.get("sport") or "").upper()
+                if db_sp and db_sp != req_sport and not (req_sport in ("SOC", "SOCCER") and db_sp in ("SOC", "SOCCER", "EPL", "MLS", "UCL", "LALIGA", "BUNDESLIGA", "SERIEA")):
+                    continue
             parts = db_key.split("::")
             if len(parts) == 2:
-                db_a = set(parts[0].split())
-                db_b = set(parts[1].split())
+                db_a = {t for t in parts[0].split() if len(t) >= 3 and t not in _STOPWORDS}
+                db_b = {t for t in parts[1].split() if len(t) >= 3 and t not in _STOPWORDS}
                 if (toks_a & db_a and toks_b & db_b) or (toks_a & db_b and toks_b & db_a):
                     return dict(data)
 
@@ -287,7 +298,7 @@ class HeadToHeadEngine:
         """
         s = (sport or "SPORTS").upper()
         m_type = (market_type or "MONEYLINE").upper()
-        h2h = cls.get_h2h_stats(team_a, team_b)
+        h2h = cls.get_h2h_stats(team_a, team_b, sport=s)
 
         if not h2h:
             # Baseline when teams have no extensive recent direct history
@@ -305,11 +316,15 @@ class HeadToHeadEngine:
         total_delta = 0.0
         catalysts: List[str] = []
 
+        _STOPWORDS = {"new", "los", "san", "st", "fc", "sc", "cf", "ac", "city", "united", "real", "club", "sporting", "atletico", "inter", "bay", "red", "blue", "white", "golden", "north", "south", "east", "west", "state", "university", "college", "the"}
         norm_target = _normalize_name(target_team)
         norm_a = _normalize_name(h2h.get("team_a") or h2h.get("player_a") or h2h.get("fighter_a", ""))
         norm_b = _normalize_name(h2h.get("team_b") or h2h.get("player_b") or h2h.get("fighter_b", ""))
 
-        is_target_a = bool(set(norm_target.split()) & set(norm_a.split()))
+        target_toks = {t for t in norm_target.split() if len(t) >= 3 and t not in _STOPWORDS} or set(norm_target.split())
+        a_toks = {t for t in norm_a.split() if len(t) >= 3 and t not in _STOPWORDS} or set(norm_a.split())
+        b_toks = {t for t in norm_b.split() if len(t) >= 3 and t not in _STOPWORDS} or set(norm_b.split())
+        is_target_a = len(target_toks & a_toks) >= len(target_toks & b_toks) and bool(target_toks & a_toks)
         wins_target = h2h.get("wins_a" if is_target_a else "wins_b", 0)
         wins_opp = h2h.get("wins_b" if is_target_a else "wins_a", 0)
 

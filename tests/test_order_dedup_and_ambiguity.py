@@ -87,6 +87,7 @@ def _live_trader(post_side_effect, positions_before=0.0, positions_after=0.0, or
     """A KalshiTrader whose network calls are all mocked. Positions: first call returns
     `positions_before` YES contracts on TICKER, later calls return `positions_after`."""
     kt = KalshiTrader()
+    kt._is_global_singleton = False
     close = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
     market = {"ticker": TICKER, "close_time": close, "yes_ask": 0.50, "no_ask": 0.52}
     kt.get_active_15m_market = MagicMock(return_value=market)

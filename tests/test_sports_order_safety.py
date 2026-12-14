@@ -56,7 +56,7 @@ def _run(user, picks, kt):
     today = datetime.now(_ET).date()
     with patch("backend.btc.kalshi_trader.get_authenticated_trader_for_user", return_value=kt), \
          patch.object(sx, "_generate_kalshi_market",
-                      side_effect=lambda pred, require_today=True, **kwargs: (pred["_ticker"], 0.50, "Team A to win", {})), \
+                      side_effect=lambda pred, require_today=True, **kwargs: (pred["_ticker"], 0.65, "Team A to win", {})), \
          patch.object(sx, "extract_sports_event_date_and_time", return_value=(today, datetime.now(_ET).timestamp() + 1800.0)):
         sx.SportsBridgeExecutor.__new__(sx.SportsBridgeExecutor)._process_user(user, picks)
 
@@ -147,8 +147,8 @@ def test_paper_sports_entry_deducts_the_fee():
     ticker = f"KXNFLGAME-{uuid.uuid4().hex[:6].upper()}-G"
     with patch.object(sx, "deduct_user_paper_balance", return_value=True) as deduct:
         _run(user, [_pick(ticker)], _kt([]))
-    n, _ = sx._size_sports_order(10.0, 0.50)
-    assert deduct.call_args.args[1] == pytest.approx(round(0.50 * n + kalshi_order_fee(0.50, n), 2))
+    n, _ = sx._size_sports_order(10.0, 0.65)
+    assert deduct.call_args.args[1] == pytest.approx(round(0.65 * n + kalshi_order_fee(0.65, n), 2))
 
 
 # ── 4. settle once ───────────────────────────────────────────────────────────

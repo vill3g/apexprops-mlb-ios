@@ -105,6 +105,8 @@ def shin_devig(over_odds: float, under_odds: float) -> Tuple[float, float, float
     sum_beta = beta1 + beta2
     margin = round((sum_beta - 1.0) * 100, 2)
 
+    if sum_beta <= 0.0:
+        return 0.5, 0.5, 0.0, 0.0
     if sum_beta <= 1.0:
         return beta1 / sum_beta, beta2 / sum_beta, 0.0, margin
 
@@ -136,6 +138,81 @@ def shin_devig(over_odds: float, under_odds: float) -> Tuple[float, float, float
         fair_under /= tot
 
     return fair_over, fair_under, round(best_z, 4), margin
+
+
+def _to_prob(val: Any) -> Optional[float]:
+    if val is None:
+        return None
+    try:
+        v = float(val)
+    except (ValueError, TypeError):
+        return None
+    if v > 1.0:
+        v /= 100.0
+    if 0.0 < v < 1.0:
+        return v
+    return None
+
+
+def _solve_power_devig_probs(p1: float, p2: float) -> Tuple[float, float]:
+    """Solves p1^k + p2^k = 1.0 for two raw implied probabilities in (0, 1)."""
+    if p1 + p2 <= 1.0:
+        tot = p1 + p2
+        return (p1 / tot, p2 / tot) if tot > 0 else (0.5, 0.5)
+    low, high = 1.0, 6.0
+    for _ in range(35):
+        mid = (low + high) / 2.0
+        if (p1 ** mid) + (p2 ** mid) > 1.0:
+            low = mid
+        else:
+            high = mid
+    k = (low + high) / 2.0
+    f1, f2 = p1 ** k, p2 ** k
+    norm = f1 + f2
+    return (f1 / norm, f2 / norm) if norm > 0 else (0.5, 0.5)
+
+
+def devig_kalshi_two_way(
+    yes_ask: Any,
+    no_ask: Any,
+    yes_bid: Any = None,
+    no_bid: Any = None,
+    side: str = "YES",
+) -> Tuple[Optional[float], float]:
+    """
+    Removes vig/overround from a two-way Kalshi binary market using power devig.
+    Prefers bid-ask midpoints when both bids are strictly positive (> 0);
+    otherwise devigs (yes_ask, no_ask) directly. Never inflates above ask.
+    Returns (fair_side_prob in [0, 1] or None, ask_overround).
+    """
+    ya = _to_prob(yes_ask)
+    na = _to_prob(no_ask)
+    yb = _to_prob(yes_bid)
+    nb = _to_prob(no_bid)
+
+    overround = round((ya + na) - 1.0, 4) if (ya is not None and na is not None) else 0.0
+
+    p_yes_raw: Optional[float] = None
+    p_no_raw: Optional[float] = None
+    if yb is not None and ya is not None and nb is not None and na is not None and ya >= yb and na >= nb:
+        p_yes_raw = (yb + ya) / 2.0
+        p_no_raw = (nb + na) / 2.0
+    elif ya is not None and na is not None:
+        p_yes_raw = ya
+        p_no_raw = na
+    elif ya is not None and yb is not None and ya >= yb:
+        p_yes_raw = (yb + ya) / 2.0
+        p_no_raw = 1.0 - p_yes_raw
+    elif na is not None and nb is not None and na >= nb:
+        p_no_raw = (nb + na) / 2.0
+        p_yes_raw = 1.0 - p_no_raw
+
+    if p_yes_raw is None or p_no_raw is None or (p_yes_raw + p_no_raw) <= 0.0:
+        return None, overround
+
+    fair_yes, fair_no = _solve_power_devig_probs(p_yes_raw, p_no_raw)
+    fair_side = fair_no if str(side or "YES").upper() == "NO" else fair_yes
+    return round(fair_side, 4), overround
 
 
 def calculate_kelly_criterion(

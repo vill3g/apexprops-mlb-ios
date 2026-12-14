@@ -264,7 +264,7 @@ class TestTier1UniverseBothBackendPersistence:
         )
         assert r1.status_code == 200
         u1 = get_user_by_id(ephemeral_user["id"])
-        assert u1["trading_universe"] == "FINANCIAL"
+        assert u1["trading_universe"] == "CRYPTO"
 
         # 2. SPORTS
         r2 = api_client.post(
@@ -309,7 +309,7 @@ class TestTier1UniverseBothDashboardStats:
         resp = api_client.get("/api/auth/dashboard_stats", headers=ephemeral_user["headers"])
         assert resp.status_code == 200
         data = resp.json()
-        assert data.get("trading_universe") in ("FINANCIAL", "BOTH", "ALL", "SPORTS")
+        assert data.get("trading_universe") in ("CRYPTO", "BOTH", "ALL", "SPORTS")
 
     def test_dashboard_stats_returns_sports(self, api_client, ephemeral_user):
         """R2: User configured for SPORTS returns trading_universe='SPORTS'."""

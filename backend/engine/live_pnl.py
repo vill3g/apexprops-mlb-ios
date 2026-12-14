@@ -1,6 +1,8 @@
+import json
 import logging
+import math
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("live_pnl")
 
@@ -70,8 +72,6 @@ def _calculate_parlay_synthetic_quotes(kt, legs: list, target_tk: str) -> tuple:
         if (now - c_ts) < 5.0:
             return c_data
 
-    import requests as _req
-
     leg_tickers = [
         leg.get("market_ticker")
         for leg in legs
@@ -81,30 +81,69 @@ def _calculate_parlay_synthetic_quotes(kt, legs: list, target_tk: str) -> tuple:
         return (0.0, 1.0, "open", {})
 
     mkt_map = {}
-    for i in range(0, len(leg_tickers), 100):
-        chunk = leg_tickers[i:i + 100]
-        try:
-            resp = _req.get(
-                "https://api.elections.kalshi.com/trade-api/v2/markets",
-                params={"tickers": ",".join(chunk), "limit": 200},
-                timeout=6,
-            )
-            if resp.status_code == 200:
-                for m in resp.json().get("markets", []):
-                    tk = m.get("ticker")
-                    if tk:
-                        mkt_map[tk] = m
-        except Exception as e:
-            logger.debug(f"[LivePnL] Batch leg fetch failed: {e}")
+    cache = None
+    try:
+        from backend.engine.kalshi_market_cache import get_market_cache_instance
+        cache = get_market_cache_instance()
+    except Exception as e:
+        logger.debug(f"[LivePnL] Could not get KalshiMarketCache for parlay: {e}")
 
-    # Fallback for any missing leg ticker
+    for lt in leg_tickers:
+        m = cache.get_market(lt) if cache else None
+        if m:
+            mkt_map[lt] = dict(m)
+        else:
+            if cache and hasattr(cache, "enqueue_prefetch"):
+                cache.enqueue_prefetch(lt)
+
+    # Refresh live orderbook quotes directly from Kalshi REST API so in-play leg odds update every 5s
+    try:
+        import requests
+        for lt in leg_tickers:
+            try:
+                rl = requests.get(f"https://external-api.kalshi.com/trade-api/v2/markets/{lt}", timeout=1.5)
+                if rl.status_code == 200:
+                    rm = rl.json().get("market") or {}
+                    if rm:
+                        base_m = mkt_map.get(lt) or {}
+                        base_m.update(rm)
+                        mkt_map[lt] = base_m
+                        # Also update cache in-memory if available
+                        if cache and hasattr(cache, "_markets"):
+                            yb_d = _extract_leg_price_dollars(rm, "yes_bid")
+                            ya_d = _extract_leg_price_dollars(rm, "yes_ask")
+                            nb_d = _extract_leg_price_dollars(rm, "no_bid")
+                            na_d = _extract_leg_price_dollars(rm, "no_ask")
+                            lp_d = _extract_leg_price_dollars(rm, "last_price")
+                            with cache._lock:
+                                cm = cache._markets.get(lt)
+                                if cm:
+                                    if yb_d > 0 or ya_d > 0:
+                                        cm["yes_bid"] = yb_d
+                                        cm["yes_ask"] = ya_d
+                                    if nb_d > 0 or na_d > 0:
+                                        cm["no_bid"] = nb_d
+                                        cm["no_ask"] = na_d
+                                    if lp_d > 0:
+                                        cm["last_price"] = lp_d
+                                    if rm.get("status"):
+                                        cm["status"] = rm["status"]
+                                    if rm.get("result") is not None:
+                                        cm["result"] = rm["result"]
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    # In-memory quote fallback for any missing leg ticker (non-blocking)
     for lt in leg_tickers:
         if lt not in mkt_map and kt is not None:
             try:
-                lq = kt.get_market_quote(lt)
-                lm = lq.get("market")
-                if lm:
-                    mkt_map[lt] = lm
+                # Fast in-memory check without network calls
+                from backend.btc.kalshi_ws import get_market_cache
+                cached_ws = get_market_cache(lt)
+                if cached_ws:
+                    mkt_map[lt] = cached_ws
             except Exception:
                 pass
 
@@ -192,9 +231,13 @@ def _calculate_parlay_synthetic_quotes(kt, legs: list, target_tk: str) -> tuple:
 
         leg_mid = 0.5 * (leg_bid + leg_ask) if (leg_bid > 0 and leg_ask > 0) else (leg_bid or leg_ask or 0.5)
         ev_tk = lm.get("event_ticker") or lt
-        game_key = re.sub(r"^KX[A-Z0-9]+-", "", ev_tk)
-        if len(game_key) > 12:
-            game_key = game_key[:12]
+        m_gk = re.search(r"-(\d{2}[A-Z]{3}\d{2}[A-Z0-9]+)", str(ev_tk).upper())
+        if m_gk:
+            game_key = m_gk.group(1)
+        else:
+            game_key = re.sub(r"^KX[A-Z0-9]+-", "", str(ev_tk).upper())
+            if len(game_key) > 16:
+                game_key = game_key[:16]
 
         game_groups.setdefault(game_key, []).append((leg_bid, leg_mid, leg_ask))
         leg_details.append({
@@ -228,14 +271,13 @@ def _calculate_parlay_synthetic_quotes(kt, legs: list, target_tk: str) -> tuple:
         for gk, probs in game_groups.items():
             probs_sorted = sorted(probs, key=lambda x: x[1])
             p_b, p_mid, p_a = probs_sorted[0]
-            # Primary bottleneck leg in this game uses fair mid/ask blend
-            game_mark = 0.35 * p_mid + 0.65 * p_a
+            # Primary leg in this game uses live fair midpoint
+            game_mark = p_mid
             game_ask = p_a
-            # Secondary correlated legs in the same game apply conditional residual factor
+            # Secondary correlated legs in the same game (SGP) apply conditional residual factor
             for sb, smid, sa in probs_sorted[1:]:
-                leg_fair = 0.35 * smid + 0.65 * sa
-                game_mark *= (leg_fair ** 0.20)
-                game_ask *= (sa ** 0.25)
+                game_mark *= (smid ** 0.75)
+                game_ask *= (sa ** 0.75)
             synth_mark *= game_mark
             synth_ask *= game_ask
 
@@ -246,6 +288,37 @@ def _calculate_parlay_synthetic_quotes(kt, legs: list, target_tk: str) -> tuple:
     if target_tk:
         _parlay_quote_cache[target_tk] = (now, res)
     return res
+
+
+def _extract_trade_mve_legs(trade: Dict[str, Any], raw_mkt: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Extracts MVE selected legs from cached market data or trade metadata."""
+    if isinstance(raw_mkt, dict):
+        legs = raw_mkt.get("mve_selected_legs")
+        if isinstance(legs, list) and legs:
+            return legs
+    for field in ("mve_selected_legs", "legs", "ml_reasoning", "raw_json"):
+        val = trade.get(field)
+        if not val:
+            continue
+        if isinstance(val, list):
+            if val and isinstance(val[0], dict) and val[0].get("market_ticker"):
+                return val
+        elif isinstance(val, dict):
+            legs = val.get("mve_selected_legs") or val.get("legs")
+            if isinstance(legs, list) and legs:
+                return legs
+        elif isinstance(val, str):
+            try:
+                parsed = json.loads(val)
+                if isinstance(parsed, dict):
+                    legs = parsed.get("mve_selected_legs") or parsed.get("legs")
+                    if isinstance(legs, list) and legs:
+                        return legs
+                elif isinstance(parsed, list) and parsed and isinstance(parsed[0], dict) and parsed[0].get("market_ticker"):
+                    return parsed
+            except Exception:
+                pass
+    return []
 
 
 def resolve_sports_market(trade: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -277,55 +350,120 @@ def resolve_sports_market(trade: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             if m:
                 return m
 
-    # 2b. Direct API quote lookup fallback & synthetic parlay leg pricing (especially for KXMVECROSSCATEGORY combo markets)
+    # 2b. In-memory quote lookup fallback & synthetic parlay leg pricing (especially for KXMVECROSSCATEGORY combo markets)
     target_tk = market_ticker or tk
     if target_tk and ("KXMVE" in target_tk or "KXMVECROSSCATEGORY" in target_tk):
         try:
-            from backend.btc.kalshi_trader import KalshiTrader
-            kt = KalshiTrader()
-            q = kt.get_market_quote(target_tk)
-            raw_mkt = (q or {}).get("market", {})
+            raw_mkt = cache.get_market(target_tk) if cache else {}
             if not raw_mkt:
-                import requests as _req
-                r = _req.get(f"https://api.elections.kalshi.com/trade-api/v2/markets/{target_tk}", timeout=5)
-                if r.status_code == 200:
-                    raw_mkt = r.json().get("market") or {}
+                # Enqueue missing combo market for asynchronous background prefetching
+                if cache and hasattr(cache, "enqueue_prefetch"):
+                    cache.enqueue_prefetch(target_tk)
+                try:
+                    from backend.btc.kalshi_ws import get_market_cache
+                    raw_mkt = get_market_cache(target_tk) or {}
+                except Exception:
+                    raw_mkt = {}
 
-            if raw_mkt or q:
-                legs = raw_mkt.get("mve_selected_legs") or []
-
-                raw_yes_bid = float((q or {}).get("yes_bid") or 0.0) / 100.0 if float((q or {}).get("yes_bid") or 0.0) > 1.0 else float((q or {}).get("yes_bid") or 0.0)
-                raw_yes_ask = float((q or {}).get("yes_ask") or 0.0) / 100.0 if float((q or {}).get("yes_ask") or 0.0) > 1.0 else float((q or {}).get("yes_ask") or 0.0)
-                raw_no_bid = float((q or {}).get("no_bid") or 0.0) / 100.0 if float((q or {}).get("no_bid") or 0.0) > 1.0 else float((q or {}).get("no_bid") or 0.0)
-                raw_no_ask = float((q or {}).get("no_ask") or 0.0) / 100.0 if float((q or {}).get("no_ask") or 0.0) > 1.0 else float((q or {}).get("no_ask") or 0.0)
-                raw_last = float((q or {}).get("last_price") or 0.0) / 100.0 if float((q or {}).get("last_price") or 0.0) > 1.0 else float((q or {}).get("last_price") or 0.0)
+            q = raw_mkt or {}
+            legs = _extract_trade_mve_legs(trade, q)
+            if not legs:
+                try:
+                    import requests
+                    r_combo = requests.get(f"https://external-api.kalshi.com/trade-api/v2/markets/{target_tk}", timeout=2.0)
+                    if r_combo.status_code == 200:
+                        rm_combo = r_combo.json().get("market") or {}
+                        if rm_combo:
+                            q = dict(q)
+                            q.update(rm_combo)
+                            raw_mkt = q
+                            legs = _extract_trade_mve_legs(trade, q)
+                            if cache and hasattr(cache, "_markets"):
+                                with cache._lock:
+                                    cache._markets[target_tk] = q
+                except Exception:
+                    pass
+            if raw_mkt or legs:
+                raw_yes_bid = float(q.get("yes_bid") or 0.0) / 100.0 if float(q.get("yes_bid") or 0.0) > 1.0 else float(q.get("yes_bid") or 0.0)
+                raw_yes_ask = float(q.get("yes_ask") or 0.0) / 100.0 if float(q.get("yes_ask") or 0.0) > 1.0 else float(q.get("yes_ask") or 0.0)
+                raw_no_bid = float(q.get("no_bid") or 0.0) / 100.0 if float(q.get("no_bid") or 0.0) > 1.0 else float(q.get("no_bid") or 0.0)
+                raw_no_ask = float(q.get("no_ask") or 0.0) / 100.0 if float(q.get("no_ask") or 0.0) > 1.0 else float(q.get("no_ask") or 0.0)
+                raw_last = float(q.get("last_price") or 0.0) / 100.0 if float(q.get("last_price") or 0.0) > 1.0 else float(q.get("last_price") or 0.0)
+                raw_result = str(q.get("result") or "").lower().strip()
+                raw_status = str(q.get("status") or "open").lower().strip()
 
                 leg_stats = {}
-                # If this is a parlay/combo with underlying legs and no real market-maker bid on Kalshi (bid=0, ask=1.00),
-                # compute synthetic fair-value live bid/ask from the underlying leg quotes!
-                if legs and (raw_yes_bid <= 0.0 or raw_yes_ask >= 0.99):
-                    synth_res = _calculate_parlay_synthetic_quotes(kt, legs, target_tk)
-                    synth_bid, synth_ask, synth_status = synth_res[0], synth_res[1], synth_res[2]
+                synth_mark = 0.0
+                synth_ask = 1.0
+                synth_status = "open"
+                if legs:
+                    synth_res = _calculate_parlay_synthetic_quotes(None, legs, target_tk)
+                    synth_mark = float(synth_res[0] or 0.0)
+                    synth_ask = float(synth_res[1] or 1.0)
+                    synth_status = synth_res[2]
                     leg_stats = synth_res[3] if len(synth_res) > 3 else {}
-                    yes_bid_val = synth_bid
+
+                # Check if any underlying leg is currently LIVE or FINAL using the live scoreboard tracker
+                has_live_or_settled_leg = bool(leg_stats.get("legs_won", 0) > 0 or leg_stats.get("legs_lost", 0) > 0)
+                if not has_live_or_settled_leg and legs:
+                    try:
+                        from backend.sports_engine.live_game_tracker import fetch_live_game_tracker
+                        tracker = fetch_live_game_tracker()
+                        for _lg in legs:
+                            _lt = str(_lg.get("market_ticker") or _lg.get("event_ticker") or "").upper()
+                            _m_code = re.search(r'-2\d[A-Z]{3}\d{2}([A-Z]{4,10})', _lt)
+                            if _m_code:
+                                _cp = _m_code.group(1).lower()
+                                _gi = tracker.get(f"code:{_cp}")
+                                if _gi and (_gi.get("is_live") or _gi.get("is_final")):
+                                    has_live_or_settled_leg = True
+                                    break
+                    except Exception:
+                        pass
+
+                # 1) Settled combo market or definitively settled parlay legs -> 1.0 (won) or 0.0 (lost).
+                # 2) If any leg is in-play or settled and Kalshi's combo quote is unquoted (bid=0, ask=1.00),
+                #    use the live synthetic parlay mark from real-time Kalshi leg orderbooks!
+                # 3) Strictly pre-game combos keep entry price ($0.00 PnL) until kickoff.
+                if raw_result in ("yes", "no"):
+                    yes_bid_val = 1.0 if raw_result == "yes" else 0.0
+                    yes_ask_val = yes_bid_val
+                    no_bid_val = 1.0 - yes_bid_val
+                    no_ask_val = no_bid_val
+                    last_val = yes_bid_val
+                    mkt_status = "closed"
+                    mkt_result = raw_result
+                elif synth_status == "lost":
+                    yes_bid_val, yes_ask_val, no_bid_val, no_ask_val, last_val = 0.0, 0.0, 1.0, 1.0, 0.0
+                    mkt_status = "closed"
+                    mkt_result = "no"
+                elif synth_status == "won":
+                    yes_bid_val, yes_ask_val, no_bid_val, no_ask_val, last_val = 1.0, 1.0, 0.0, 0.0, 1.0
+                    mkt_status = "closed"
+                    mkt_result = "yes"
+                elif has_live_or_settled_leg and synth_mark > 0.0 and raw_yes_bid <= 0.01:
+                    yes_bid_val = synth_mark
                     yes_ask_val = synth_ask
-                    no_bid_val = round(1.0 - synth_ask, 4) if synth_ask > 0 else 0.0
-                    no_ask_val = round(1.0 - synth_bid, 4) if synth_bid > 0 else 1.0
-                    last_val = synth_bid
-                    mkt_status = "closed" if synth_status in ("won", "lost") else "open"
+                    no_bid_val = round(max(0.0, 1.0 - synth_ask), 4)
+                    no_ask_val = round(max(0.0, 1.0 - synth_mark), 4)
+                    last_val = synth_mark
+                    mkt_status = "open" if raw_status in ("", "active", "open") else raw_status
+                    mkt_result = ""
                 else:
+                    entry_fallback = float(trade.get("entry_price") or 0.0)
                     yes_bid_val = raw_yes_bid
-                    yes_ask_val = raw_yes_ask
+                    yes_ask_val = raw_yes_ask if raw_mkt else 1.0
                     no_bid_val = raw_no_bid
-                    no_ask_val = raw_no_ask
-                    last_val = raw_last
-                    mkt_status = "open"
+                    no_ask_val = raw_no_ask if raw_mkt else 1.0
+                    last_val = raw_last if raw_mkt else entry_fallback
+                    mkt_status = "open" if raw_status in ("", "active", "open") else raw_status
+                    mkt_result = ""
 
                 clean_title = trade.get("predicted_team") or trade.get("title") or "Combo Market"
                 if legs and len(legs) >= 2 and (len(str(clean_title)) > 60 or str(clean_title).lower().startswith("yes ") or str(clean_title).lower().startswith("no ")):
                     clean_title = f"{len(legs)}-Leg Master Combo"
 
-                mkt_obj = {
+                return {
                     "ticker": target_tk,
                     "title": clean_title,
                     "yes_bid": yes_bid_val,
@@ -334,15 +472,10 @@ def resolve_sports_market(trade: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                     "no_ask": no_ask_val,
                     "last_price": last_val,
                     "status": mkt_status,
+                    "result": mkt_result,
                     "is_parlay": bool(legs),
                     "mve_leg_stats": leg_stats,
                 }
-                if cache:
-                    try:
-                        cache._markets[target_tk] = mkt_obj
-                    except Exception:
-                        pass
-                return mkt_obj
         except Exception as e:
             logger.debug(f"[LivePnL] Direct quote lookup failed for {target_tk}: {e}")
 
@@ -395,23 +528,37 @@ def annotate_trade_live_pnl(trade: Dict[str, Any]) -> Dict[str, Any]:
             side = str(t.get("side") or "YES").upper()
 
             if m:
+                m_res = str(m.get("result") or "").lower().strip()
+                m_stat = str(m.get("status") or "").lower().strip()
                 bid = float(m.get("yes_bid", 0.0) if side == "YES" else m.get("no_bid", 0.0))
                 ask = float(m.get("yes_ask", 0.0) if side == "YES" else m.get("no_ask", 0.0))
                 last = float(m.get("last_price", 0.0))
                 if side == "NO" and last > 0:
                     last = round(1.0 - last, 4)
 
-                if bid > 0:
+                # Guard against degenerate 0c/1c-to-99c/100c empty-book spreads
+                has_real_bid = bid > 0.0 and not (bid <= 0.01 and ask >= 0.99 and 0.02 < last < 0.98)
+
+                if m_res in ("yes", "no"):
+                    mark_price = 1.0 if (m_res == side.lower()) else 0.0
+                elif m_stat in ("determined", "settled", "closed", "finalized") and (bid >= 0.98 or ask <= 0.02):
+                    mark_price = 1.0 if bid >= 0.98 else 0.0
+                elif has_real_bid:
                     mark_price = bid
-                elif ask > 0.05:
-                    mark_price = max(0.01, round(ask - 0.03, 4))
-                elif last > 0:
+                elif 0.0 < last < 1.0:
                     mark_price = last
+                elif 0.0 < ask <= 0.02 and bid == 0.0:
+                    mark_price = 0.0
                 else:
                     mark_price = entry
 
-                live_pnl = round((mark_price - entry) * count, 2)
-                live_pnl_pct = round(((mark_price - entry) / entry) * 100.0, 2) if entry > 0 else 0.0
+                raw_cost = t.get("cost")
+                try:
+                    cost_basis = float(raw_cost) if (raw_cost is not None and float(raw_cost) > 0) else (entry * count)
+                except (ValueError, TypeError):
+                    cost_basis = entry * count
+                live_pnl = round((mark_price * count) - cost_basis, 2)
+                live_pnl_pct = round((live_pnl / cost_basis) * 100.0, 2) if cost_basis > 0 else 0.0
 
                 t["live_pnl"] = live_pnl
                 t["live_pnl_pct"] = live_pnl_pct
@@ -439,54 +586,166 @@ def annotate_trade_live_pnl(trade: Dict[str, Any]) -> Dict[str, Any]:
                 t["exit_bid"] = float(t.get("exit_bid") or entry)
                 t["exit_price"] = None
         else:
-            # Financial (crypto/forex) or investment contracts
+            # Equities/options live in the Investments desk and do not map to Kalshi/crypto tickers
+            _tk_up = str(t.get("ticker") or "").upper().strip()
+            _id_str = str(t.get("id") or "")
+            _asset_up = str(t.get("asset") or "").upper().strip()
+            if _asset_up in ("INVESTMENTS", "STOCK", "OPTION", "EQUITY") or _id_str.startswith("RH-") or _tk_up.startswith("RH-"):
+                entry = float(t.get("entry_price") or 0.0)
+                count = float(t.get("count") or 1)
+                mark_price = float(t.get("cur_price") or t.get("current_price") or entry)
+                live_pnl = round((mark_price - entry) * count, 2) if entry > 0 else float(t.get("live_pnl") or 0.0)
+                live_pnl_pct = round(((mark_price - entry) / entry) * 100.0, 2) if entry > 0 else float(t.get("live_pnl_pct") or 0.0)
+                t["live_pnl"] = live_pnl
+                t["live_pnl_pct"] = live_pnl_pct
+                t["live_pnl_percent"] = live_pnl_pct
+                t["cur_price"] = mark_price
+                t["current_bid"] = mark_price
+                t["current_price"] = mark_price
+                t["exit_bid"] = mark_price
+                t["exit_price"] = None
+                return t
+            # Financial (crypto/forex) contracts
             entry = float(t.get("entry_price") or 0.5)
             count = float(t.get("count") or 1)
             side = str(t.get("side") or "YES").upper()
             tk = str(t.get("ticker") or "").strip()
+            is_yes = (side == "YES")
 
             mark_price = None
+            m = None
             if tk:
                 try:
-                    from backend.btc.kalshi_trader import KalshiTrader
-                    kt = KalshiTrader()
-                    quote = kt.get_market_quote(tk)
-                    if quote and quote.get("success"):
-                        yb = float(quote.get("yes_bid") or 0.0)
-                        nb = float(quote.get("no_bid") or 0.0)
-                        ya = float(quote.get("yes_ask") or 0.0)
-                        na = float(quote.get("no_ask") or 0.0)
-                        lp = float(quote.get("last_price") or 0.0)
-                        if side == "YES":
-                            if yb > 0:
-                                mark_price = yb
-                            elif na > 0 and (1.0 - na) > 0:
-                                mark_price = round(1.0 - na, 4)
-                            elif lp > 0:
-                                mark_price = lp
-                        else:  # NO
-                            if nb > 0:
-                                mark_price = nb
-                            elif ya > 0 and (1.0 - ya) > 0:
-                                mark_price = round(1.0 - ya, 4)
-                            elif lp > 0:
-                                mark_price = round(1.0 - lp, 4)
-                    else:
-                        # Check if finalized / determined via get_market_result
-                        res = kt.get_market_result(tk)
-                        if res and res.get("success"):
-                            outcome = str(res.get("result") or "").lower()
-                            if outcome in ("yes", "no"):
-                                is_winner = (outcome == side.lower())
-                                mark_price = 1.0 if is_winner else 0.0
+                    from backend.engine.kalshi_market_cache import get_market_cache_instance
+                    cache = get_market_cache_instance()
+                    m = cache.get_market(tk)
+                    if not m:
+                        cache.enqueue_prefetch(tk)
                 except Exception as e:
-                    logger.debug(f"[LivePnL] Financial quote resolution error for {tk}: {e}")
+                    logger.debug(f"[LivePnL] KalshiMarketCache lookup error for {tk}: {e}")
+                    cache = None
+
+                if not m:
+                    try:
+                        from backend.btc.kalshi_ws import get_market_cache
+                        m = get_market_cache(tk)
+                    except Exception:
+                        m = None
+
+                if not m:
+                    try:
+                        from backend.btc.kalshi_client import get_kalshi_market_by_ticker
+                        m = get_kalshi_market_by_ticker(tk)
+                    except Exception:
+                        m = None
+
+                if m:
+                    yb = float(m.get("yes_bid") or 0.0)
+                    nb = float(m.get("no_bid") or 0.0)
+                    ya = float(m.get("yes_ask") or 0.0)
+                    na = float(m.get("no_ask") or 0.0)
+                    lp = float(m.get("last_price") or 0.0)
+                    if yb > 1.0: yb /= 100.0
+                    if nb > 1.0: nb /= 100.0
+                    if ya > 1.0: ya /= 100.0
+                    if na > 1.0: na /= 100.0
+                    if lp > 1.0: lp /= 100.0
+
+                    # Derive opposite quotes if missing
+                    if nb <= 0.0 and 0.0 < ya < 1.0:
+                        nb = round(1.0 - ya, 4)
+                    if yb <= 0.0 and 0.0 < na < 1.0:
+                        yb = round(1.0 - na, 4)
+
+                    m_stat = str(m.get("status") or "").lower()
+                    m_res = str(m.get("result") or "").lower()
+                    if m_res in ("yes", "no"):
+                        mark_price = 1.0 if (m_res == side.lower()) else 0.0
+                    elif is_yes:
+                        if yb > 0:
+                            mark_price = yb
+                        elif na > 0 and (1.0 - na) > 0:
+                            mark_price = round(1.0 - na, 4)
+                        elif lp > 0:
+                            mark_price = lp
+                    else:  # NO
+                        if nb > 0:
+                            mark_price = nb
+                        elif ya > 0 and (1.0 - ya) > 0:
+                            mark_price = round(1.0 - ya, 4)
+                        elif lp > 0:
+                            mark_price = round(1.0 - lp, 4)
+
+            # Fallback Spot/Strike valuation ONLY when no real Kalshi orderbook quote (yes_bid/no_bid) is available.
+            # Never override a live Kalshi orderbook bid with a synthetic 99c floor!
+            if mark_price is None:
+                strike = None
+                for sk in ("strike", "strike_price", "floor_strike", "target_price"):
+                    sv = t.get(sk) or (m.get(sk) if m else None)
+                    if sv is not None:
+                        try:
+                            fsv = float(sv)
+                            if fsv > 0:
+                                strike = fsv
+                                break
+                        except (ValueError, TypeError):
+                            pass
+
+                spot = 0.0
+                asset = str(t.get("asset") or "").upper()
+                if not asset and tk:
+                    for a in ("BTC", "SOL", "GOLD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "NDQ", "DOGE"):
+                        if a in tk.upper():
+                            asset = a
+                            break
+                if not asset:
+                    asset = "BTC"
+
+                try:
+                    from backend.engine.multi_asset_fetcher import get_asset_ticker
+                    spot = float(get_asset_ticker(asset).get("price", 0.0) or 0.0)
+                except Exception:
+                    pass
+
+                if spot <= 0 and m:
+                    spot = float(m.get("target_price") or 0.0)
+
+                if spot > 0 and strike and strike > 0:
+                    diff = spot - strike
+                    is_itm = (is_yes and diff > 0) or (not is_yes and diff < 0)
+                    pct_diff = abs(diff) / strike
+
+                    sec_left = 300.0
+                    try:
+                        ct_str = (m.get("close_time") if m else None) or t.get("interval_close_time") or t.get("close_time")
+                        if ct_str:
+                            import datetime
+                            ct = datetime.datetime.fromisoformat(str(ct_str).replace("Z", "+00:00"))
+                            now_utc = datetime.datetime.now(datetime.timezone.utc)
+                            delta_sec = (ct - now_utc).total_seconds()
+                            if delta_sec > 0:
+                                sec_left = min(900.0, max(20.0, delta_sec))
+                    except Exception:
+                        pass
+
+                    time_multiplier = math.sqrt(900.0 / sec_left)
+                    k_sensitivity = 250.0 * time_multiplier
+                    modeled_prob = 1.0 / (1.0 + math.exp(-k_sensitivity * pct_diff))
+                    modeled_prob = max(0.01, min(0.99, modeled_prob))
+                    mark_price = modeled_prob if is_itm else (1.0 - modeled_prob)
 
             if mark_price is None:
                 mark_price = float(t.get("cur_price") or t.get("current_price") or entry)
 
-            live_pnl = round((mark_price - entry) * count, 2)
-            live_pnl_pct = round(((mark_price - entry) / entry) * 100.0, 2) if entry > 0 else 0.0
+            mark_price = round(max(0.01, min(0.99, mark_price)), 4)
+            # Match Kalshi Open PnL 1:1 by using fee-inclusive entry cost basis when available
+            raw_cost = t.get("cost")
+            try:
+                cost_basis = float(raw_cost) if (raw_cost is not None and float(raw_cost) > 0) else (entry * count)
+            except (ValueError, TypeError):
+                cost_basis = entry * count
+            live_pnl = round((mark_price * count) - cost_basis, 2)
+            live_pnl_pct = round((live_pnl / cost_basis) * 100.0, 2) if cost_basis > 0 else 0.0
 
             t["live_pnl"] = live_pnl
             t["live_pnl_pct"] = live_pnl_pct

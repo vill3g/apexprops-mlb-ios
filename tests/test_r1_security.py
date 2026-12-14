@@ -91,32 +91,32 @@ def test_sports_endpoints_unauthenticated_proxy_returns_401(client):
     proxy_headers = {"X-Forwarded-For": "203.0.113.195"}
 
     endpoints_to_test = [
-        ("GET", "/api/engine/sports/events"),
-        ("GET", "/api/engine/sports/predict?event_ticker=KXNFL-TEST"),
-        ("POST", "/api/engine/sports/predict?event_ticker=KXNFL-TEST"),
-        ("GET", "/api/engine/sports/execute?event_ticker=KXNFL-TEST"),
-        ("POST", "/api/engine/sports/execute?event_ticker=KXNFL-TEST"),
-        ("GET", "/api/engine/sports/combo?event_tickers=KXNFL-TEST"),
-        ("POST", "/api/engine/sports/combo?event_tickers=KXNFL-TEST"),
-        ("GET", "/api/engine/sports/combo/execute?event_tickers=KXNFL-TEST"),
-        ("POST", "/api/engine/sports/combo/execute?event_tickers=KXNFL-TEST"),
-        ("GET", "/api/engine/sports/trade/manual"),
-        ("POST", "/api/engine/sports/trade/manual"),
-        ("POST", "/api/engine/sports/slip/submit"),
+        ("GET", "/api/engine/sports/events", (401, 403)),
+        ("GET", "/api/engine/sports/predict?event_ticker=KXNFL-TEST", (401, 403)),
+        ("POST", "/api/engine/sports/predict?event_ticker=KXNFL-TEST", (401, 403)),
+        ("GET", "/api/engine/sports/execute?event_ticker=KXNFL-TEST", (405,)),
+        ("POST", "/api/engine/sports/execute?event_ticker=KXNFL-TEST", (401, 403)),
+        ("GET", "/api/engine/sports/combo?event_tickers=KXNFL-TEST", (405,)),
+        ("POST", "/api/engine/sports/combo?event_tickers=KXNFL-TEST", (401, 403)),
+        ("GET", "/api/engine/sports/combo/execute?event_tickers=KXNFL-TEST", (405,)),
+        ("POST", "/api/engine/sports/combo/execute?event_tickers=KXNFL-TEST", (401, 403)),
+        ("GET", "/api/engine/sports/trade/manual", (405,)),
+        ("POST", "/api/engine/sports/trade/manual", (401, 403)),
+        ("POST", "/api/engine/sports/slip/submit", (401, 403)),
     ]
 
-    for method, path in endpoints_to_test:
+    for method, path, expected_codes in endpoints_to_test:
         if method == "GET":
             res = client.get(path, headers=proxy_headers)
         else:
             res = client.post(path, json={}, headers=proxy_headers)
 
-        assert res.status_code in (401, 403), (
-            f"Endpoint {method} {path} should return 401/403 when called with X-Forwarded-For and no auth, "
+        assert res.status_code in expected_codes, (
+            f"Endpoint {method} {path} should return {expected_codes} when called with X-Forwarded-For and no auth, "
             f"got {res.status_code}: {res.text}"
         )
-        assert res.status_code == 401
-        assert res.json().get("detail") == "Login required."
+        if res.status_code != 405:
+            assert res.json().get("detail") == "Login required."
 
 
 def test_sports_endpoints_authenticated_proxy_succeeds(client, test_user):

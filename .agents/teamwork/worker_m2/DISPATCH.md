@@ -1,51 +1,80 @@
-## Dispatch: Worker M2 (Dedicated Dual Settings Menus in saas_dashboard.html)
+# Dispatch for Worker M2: Execution Engine, Settlement & TP/SL Restoration
 
-**Identity**: worker_m2
-**Working Directory**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m2
-**Parent Conversation ID**: 269a1b7a-33d9-4136-b7da-906e573af819
-**Original User Request**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
-**Project Plan**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\orchestrator_7\PROJECT.md
-**Survey 1 Report**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1\survey_report.md
-**Survey 3 Report**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3\survey_report.md
-**E2E Test Report**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\TEST_READY.md
+## Identity & Role
+- Agent: teamwork_worker
+- Role: Execution & Settlement Systems Engineer
+- Working directory: C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/worker_m2
 
-### Exclusive File Ownership
-- `static/saas_dashboard.html`
-- `static/css/mobile-polish.css`
-- `backend/database/models.py` (for `sports_trade_size_dollars` COALESCE fix)
+## Context & Inputs
+- Path to ORIGINAL_REQUEST.md: C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/ORIGINAL_REQUEST.md (MANDATORY: Read before starting)
+- Project Root: C:/Users/Vill3/Desktop/kalshi-ai-trader
+- Reference Survey Reports:
+  - C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/explorer_survey_1/handoff.md
+  - C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/explorer_survey_2/handoff.md
 
-### Mandatory Integrity Warning
-DO NOT CHEAT. All implementations must be genuine. DO NOT hardcode test results, create dummy/facade implementations, or circumvent the intended task. A teamwork_preview_auditor will independently verify your work. Integrity violations WILL be detected and your work WILL be rejected.
+## Write Ownership Boundaries
+You exclusively own and may edit these files:
+- `backend/saas_settler.py`
+- `backend/btc/auto_executor/remediations.py`
+- `backend/btc/auto_executor/stop_manager.py`
+- `backend/btc/tpsl_optimizer.py`
 
-### Objective
-Completely decouple the SaaS dashboard UI settings drawer into two dedicated, independently toggleable UI components: `#financialSettingsDrawer` and `#sportsSettingsDrawer` in `static/saas_dashboard.html`. Fix the unclosed `<div>` in Market Types, fix the `sportsActivePropsStr` ReferenceError in `saveUserConfig()`, synchronize the "BOTH" universe selector across both drawers, and ensure `sports_trade_size_dollars` is preserved on config updates.
+## Mandatory Integrity Warning
+DO NOT CHEAT. All implementations must be genuine. DO NOT hardcode test results, create dummy/facade implementations, or circumvent the intended task. A teamwork_auditor will independently verify your work. Integrity violations WILL be detected and your work WILL be rejected.
 
-### Specific Tasks
-1. Read `survey_report.md` from `explorer_survey_1` and `TEST_READY.md`.
-2. In `static/saas_dashboard.html`:
-   - Replace the single shared drawer `#settingsDrawer` with two distinct drawers:
-     - `#financialSettingsDrawer`: Dedicated to Financials (crypto/forex assets, trading style, signal source, stop loss, take profit, trailing stop, dynamic ATR, multi-entry DCA, ML hyperparameters, wallet transfer, Kalshi API keys).
-     - `#sportsSettingsDrawer`: Dedicated to Sports (7 sports leagues, 5 market types, 9 player props, sports trade size, Kelly toggle, price corridor min/max, mid-game TP, risk caps, AI confidence slider, AI edge slider).
-   - In `#sportsSettingsDrawer`, fix the unclosed `<div>` in the Market Types section (line ~7502) so the DOM tree parses with 100% tag balance.
-   - Remove obsolete universe pills ("Show settings for: Financials Menu / Sports Menu").
-   - Include the 3-button Auto-Trading Universe segmented selector (`[ Crypto ] [ Sports ] [ Both ]`) in BOTH drawers, with clear labels and badges.
-3. In `static/saas_dashboard.html` scripts:
-   - Update `openSettings(universe)`: Open `#sportsSettingsDrawer` if `universe === 'SPORTS'` or `window.currentUniverse === 'SPORTS'`; otherwise open `#financialSettingsDrawer`.
-   - Update `closeSettings()`: Close whichever drawer is active with smooth transition.
-   - Update `initSettingsSwipeToClose()`: Bind touch/swipe to both `#financialSettingsPanel` and `#sportsSettingsPanel`.
-   - In `saveUserConfig()`: Fix Bug B by declaring and collecting `sportsActivePropsStr` from `.sports-prop-toggle` checkboxes before constructing the payload.
-   - In `setAutoTradingUniverse(univ, skipSave = false)`: Synchronize active button states and badges across BOTH drawers.
-4. In `backend/database/models.py`:
-   - In `update_user_config()`, ensure `sports_trade_size_dollars` uses `COALESCE(?, sports_trade_size_dollars, sports_max_wager)` so saving financial config never wipes previously saved sports trade sizes.
-5. In `static/css/mobile-polish.css`:
-   - Extend selectors for `#settingsDrawer` to `#financialSettingsDrawer`, `#sportsSettingsDrawer`, `#financialSettingsPanel`, `#sportsSettingsPanel`.
-6. Run the test suite:
-   `python -m pytest tests/test_saas_dashboard_decoupling_e2e.py -v`
-   Verify that all Tier 1 drawer structure tests (F1.1, F1.2), F1.6 saving tests, and Tier 4 Scenario 1 & 3 tests now PASS!
-7. Write your handoff report to `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m2\handoff.md` and send a message to parent upon completion.
+## Detailed Tasks
+1. **Restore Full AI Dynamic Exits & Unblock Take-Profit**:
+   - In `backend/saas_settler.py` (around lines 1336–1355): ensure user take-profit (`tp_enabled`) is NEVER bypassed by `ai_exits_active`. If `ai_exits_active` is enabled, run AI dynamic exits, but also respect user-configured `take_profit_pct` and `stop_loss_pct` when breached.
+   - In `backend/btc/auto_executor/remediations.py` (around line 355): restore the full AI dynamic exit rules:
+     * Deep ITM protection / run to settlement if conviction holds
+     * Peak profit ratchet (e.g. +50% gain giving back 4¢, +25% giving back 6¢, +15% giving back to +1¢)
+     * Guaranteed breakeven lock
+     * Structural spot invalidation
+     * Late-interval profit lock
+     Ensure all 5 tests in `tests/test_ai_dynamic_exits.py`, `tests/test_settler_multi_asset.py`, and `tests/test_stop_loss_reliability.py` pass.
 
-## 2026-10-07T23:20:12Z
-**Context**: Milestone 2 HTML decoupling status check
-**Content**: Checking on your progress on Milestone 2 tasks. Please provide a brief status update on which task you are actively working on.
-**Action**: Reply with brief status update.
+2. **Fix Partial Exit Position Wiping**:
+   - In `backend/btc/auto_executor/stop_manager.py` (lines 48–88, 112):
+     Fix `remaining_count`. When closing a partial position (e.g. closing 5 out of 10 contracts), `remaining_count` must be computed relative to `initial_count` (`initial_count - filled_count`), NOT `count - filled_count`. Only close the entire trade if `remaining_count <= 0`. Otherwise, keep `trade["count"] = remaining_count`, update `trade["cost"]`, and keep `trade["status"] = "OPEN"`.
 
+3. **Fix Mathematical Inversion of Gain/Loss on NO Contracts**:
+   - In `backend/btc/tpsl_optimizer.py` (lines 65–71):
+     When holding a NO contract bought at `entry`, settling or exiting at `exit_p` yields:
+     `gain_pct = (exit_p - entry) / entry * 100.0`
+     `loss_pct = (entry - exit_p) / entry * 100.0`
+     Do NOT invert the formula for NO contracts (a buyer of NO profits when `exit_p > entry` and loses when `exit_p < entry`).
+
+4. **Prevent Retroactive Stop-Loss Fabricating Live Fills**:
+   - In `backend/saas_settler.py` (lines 1051–1061):
+     Wrap retroactive stop-loss logic with `if t.get("trade_mode") == "PAPER":`. Never alter `exit_price` on LIVE trades that expired worthless.
+
+5. **Eliminate 1.5s Spin-Lock Settler Churn**:
+   - In `backend/saas_settler.py` (lines 458–471):
+     Align `fast_exit_check()` with `evaluate_ai_dynamic_exits()` conditions so that `fast_exit_check` does not continuously flag exits that `evaluate_ai_dynamic_exits` rejects.
+
+6. **Verification & Tests**:
+   Run tests via `run_command`:
+   - `python -m pytest tests/test_settler_multi_asset.py -v`
+   - `python -m pytest tests/test_stop_loss_reliability.py -v`
+   - `python -m pytest tests/test_ai_dynamic_exits.py -v`
+   - `python -m pytest tests/test_spike_dip_scalper.py -v`
+   - `python -m pytest tests/test_adversarial_m1_gate.py -v`
+   Document all commands and passing outputs in `handoff.md`.
+
+
+## 2026-11-09T18:13:36Z
+[Message] timestamp=2026-11-09T18:13:36Z sender=288c4cc8-9ac2-4aa9-8406-9cfa725218aa priority=MESSAGE_PRIORITY_HIGH content=You are Worker M2 (teamwork_worker) in the crypto universe audit and remediation.
+Your working directory is: C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/worker_m2
+Read your instructions in: C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/worker_m2/DISPATCH.md
+MANDATORY: Read C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/ORIGINAL_REQUEST.md before starting.
+
+DO NOT CHEAT. All implementations must be genuine. DO NOT hardcode test results, create dummy/facade implementations, or circumvent the intended task. A teamwork_auditor will independently verify your work. Integrity violations WILL be detected and your work WILL be rejected.
+
+Scope: Implement fixes for Milestone M2 (Execution Engine, Settlement & TP/SL Restoration):
+1. In backend/saas_settler.py and backend/btc/auto_executor/remediations.py, unblock user take-profit and restore full AI dynamic exit logic (ratchet, breakeven, spot invalidation, late-interval lock) so tests in test_settler_multi_asset.py, test_stop_loss_reliability.py, and test_ai_dynamic_exits.py pass.
+2. In backend/btc/auto_executor/stop_manager.py, fix partial exit bug so remaining contracts are not wiped.
+3. In backend/btc/tpsl_optimizer.py, fix inverted gain/loss on NO contracts.
+4. In backend/saas_settler.py, restrict retroactive stop-loss to PAPER mode only.
+5. In backend/saas_settler.py, resolve 1.5s spin-lock churn between fast_exit_check and settler pass.
+6. Run test verification and document passing results in handoff.md in your working directory.
+Notify the orchestrator via send_message when complete.

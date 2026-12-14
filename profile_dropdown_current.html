@@ -1,0 +1,37 @@
+id="profileDropdown" class="hidden fixed top-14 left-3 z-[100] w-72 max-h-[85vh] overflow-y-auto bg-[#0c0c10]/95 backdrop-blur-2xl border border-white/5 rounded-2xl shadow-[0_16px_50px_rgba(0,0,0,0.8)]" style="top: calc(var(--actual-header-h, calc(67px + env(safe-area-inset-top, 0px))) + 4px);">
+
+    <div class="p-4 border-b border-kalshi-border/30 bg-gradient-to-br from-cyan-900/30 to-transparent">
+
+        <div class="flex items-center gap-3">
+
+            <div class="relative w-10 h-10 rounded-md border border-cyan-500/30 overflow-hidden shrink-0 group cursor-pointer" onclick="document.getElementById('avatar-upload').click()">
+
+                <img id="dropdown-avatar" src="./assets/icon.png" class="w-full h-full object-cover">
+
+                <div class="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+
+                    <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+
+                </div>
+
+            </div>
+
+            <input type="file" id="avatar-upload" class="hidden" accept="image/*" onchange="uploadAvatar(event)">
+
+            <div>
+
+                <div id="dropdown-username" class="text-xs font-black text-white uppercase tracking-wider truncate max-w-[120px]">Trader</div>
+
+                <div class="flex items-center gap-1.5 mt-0.5">
+
+                    <button type="button" onclick="toggleTradingMode()" id="dropdown-mode-badge" title="Click to toggle LIVE / PAPER mode" class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[9px] font-bold uppercase tracking-widest cursor-pointer hover:scale-105 active:scale-95 transition-all">PAPER</button>
+
+                    <span id="dropdown-quest-level-badge" class="px-1.5 py-0.2 rounded text-[7px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">LVL 1</span>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>

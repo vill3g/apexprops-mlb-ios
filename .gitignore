@@ -80,3 +80,13 @@ get_shortcut.py
 get_shortcut.ps1
 out.txt
 
+# --- Security cleanup (Dec 14 2026) -------------------------------------------------
+# Browser profiles hold logins, cookies and history: never commit them.
+chrome_temp*/
+**/browser_profiles/
+# Credit feature (moved out of the trading app): never commit reports or sessions.
+backend/data/credit_reports.db
+backend/data/experian_sync_debug.png
+# Local databases anywhere in the tree (users.db holds password hashes and API keys).
+users.db
+**/users.db*

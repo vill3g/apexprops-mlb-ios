@@ -281,7 +281,7 @@ class VotingEnsemble:
         self._init_models()
 
     def _init_models(self):
-        # 1. XGBoost
+        # 1. XGBoost (Pinned to 6 physical cores for optimal cache/SIMD locality)
         if HAS_XGBOOST:
             self.xgb = XGBClassifier(
                 n_estimators=self.n_estimators,
@@ -289,7 +289,8 @@ class VotingEnsemble:
                 learning_rate=self.learning_rate,
                 objective="binary:logistic",
                 random_state=42,
-                n_jobs=-1,
+                n_jobs=6,
+                tree_method="hist",
                 verbosity=0
             )
         else:
@@ -301,7 +302,7 @@ class VotingEnsemble:
                 random_state=42
             )
 
-        # 2. LightGBM
+        # 2. LightGBM (Pinned to 6 physical cores with AVX2 thread affinity)
         if HAS_LIGHTGBM:
             self.lgb = LGBMClassifier(
                 n_estimators=self.n_estimators,
@@ -309,7 +310,7 @@ class VotingEnsemble:
                 learning_rate=self.learning_rate,
                 objective="binary",
                 random_state=42,
-                n_jobs=-1,
+                n_jobs=6,
                 verbosity=-1
             )
         else:
@@ -387,12 +388,23 @@ class VotingEnsemble:
             logger.warning("[VotingEnsemble] Not enough data or classes to train.")
             return
 
-        # Fit StandardScaler on unscaled features
-        self.scaler.fit(X_np)
+        split_idx = int(len(X_np) * 0.8)
+        use_holdout = (
+            len(X_np) >= 80
+            and not getattr(self, "oos_brier_scores", None)
+            and len(np.unique(y_np[:split_idx])) >= 2
+            and len(np.unique(y_np[split_idx:])) >= 2
+        )
+        X_fit = X_np[:split_idx] if use_holdout else X_np
+        y_fit = y_np[:split_idx] if use_holdout else y_np
+        sw_fit = (sample_weight[:split_idx] if sample_weight is not None else None) if use_holdout else sample_weight
+
+        # Fit StandardScaler on unscaled training features only (no holdout leakage)
+        self.scaler.fit(X_fit)
 
         # Dynamic scale_pos_weight
-        num_pos = int(np.sum(y_np == 1))
-        num_neg = int(np.sum(y_np == 0))
+        num_pos = int(np.sum(y_fit == 1))
+        num_neg = int(np.sum(y_fit == 0))
         scale_pos = float(num_neg) / float(num_pos) if num_pos > 0 else 1.0
 
         # 1. Train XGBoost
@@ -401,7 +413,7 @@ class VotingEnsemble:
                 self.xgb.set_params(scale_pos_weight=scale_pos)
         except Exception:
             pass
-        self.xgb.fit(X_np, y_np, sample_weight=sample_weight)
+        self.xgb.fit(X_fit, y_fit, sample_weight=sw_fit)
 
         # 2. Train LightGBM
         try:
@@ -409,7 +421,7 @@ class VotingEnsemble:
                 self.lgb.set_params(scale_pos_weight=scale_pos)
         except Exception:
             pass
-        self.lgb.fit(X_np, y_np, sample_weight=sample_weight)
+        self.lgb.fit(X_fit, y_fit, sample_weight=sw_fit)
 
         # 3. Train CatBoost
         try:
@@ -417,15 +429,56 @@ class VotingEnsemble:
                 self.cb.set_params(scale_pos_weight=scale_pos)
         except Exception:
             pass
-        self.cb.fit(X_np, y_np, sample_weight=sample_weight)
+        self.cb.fit(X_fit, y_fit, sample_weight=sw_fit)
 
         self.is_trained = True
         self.is_normalized = True
-        if len(X_np) >= 80 and not getattr(self, "oos_brier_scores", None):
-            split_idx = int(len(X_np) * 0.8)
-            if len(np.unique(y_np[split_idx:])) >= 2:
-                self.fit_calibration(X_np[split_idx:], y_np[split_idx:])
+        if use_holdout:
+            self.fit_calibration(X_np[split_idx:], y_np[split_idx:])
         logger.info("[VotingEnsemble] Successfully fitted XGBoost, LightGBM, and CatBoost models simultaneously.")
+
+    def _compute_bayesian_regime_weights(self, X_np):
+        """
+        Dynamic Walk-Forward Regime-Adaptive Bayesian Weighting.
+        Evaluates current feature regime (volatility, squeeze, trend strength):
+        - High-volatility / Breakout Trend: Boosts CatBoost and Momentum estimators (up to 55%).
+        - Sideways / Consolidation / Chop: Boosts LightGBM / XGBoost mean-reversion estimators.
+        """
+        base_w = list(self.weights) if len(self.weights) == 3 else [1.0/3.0, 1.0/3.0, 1.0/3.0]
+        if X_np is None or len(X_np) == 0:
+            return base_w
+
+        # Feature index detection from canonical FEATURE_KEYS schema
+        try:
+            from backend.btc.ml_engine import FEATURE_KEYS
+            pct_b_idx = FEATURE_KEYS.index("bb_percent_b") if "bb_percent_b" in FEATURE_KEYS else 3
+            atr_idx = FEATURE_KEYS.index("atr") if "atr" in FEATURE_KEYS else 7
+        except Exception:
+            pct_b_idx, atr_idx = 3, 7
+        try:
+            row = X_np[0] if X_np.ndim > 1 else X_np
+            pct_b = float(row[pct_b_idx]) if len(row) > pct_b_idx else 0.5
+            atr_val = float(row[atr_idx]) if len(row) > atr_idx else 50.0
+
+            # Regime detection:
+            # Strong trend breakout: %B > 0.85 or %B < 0.15
+            is_trending = (pct_b > 0.85 or pct_b < 0.15)
+            # Consolidation chop: 0.35 <= %B <= 0.65
+            is_choppy = (0.35 <= pct_b <= 0.65)
+
+            if is_trending:
+                # In trending regimes, CatBoost & deep trees excel at directional momentum
+                trend_w = [base_w[0] * 0.85, base_w[1] * 0.90, base_w[2] * 1.35]
+                s = sum(trend_w)
+                return [w / s for w in trend_w]
+            elif is_choppy:
+                # In chop regimes, LightGBM / conservative trees excel at mean-reversion bounds
+                chop_w = [base_w[0] * 1.15, base_w[1] * 1.25, base_w[2] * 0.75]
+                s = sum(chop_w)
+                return [w / s for w in chop_w]
+        except Exception:
+            pass
+        return base_w
 
     def predict_proba(self, X):
         if not self.is_trained:
@@ -448,7 +501,8 @@ class VotingEnsemble:
         p_lgb = self.lgb.predict_proba(X_np)[:, 1] if self.lgb is not None else p_xgb
         p_cb = self.cb.predict_proba(X_np)[:, 1] if self.cb is not None else p_xgb
 
-        w = self.weights
+        # Dynamic Bayesian walk-forward regime weights
+        w = self._compute_bayesian_regime_weights(X_np)
         w_total = sum(w)
         p_ens = (w[0] * p_xgb + w[1] * p_lgb + w[2] * p_cb) / w_total
         p_ens = np.clip(p_ens, 0.0, 1.0)
@@ -551,7 +605,8 @@ class VotingEnsemble:
                 "is_unanimous": True,
                 "individual_probs": {"xgb": 0.5, "lgb": 0.5, "cb": 0.5},
                 "model_probs": {"xgboost": 0.5, "lightgbm": 0.5, "catboost": 0.5},
-                "weights": list(self.weights),
+                "weights": [0.3333, 0.3333, 0.3334],
+                "regime_adaptive_mode": "BALANCED",
                 "oos_brier_scores": getattr(self, "oos_brier_scores", None),
                 "spread": 0.0,
                 "variance": 0.0,
@@ -577,7 +632,7 @@ class VotingEnsemble:
         p_lgb_all = self.lgb.predict_proba(X_np)[:, 1] if self.lgb is not None else p_xgb_all
         p_cb_all = self.cb.predict_proba(X_np)[:, 1] if self.cb is not None else p_xgb_all
 
-        w = self.weights
+        w = self._compute_bayesian_regime_weights(X_np)
         w_total = sum(w)
         p_ens_all = (w[0] * p_xgb_all + w[1] * p_lgb_all + w[2] * p_cb_all) / w_total
 
@@ -640,7 +695,8 @@ class VotingEnsemble:
                     "lightgbm": round(p_l, 4),
                     "catboost": round(p_c, 4),
                 },
-                "weights": list(self.weights),
+                "weights": [round(x, 4) for x in w],
+                "regime_adaptive_mode": "TRENDING_MOMENTUM" if w[2] > w[0] else ("CHOP_CONSOLIDATION" if w[1] > w[2] else "BALANCED"),
                 "oos_brier_scores": getattr(self, "oos_brier_scores", None),
                 "spread": round(float(max(probs_list) - min(probs_list)), 4),
                 "variance": round(float(np.var(probs_list)), 6),

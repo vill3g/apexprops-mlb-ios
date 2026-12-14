@@ -1,0 +1,81 @@
+// Lines 27040 to 27120
+            <!-- SECTION 7: Alerts & Notifications -->
+
+            <div>
+
+                <div class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-1 mb-2 flex items-center gap-1.5">
+
+                    <span>Alerts</span>
+
+                </div>
+
+                <div class="bg-[#131b2c] border border-white/[0.08] rounded-2xl shadow-sm overflow-hidden divide-y divide-white/[0.05]">
+
+                    <!-- Row: Native Push Alerts -->
+
+                    <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors">
+
+                        <div class="flex items-start gap-2.5 min-w-0">
+
+                            <div class="w-7 h-7 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
+
+                            </div>
+
+                            <div class="flex flex-col">
+
+                                <span class="text-xs font-semibold text-white tracking-tight">Push Notifications</span>
+
+                                <span class="text-[10px] text-gray-400 leading-snug mt-0.5">Notify when a trade settles.</span>
+
+                            </div>
+
+                        </div>
+
+                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
+
+                            <input type="checkbox" id="ios-notify-toggle" class="sr-only peer" checked onchange="window.toggleIosNotifications(this.checked)">
+
+                            <div class="w-11 h-6 bg-gray-700/80 rounded-full peer transition-colors peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all after:shadow-sm peer-checked:bg-[#34c759]"></div>
+
+                        </label>
+
+                    </div>
+
+                    <!-- Row: Worldwide Crypto Market Open Alerts -->
+
+                    <div class="p-3.5 border-t border-white/[0.06] flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors">
+
+                        <div class="flex items-start gap-2.5 min-w-0">
+
+                            <div class="w-7 h-7 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0 mt-0.5">
+
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+
+                            </div>
+
+                            <div class="flex flex-col">
+
+                                <span class="text-xs font-semibold text-white tracking-tight">Market Session Alerts</span>
+
+                                <span class="text-[10px] text-gray-400 leading-snug mt-0.5">Banner before CME, Asia, London and US sessions open.</span>
+
+                            </div>
+
+                        </div>
+
+                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
+
+                            <input type="checkbox" id="crypto-session-notify-toggle" class="sr-only peer" checked onchange="window.toggleCryptoSessionAlerts(this.checked)">
+
+                            <div class="w-11 h-6 bg-gray-700/80 rounded-full peer transition-colors peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all after:shadow-sm peer-checked:bg-[#34c759]"></div>
+
+                        </label>
+
+                    </div>
+
+                </div>
+
+            </div>
+

@@ -7,14 +7,46 @@ Includes persistent disk + memory caching to conserve API quota.
 import json
 import logging
 import os
+import threading
 import time
+from datetime import datetime
 from typing import Any, Dict, Optional
+from zoneinfo import ZoneInfo
 
 import requests
 
 logger = logging.getLogger("the_odds_client")
 
-THE_ODDS_API_KEY = os.environ.get("THE_ODDS_API_KEY", "")
+_ET_TZ = ZoneInfo("America/New_York")
+DAILY_CALL_LIMIT = int(os.environ.get("THE_ODDS_API_DAILY_LIMIT", "12"))
+QUOTA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "the_odds_daily_quota.json")
+_ENV_FILE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".env"))
+
+
+def _resolve_api_key(explicit_key: Optional[str] = None) -> str:
+    if explicit_key:
+        return explicit_key.strip()
+    env_val = os.environ.get("THE_ODDS_API_KEY", "").strip()
+    if env_val:
+        return env_val
+    if os.path.exists(_ENV_FILE):
+        try:
+            with open(_ENV_FILE, "r", encoding="utf-8") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    if k.strip() == "THE_ODDS_API_KEY" and v.strip():
+                        val = v.strip().strip('"').strip("'")
+                        os.environ["THE_ODDS_API_KEY"] = val
+                        return val
+        except Exception as e:
+            logger.debug(f"Could not read .env for THE_ODDS_API_KEY: {e}")
+    return ""
+
+
+THE_ODDS_API_KEY = _resolve_api_key()
 BASE_URL = "https://api.the-odds-api.com/v4"
 CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "the_odds_cache.json")
 
@@ -56,18 +88,55 @@ TEAM_ABBR_MAP = {
 ABBR_TO_TEAM_MAP = {v: k for k, v in TEAM_ABBR_MAP.items()}
 
 
+_QUOTA_LOCK = threading.Lock()
+
+
 class TheOddsClient:
-    def __init__(self, api_key: Optional[str] = None):
-        import threading
+    def __init__(self, api_key: Optional[str] = None, daily_limit: int = DAILY_CALL_LIMIT, quota_file: Optional[str] = None):
         self._lock = threading.RLock()
-        self.api_key = api_key if api_key is not None else THE_ODDS_API_KEY
+        self.api_key = _resolve_api_key(api_key)
+        self.daily_limit = max(1, int(daily_limit))
+        self.quota_file = quota_file or QUOTA_FILE
         if not self.api_key:
             logger.warning("[TheOddsClient] THE_ODDS_API_KEY is not configured; live odds requests will be skipped.")
-        self.cache_ttl_games = 600.0   # 10 minutes cache for game odds
-        self.cache_ttl_props = 1800.0  # 30 minutes cache for player props
+        self.cache_ttl_games = 10800.0  # 3 hours cache for game odds
+        self.cache_ttl_props = 21600.0  # 6 hours cache for player props
         self._cache = self._load_disk_cache()
         self.logo = "https://the-odds-api.com/favicon.ico"
         self.provider = "The Odds API"
+
+    @staticmethod
+    def _today_et() -> str:
+        return datetime.now(_ET_TZ).strftime("%Y-%m-%d")
+
+    def _consume_daily_budget(self) -> bool:
+        """Atomically check and increment persistent ET daily call counter."""
+        today = self._today_et()
+        with _QUOTA_LOCK:
+            state = {"daily_date": today, "daily_calls": 0, "daily_limit": self.daily_limit}
+            if os.path.exists(self.quota_file):
+                try:
+                    with open(self.quota_file, "r", encoding="utf-8") as f:
+                        loaded = json.load(f)
+                    if loaded.get("daily_date") == today:
+                        state["daily_calls"] = int(loaded.get("daily_calls", 0) or 0)
+                except Exception:
+                    pass
+            if state["daily_calls"] >= self.daily_limit:
+                logger.warning(
+                    f"[TheOddsClient] Daily budget exhausted ({state['daily_calls']}/{self.daily_limit} for {today} ET); serving cache."
+                )
+                return False
+            state["daily_calls"] += 1
+            state["daily_limit"] = self.daily_limit
+            try:
+                tmp = self.quota_file + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(state, f)
+                os.replace(tmp, self.quota_file)
+            except Exception as e:
+                logger.warning(f"[TheOddsClient] Could not persist daily quota state: {e}")
+            return True
 
     def _load_disk_cache(self) -> Dict[str, Any]:
         if os.path.exists(CACHE_FILE):
@@ -96,13 +165,13 @@ class TheOddsClient:
         if not force_refresh and (now - last_fetch < self.cache_ttl_games) and self._cache.get("games"):
             return self._cache["games"]
 
-        if not self.api_key:
+        if not self.api_key or not self._consume_daily_budget():
             return self._cache.get("games", {})
 
         url = f"{BASE_URL}/sports/baseball_mlb/odds"
         params = {
             "apiKey": self.api_key,
-            "regions": "us",
+            "regions": "us,eu",
             "markets": "h2h,spreads,totals",
             "oddsFormat": "american"
         }
@@ -121,8 +190,12 @@ class TheOddsClient:
                     away_abbr = TEAM_ABBR_MAP.get(away, away[:3].upper())
 
                     bms = g.get("bookmakers", [])
-                    # Pick active US bookmaker from The Odds API
-                    active_bm = bms[0] if bms else None
+                    # Prefer Pinnacle (EU sharp), then DraftKings, then first bookmaker
+                    active_bm = (
+                        next((b for b in bms if b.get("key") == "pinnacle"), None)
+                        or next((b for b in bms if b.get("key") == "draftkings"), None)
+                        or (bms[0] if bms else None)
+                    )
                     bm_name = active_bm.get("title", "The Odds API") if active_bm else "The Odds API"
 
                     home_ml = -120
@@ -208,13 +281,13 @@ class TheOddsClient:
         if not force_refresh and (now - fetched_at_map.get(event_id, 0.0) < self.cache_ttl_props) and event_id in props_cache:
             return props_cache[event_id]
 
-        if not self.api_key:
+        if not self.api_key or not self._consume_daily_budget():
             return props_cache.get(event_id, {})
 
         url = f"{BASE_URL}/sports/baseball_mlb/events/{event_id}/odds"
         params = {
             "apiKey": self.api_key,
-            "regions": "us",
+            "regions": "us,eu",
             "markets": "batter_hits,batter_total_bases,batter_rbis,batter_home_runs,pitcher_strikeouts",
             "oddsFormat": "american"
         }

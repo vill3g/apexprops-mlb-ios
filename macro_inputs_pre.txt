@@ -1,0 +1,35 @@
+2751: 
+2752: 
+2753: 
+2754:     Hierarchy:
+2755: 
+2756:       - Tier 1: Confirmed Brownian Survival Cushion (|Delta| >= max($35, 0.60 ATR * sqrt(tau)) confirmed by positive 15m ROC + 5m CVD).
+2757: 
+2758:       - Tier 2: RSI + Bollinger Extreme Exhaustion & Wick Rejection (57.1% accuracy: fades RSI >= 60 & BB %B >= 0.65 -> NO, RSI <= 40 & BB %B <= 0.35 -> YES, or dominant >= 42% rejection wick).
+2759: 
+2760:       - Tier 3: Orderbook Imbalance Trap Fade & CVD Divergence Confluence (59.8% accuracy: fades L2 orderbook spoofing imbalance >= 8% or follows CVD divergence).
+2761: 
+2762:       - Tier 4: 15m Micro-Trend Mean-Reversion vs. Fresh Impulse (fades extended EMA9-EMA21 gaps lacking fresh 15m ROC + CVD acceleration).
+2763: 
+2764:       - Tier 5: Asymmetric Positive-EV Skew (62.2% accuracy: buys the discounted Kalshi contract side / fades unconfirmed pin excursion).
+2765: 
+2766:     """
+2767: 
+2768:     d = dossier or {}
+2769: 
+2770:     contract = d.get("contract", {}) if isinstance(d.get("contract"), dict) else {}
+2771: 
+2772:     asset = str(asset or contract.get("asset") or d.get("asset") or "BTC").upper()
+2773: 
+2774: 
+2775: 
+2776:     s_val = spot if spot > 0 else float(contract.get("current_spot") or contract.get("current_spot_price") or 0.0)
+2777: 
+2778:     k_val = strike if strike > 0 else float(contract.get("strike") or contract.get("strike_price") or 0.0)
+2779: 
+2780:     elapsed = float(sec_elapsed if sec_elapsed > 0 else (contract.get("seconds_elapsed_in_15m_candle") or 0.0))
+2781: 
+2782: 
+2783: 
+2784:     pa = d.get("price_action_and_indicators", {}) if isinstance(d.get("price_action_and_indicators"), dict) else {}
+2785: 

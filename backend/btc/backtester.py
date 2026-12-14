@@ -42,7 +42,7 @@ from backend.database.trade_store import _trade_epoch
 
 logger = logging.getLogger(__name__)
 
-KNOWN_ASSETS = ("BTC", "ETH", "SOL", "DOGE", "GOLD", "NDQ", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD")
+KNOWN_ASSETS = ("BTC", "SOL", "DOGE", "GOLD", "NDQ", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD")
 STOP_SLIPPAGE = 0.02
 MAX_DAYS = 90
 _RESULTS_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "market_results.json")

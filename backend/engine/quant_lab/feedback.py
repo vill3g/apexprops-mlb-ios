@@ -21,7 +21,7 @@ _QL = os.path.join(_BASE, "quant_lab.db")
 
 # ticker prefix -> asset key (longest prefix wins)
 PREFIX = {
-    "KXBTC": "BTC", "KXETH": "ETH", "KXSOL": "SOL", "KXDOGE": "DOGE", "KXGOLD": "GOLD",
+    "KXBTC": "BTC", "KXSOL": "SOL", "KXDOGE": "DOGE", "KXGOLD": "GOLD",
     "KXEURUSD": "EURUSD", "KXGBPUSD": "GBPUSD", "KXUSDJPY": "USDJPY", "KXAUDUSD": "AUDUSD", "KXNASDAQ": "NDQ",
     "KXNFL": "NFL", "KXMLB": "MLB", "KXNHL": "NHL", "KXNBA": "NBA", "KXNCAAF": "NCAAF", "KXNPB": "NPB",
     "KXKBO": "KBO", "KXEPL": "EPL", "KXMLS": "MLS", "KXUFC": "UFC", "KXATP": "TEN", "KXWTA": "TEN",

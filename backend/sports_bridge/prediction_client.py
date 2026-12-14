@@ -42,7 +42,8 @@ class SportsPredictionClient:
         self.use_kalshi_bridge = use_kalshi_bridge
         self.endpoint_url = endpoint_url
         self.base_url = base_url.rstrip("/")
-        self.client = httpx.Client(timeout=4.0)
+        from backend.sports_bridge.apex_bridge import get_internal_worker_headers
+        self.client = httpx.Client(timeout=4.0, headers=get_internal_worker_headers())
 
     def fetch_latest_picks(self, force_refresh: bool = False) -> List[Dict]:
         global _PICKS_CACHE, _CLIENT_REFRESH_IN_PROGRESS
@@ -1014,8 +1015,9 @@ class SportsPredictionClient:
                                     try:
                                         narr_url = f"{self.base_url}/api/{s_path}/explain/{g_pk}/narrative?market={m_query}&line={l_val}&side={s_val}"
                                         import httpx
+                                        from backend.sports_bridge.apex_bridge import get_internal_worker_headers
                                         # Using a longer timeout locally
-                                        with httpx.Client(timeout=25.0) as fetch_client:
+                                        with httpx.Client(timeout=25.0, headers=get_internal_worker_headers()) as fetch_client:
                                             r_narr = fetch_client.get(narr_url)
                                             if r_narr.status_code == 200:
                                                 narr_data = r_narr.json()
@@ -1149,6 +1151,15 @@ class SportsPredictionClient:
                         rec_team = sim_data.get("recommended_pick") or home
                         res_obj = sim_data.get("results") or {}
                         home_prob = float(res_obj.get("home_win_prob") or 0.0)
+                        away_prob = float(res_obj.get("away_win_prob") or 0.0)
+                        draw_prob = float(res_obj.get("draw_prob") or 0.0)
+                        rec_lower = str(rec_team or "").strip().lower()
+                        if rec_lower in ("draw", "tie"):
+                            rec_prob = draw_prob if draw_prob > 0 else max(home_prob, away_prob)
+                        elif away and (rec_lower == away.strip().lower() or away.strip().lower() in rec_lower):
+                            rec_prob = away_prob if away_prob > 0 else home_prob
+                        else:
+                            rec_prob = home_prob if home_prob > 0 else max(away_prob, draw_prob)
                         sim_pick = {
                             "ai_source": "Simulation",
                             "sport": "SOC",
@@ -1156,7 +1167,7 @@ class SportsPredictionClient:
                             "market_type": "MONEYLINE",
                             "predicted_team": rec_team,
                             "opponent": f"{away} vs {home}",
-                            "confidence_pct": round(home_prob, 1),
+                            "confidence_pct": round(rec_prob, 1),
                             "edge_pct": 0.0,
                             "metadata": {
                                 "name": rec_team,
@@ -1260,21 +1271,5 @@ class SportsPredictionClient:
         except Exception as e:
             logger.debug(f"[SportsPredictionClient] Native fallback error: {e}")
 
-        # 4. Final Fallback: Return baseline evaluation
-        home = event_parts[0].title() if len(event_parts) == 2 else "Favorite"
-        away = event_parts[1].split("(")[0].strip().title() if len(event_parts) == 2 else "Underdog"
-        return {
-            "sport": inferred_sport or "UNKNOWN",
-            "league": inferred_sport or "UNKNOWN",
-            "market_type": "MONEYLINE",
-            "predicted_team": home or "Favorite",
-            "opponent": f"{home} vs {away}" if (home and away) else title,
-            "confidence_pct": 65.0,
-            "edge_pct": 12.5,
-            "metadata": {
-                "name": home or "Favorite",
-                "matchup": f"{home} vs {away}" if (home and away) else title,
-                "on_demand_eval": True,
-                "simulation": True
-            }
-        }
+        # 4. Final Fallback: Return None rather than fabricating synthetic 65% / +12.5% edge
+        return None

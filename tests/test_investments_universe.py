@@ -593,3 +593,45 @@ def test_subsecond_tape_engine_and_websocket():
     SubSecondTapeEngine.unregister_subscriber(fws)
     assert fws not in SubSecondTapeEngine._active_subscribers
 
+
+
+def test_subsecond_quotes_batch_and_robinhood_sync():
+    from backend.investments.robinhood_client import get_live_stock_quotes_batch
+    from backend.investments.portfolio_builder import get_portfolio_builder
+    from backend.database.trade_store import TradeStore
+
+    # 1. Test batch quotes retrieval
+    quotes = get_live_stock_quotes_batch(["AAPL", "MSFT", "SCHD"])
+    assert "AAPL" in quotes and "MSFT" in quotes and "SCHD" in quotes
+    assert quotes["AAPL"]["price"] > 0
+
+    # 2. Test broker sync
+    pb = get_portfolio_builder()
+    mock_user = {"id": 9999, "username": "test_sync", "trading_mode": "LIVE", "rh_auth_mode": "ROBINHOOD_MCP"}
+
+    class FakeBroker:
+        def get_positions(self, force_refresh=False):
+            return {
+                "success": True,
+                "positions": [
+                    {"symbol": "SCHD", "shares": 15.0, "avg_cost": 28.50, "source": "ROBINHOOD_MCP", "account_number": "TEST1234"}
+                ]
+            }
+        def get_buying_power(self, force_refresh=False):
+            return {"success": True, "buying_power": 5000.0}
+
+    sync_res = pb.sync_broker_positions(9999, mock_user, client=FakeBroker())
+    assert sync_res["success"] is True
+    assert sync_res["synced_count"] >= 1
+
+    # Verify TradeStore has tracking trade
+    trades = TradeStore.get_open_trades(9999)
+    schd_trades = [t for t in trades if t.get("ticker") == "SCHD"]
+    assert len(schd_trades) >= 1
+    assert float(schd_trades[0]["count"]) == 15.0
+    assert float(schd_trades[0]["entry_price"]) == 28.50
+
+    # Clean up test trades
+    import time
+    for t in schd_trades:
+        TradeStore.close_trade(t["id"], 29.0, 7.50, "TEST_CLEANUP", time.time())

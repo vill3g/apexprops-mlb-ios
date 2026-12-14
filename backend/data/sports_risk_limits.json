@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "daily_loss_cap_live": 20.0,
+  "daily_loss_cap_paper": 0.0
+}

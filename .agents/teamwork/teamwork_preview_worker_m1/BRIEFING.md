@@ -1,71 +1,81 @@
-# BRIEFING — 2026-10-09T15:10:00Z
+# BRIEFING — 2026-10-26T20:15:00Z
 
 ## Mission
-Implement Milestone 1: Multi-Sport Backend Matching & Frontend Display Implementation (R1 & R2) covering backend/routes/engine.py, prediction_client.py, executor.py, and saas_dashboard.html, verified with tests.
+Implement Milestone M1: Autonomous Interval Execution & Zero-Pass Guarantee across 4 core features, with zero-fail test suites.
 
 ## 🔒 My Identity
 - Archetype: teamwork_preview_worker_m1
 - Roles: implementer, qa, specialist
 - Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_worker_m1
-- Original parent: 79a13c8c-bb16-4406-ac17-c75d551d55ff
-- Milestone: Milestone 1: Multi-Sport Backend Matching & Frontend Display Implementation
+- Original parent: adba34c3-d35b-434f-8880-c56c987d9985 (orchestrator_12)
+- Milestone: M1 (Autonomous Interval Execution & Zero-Pass Guarantee)
 
 ## 🔒 Key Constraints
-- Do not cheat, do not hardcode test results or dummy implementations.
-- Exclusive write ownership:
-  - backend/routes/engine.py
-  - backend/sports_bridge/prediction_client.py
-  - backend/sports_bridge/executor.py
-  - static/saas_dashboard.html
-  - tests/test_sports_dashboard.py
-- Follow minimal change principle and maintain real behavior and state.
+- DO NOT CHEAT. All implementations must be genuine. Real state and real behavior.
+- Exclusive write ownership limited to:
+  * `backend/worker.py`
+  * `backend/saas_settler.py`
+  * `backend/btc/cf_synthetic_settler.py`
+  * `backend/btc/spot_streamer.py`
+  * `backend/btc/kalshi_trader.py`
+  * `backend/database/order_intents.py`
+  * `backend/btc/council_arbiter.py`
+  * `backend/btc/auto_executor/saas_broadcaster.py`
+  * `tests/test_interval_execution_settlement.py`
+  * `tests/test_order_intent_recovery.py`
+  * `tests/test_gemini_every_interval.py`
+- `.agents/teamwork/` must contain only metadata — no code or tests in agent folders.
+- Update `progress.md` regularly for liveness heartbeat.
 
 ## Current Parent
-- Conversation ID: 79a13c8c-bb16-4406-ac17-c75d551d55ff
-- Updated: 2026-10-09T15:10:00Z
+- Conversation ID: adba34c3-d35b-434f-8880-c56c987d9985
+- Updated: 2026-10-26T20:15:00Z
 
 ## Task Summary
-- **What to build**: Multi-sport matching enhancements, tennis date tolerance, fallback player extraction, SOC/NPB/KBO team aliases, ai_prediction attachment top-level + metadata, executor tuple fix, frontend sport filtering & loading fixes, and test validation.
-- **Success criteria**: All sports return events with predictions when available, pytest tests pass, no regressions.
-- **Interface contracts**: PROJECT.md and survey reports.
-- **Code layout**: Python backend in backend/, dashboard in static/, tests in tests/.
+- **What to build**:
+  1. Feature 1: Decoupled asynchronous settlement worker (`backend/worker.py`, `backend/saas_settler.py`, `backend/btc/kalshi_trader.py`).
+  2. Feature 2: Sub-5-second settlement resolution via CF Benchmarks TWAP (`backend/btc/cf_synthetic_settler.py`, `backend/btc/spot_streamer.py`, `backend/saas_settler.py`).
+  3. Feature 3: Order intent recovery & lock resilience (`backend/database/order_intents.py`, `backend/worker.py`).
+  4. Feature 4: Every-Interval Trading Zero-Pass Guarantee (`backend/btc/auto_executor/saas_broadcaster.py`, `backend/btc/council_arbiter.py`).
+  5. Test suites & 100% pass rate (`tests/test_interval_execution_settlement.py`, `tests/test_order_intent_recovery.py`, `tests/test_gemini_every_interval.py`).
+- **Success criteria**: All 4 features implemented per explorer blueprints, all tests pass (20/20).
+- **Interface contracts**: `.agents/teamwork/PROJECT.md`, `analysis_m1_1.md`, `analysis_m1_2.md`, `analysis_m1_3.md`.
 
 ## Key Decisions Made
-- Relaxed strict `is_today` filter in `backend/routes/engine.py` while ensuring past games (< today_et) remain filtered out unless live.
-- Attached `ai_prediction` dictionary payload at the top-level and inside metadata for both game events and player prop events.
-- Extended Tennis date window tolerance to 48 hours (`diff <= 2` days) in both `engine.py` and `prediction_client.py`.
-- Added fallback player extraction in Tennis matching from `metadata.matchup` and `p.opponent`.
-- Added team aliases to `_SPORT_TEAM_MAP` for `SOC`, `NPB`, `KBO`.
-- Added `KXBUNDESLIGA` and `KXLALIGA` to `_SPORTS_SERIES_MAP["SOC"]`.
-- Refined title prefix and suffix regex in `engine.py` so team matchups before `: Spread` or `: Total Points` are preserved.
-- Normalized sport comparison in player prop matching loop using `_normalize_sport`.
-- Standardized return 4-tuple in `executor.py:126` (`None, 0.0, None, {}`).
-- Added on-demand evaluation fallback when external simulation service is offline.
-- Decoupled background auto-trading gate so `sportsEventAllowed(e)` only restricts viewing `'ALL'` sports, allowing browsing explicit sport tabs.
-- Expanded `isSportMatch()` to check event ticker prefixes and league aliases.
-- Fixed loading pulse check in `saas_dashboard.html` to eliminate premature flash of "No active AI picks".
-- Fixed pull-to-refresh to invoke `loadSportsEvents(window.sportsFilter)`.
+- Settle trades off the main loop via dedicated daemon thread `SaasSettlerLoop` in `backend/worker.py` polling every 2s.
+- Avoid background network thread triggering during TWAP settlement by looking up `_load().get()` directly in Step 1.
+- Make Kalshi API fail-fast with zero retries on HTTP 429/5xx when `fail_fast=True`.
+- Protect against SQLite cache load latency on uninitialized `KalshiMarketCache` during fast-path lookups.
+- Implement CF TWAP 60-second rolling calculation in `cf_synthetic_settler.py` fed continuously by Kraken spot ticks.
+- Implement stale sending intent reconciliation in `backend/database/order_intents.py` with exchange verification and abandon/claim lifecycle.
+- Bypass entry rule gates and regime constraints in `saas_broadcaster.py` when `is_gemini_every_interval` is active, forcing YES/NO decisions.
 
 ## Artifact Index
 - DISPATCH.md — Assignment instructions
-- progress.md — Liveness & status log
-- report.md — Comprehensive implementation report
-- handoff.md — Standard 5-component handoff report
+- BRIEFING.md — Working memory & state
+- progress.md — Liveness heartbeat & step progress
+- handoff.md — Final 5-component handoff report
 
 ## Change Tracker
 - **Files modified**:
-  - `backend/routes/engine.py`: Relaxed is_today, attached ai_prediction, extended tennis date window, added SOC/NPB/KBO aliases, refined title regex, normalized props sport.
-  - `backend/sports_bridge/prediction_client.py`: Extended tennis date window to 48h, aligned simulated team names, added offline fallback model.
-  - `backend/sports_bridge/executor.py`: Standardized 4-tuple return.
-  - `static/saas_dashboard.html`: Updated isSportMatch, SPORT_ICONS, loading check, settings gate, and pull-to-refresh.
-  - `tests/test_sports_dashboard.py`: Added test_api_sports_events_tennis_ai_prediction_attached and updated NPB team assertion.
-- **Build status**: 24/24 pytest tests passing.
+  * `backend/worker.py`: Decoupled settlement daemon thread and singleton lock 5s retry.
+  * `backend/saas_settler.py`: Non-blocking 0.5s user lock acquisition, sub-5s CF TWAP settlement.
+  * `backend/btc/cf_synthetic_settler.py`: 120s buffer, CF TWAP settlement calculation, test cleanup hook.
+  * `backend/btc/spot_streamer.py`: Wired spot ticks into CF synthetic settler.
+  * `backend/btc/kalshi_trader.py`: Fail-fast parameter and fast-path cache checks.
+  * `backend/database/order_intents.py`: Stale intent reconciliation and abandon/reclaim support.
+  * `backend/btc/council_arbiter.py`: Reconciled mode strings and zero-pass enforcement.
+  * `backend/btc/auto_executor/saas_broadcaster.py`: Bypassed regime gating and price corridor constraints in every-interval mode.
+  * `tests/test_interval_execution_settlement.py`: 7 unit & integration tests for Features 1 & 2.
+  * `tests/test_order_intent_recovery.py`: 6 unit tests for Feature 3.
+  * `tests/test_gemini_every_interval.py`: 7 unit tests for Feature 4.
+- **Build status**: 20/20 tests passing (100% pass rate).
 - **Pending issues**: None.
 
 ## Quality Status
-- **Build/test result**: PASS (24 passed in 104.98s)
-- **Lint status**: Clean
-- **Tests added/modified**: `test_api_sports_events_tennis_ai_prediction_attached` added, `test_prediction_client_unmatched_game_monte_carlo_fallback` updated.
+- **Build/test result**: 20 passed in 11.23s.
+- **Lint status**: Clean, compliant with style rules.
+- **Tests added/modified**: 20 tests across 3 dedicated test suites.
 
 ## Loaded Skills
 - None

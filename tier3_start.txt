@@ -1,0 +1,40 @@
+3141:     d_cvd_abs = d.get("cvd_divergence_absorption", {}) if isinstance(d, dict) else {}
+3142:     if d_cvd_abs.get("veto_counter_trend"):
+3143:         rec_cvd = d_cvd_abs.get("recommended_side")
+3144:         if rec_cvd in ("YES", "NO"):
+3145:             return {
+3146:                 "direction": rec_cvd,
+3147:                 "decision": "APPROVE",
+3148:                 "confidence": 78.0,
+3149:                 "tier": 3,
+3150:                 "tier_name": "Tier 3: Institutional CVD Absorption Orderflow",
+3151:                 "reason": f"[Singularity Tier 3 CVD Absorption] {d_cvd_abs.get('absorption_state', 'ABSORPTION')} detected ({d_cvd_abs.get('cvd_divergence', 'NONE')}). Institutional flow mandates {rec_cvd}.",
+3152:                 "brownian": brownian,
+3153:                 "playbook": "FLOW_CONFLUENCE",
+3154:                 "model": "singularity-tier3-cvd-absorption",
+3155:                 "timestamp": time.time(),
+3156:             }
+3157: 
+3158:     taker_aggressor_ratio = cvd_val / max(10.0, abs(cvd_val) + atr_val * 20.0)
+3159:     has_tape_divergence = (ob_imb > 0.06 and taker_aggressor_ratio < -0.05) or (ob_imb < -0.06 and taker_aggressor_ratio > 0.05)
+3160: 
+3161:     if has_tape_divergence or (abs(ob_imb) >= 0.07 and cvd_div != 0.0 and ((ob_imb > 0 and cvd_div < 0) or (ob_imb < 0 and cvd_div > 0))):
+3162:         t3_dir = "YES" if (cvd_div > 0 or taker_aggressor_ratio > 0) else "NO"
+3163:         return {
+3164:             "direction": t3_dir,
+3165:             "decision": "APPROVE",
+3166:             "confidence": 75.0,
+3167:             "tier": 3,
+3168:             "tier_name": "Tier 3: Tape Flow & Book Trap Confluence",
+3169:             "reason": f"[Singularity Tier 3 Tape Flow] L2 Book Imbalance ({ob_imb*100:+.1f}%) faded by real taker aggression (CVD: {cvd_val:+.0f}, Div: {cvd_div:+.2f}). Mandates {t3_dir}.",
+3170:             "brownian": brownian,
+3171:             "playbook": "LIQUIDITY_FADE",
+3172:             "model": "singularity-tier3-orderflow",
+3173:             "timestamp": time.time(),
+3174:         }
+3175:     if abs(ob_imb) >= 0.08:
+3176:         local_ai = (d.get("local_ai_models") or {}) if isinstance(d, dict) else {}
+3177:         dc_score_val = safe_float(
+3178:             local_ai.get("directional_confluence_score")
+3179:             if local_ai.get("directional_confluence_score") is not None
+3180:             else rf.get("directional_confluence_score"),

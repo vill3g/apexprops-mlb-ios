@@ -25,7 +25,7 @@ import sqlite3
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from typing import Optional
+from typing import Optional, Any
 import uuid
 
 import requests.exceptions
@@ -87,11 +87,11 @@ _SPORTS_ASSETS = {
 _SPORTS_SERIES_MAP = {
     "NPB": ["KXNPBGAME", "KXNPBSPREAD", "KXNPBTOTAL"],
     "KBO": ["KXKBOGAME", "KXKBOSPREAD", "KXKBOTOTAL"],
-    "NFL": ["KXNFLSPREAD", "KXNFLTOTAL", "KXNFLWINS", "KXNFLGAME", "KXNFLTD", "KXNFLPASS", "KXNFLRUSH", "KXNFLREC"],
-    "MLB": ["KXMLBGAME", "KXMLBSPREAD", "KXMLBTOTAL", "KXMLBF5", "KXMLBHRR"],
+    "NFL": ["KXNFLSPREAD", "KXNFLTOTAL", "KXNFLWINS", "KXNFLGAME", "KXNFLTD", "KXNFLPASS", "KXNFLRUSH", "KXNFLREC", "KXNFLRECYDS", "KXNFLRSHYDS", "KXNFLPASSYDS", "KXNFLPASSTDS"],
+    "MLB": ["KXMLBGAME", "KXMLBSPREAD", "KXMLBTOTAL", "KXMLBF5", "KXMLBHRR", "KXMLBKS", "KXMLBTB", "KXMLBHIT", "KXMLBHR", "KXMLBRBI"],
     "NHL": ["KXNHLGAME", "KXNHLSPREAD", "KXNHLTOTAL", "KXNHLTEAMTOTAL", "KXNHLF10G", "KXNHL1P", "KXNHL2P", "KXNHL3P", "KXNHL1PSPREAD", "KXNHL2PSPREAD", "KXNHL3PSPREAD", "KXNHL1PTOTAL", "KXNHL2PTOTAL", "KXNHL3PTOTAL", "KXNHLOT", "KXNHLGOAL", "KXNHLAST", "KXNHLPTS", "KXNHLFIRSTGOAL", "KXNHLSAVE"],
     "SOC": [
-        "KXEPLGAME", "KXMLSGAME", "KXUEFAGAME", "KXUCLGAME", "KXWC", "KXBUNDESLIGA", "KXLALIGA",
+        "KXEPLGAME", "KXBUNDESLIGAGAME", "KXLALIGAGAME", "KXSERIEAGAME", "KXMLSGAME", "KXUEFAGAME", "KXUCLGAME", "KXWC", "KXBUNDESLIGA", "KXLALIGA",
         "KXMLSTOTAL", "KXUCLTOTAL", "KXEPLTOTAL", "KXLALIGATOTAL", "KXBUNDESLIGATOTAL", "KXSERIEATOTAL",
         "KXLIGUE1TOTAL", "KXLIGAMXTOTAL", "KXEFLCHAMPIONSHIPTOTAL", "KXUSLTOTAL", "KXCONMEBOLLIBTOTAL",
         "KXCONMEBOLSUDTOTAL", "KXARGPREMDIVTOTAL", "KXDIMAYORTOTAL", "KXBRASILEIROTOTAL", "KXEREDIVISIETOTAL",
@@ -107,33 +107,44 @@ _SPORTS_SERIES_MAP = {
         "KXSERIEA1HTOTAL", "KXSERIEA2HTOTAL", "KXSERIEATEAMTOTAL",
         "KXLIGUE11HTOTAL", "KXLIGUE12HTOTAL", "KXLIGUE1TEAMTOTAL"
     ],
-    "UFC": ["KXUFCMIDDLEWEIGHTTITLE", "KXUFCLHEAVYWEIGHTTITLE", "KXUFCBANTAMWEIGHTTITLE", "KXUFCFIGHT", "KXUFC"],
+    "UFC": ["KXUFCMIDDLEWEIGHTTITLE", "KXUFCLHEAVYWEIGHTTITLE", "KXUFCBANTAMWEIGHTTITLE", "KXUFCFIGHT", "KXUFCDISTANCE", "KXUFC"],
     "TEN": ["KXATPMATCH", "KXWTAMATCH", "KXATP", "KXWTA"],
     "NBA": ["KXNBAGAME", "KXNBASPREAD", "KXNBATOTAL", "KXNBAPTS", "KXNBAREB", "KXNBAAST", "KXNBATHREE", "KXNBA3PT", "KXNBABLK", "KXNBASTL"],
     "NCAAF": ["KXNCAAFGAME", "KXNCAAFSPREAD", "KXNCAAFTOTAL"]
 }
 
 def _authenticated_user_id(request: Optional[Request]) -> Optional[int]:
-    """The user id proven by the caller's login (JWT), or None."""
+    """The active user id proven by the caller's login (JWT), or None."""
     if request is None:
         return None
+    uid = None
     req_uid = getattr(request.state, "user_id", None)
     if req_uid:
         try:
-            return int(req_uid)
+            uid = int(req_uid)
         except (ValueError, TypeError):
-            pass
+            uid = None
+    if uid is None:
+        try:
+            from backend.auth.dependencies import _extract_jwt
+            from backend.auth.security import decode_jwt_token
+            token = _extract_jwt(request)
+            if token:
+                payload = decode_jwt_token(token)
+                if payload and payload.get("user_id"):
+                    uid = int(payload["user_id"])
+        except Exception:
+            return None
+    if uid is None:
+        return None
     try:
-        from backend.auth.dependencies import _extract_jwt
-        from backend.auth.security import decode_jwt_token
-        token = _extract_jwt(request)
-        if token:
-            payload = decode_jwt_token(token)
-            if payload and payload.get("user_id"):
-                return int(payload["user_id"])
+        from backend.database.models import get_user_by_id
+        user = get_user_by_id(uid)
+        if not user or not user.get("is_active", 1):
+            return None
     except Exception:
-        pass
-    return None
+        return None
+    return uid
 
 def _owner_default_user_id() -> Optional[int]:
     """For the owner on this PC / LAN / master token with no login: the account the
@@ -146,7 +157,7 @@ def _owner_default_user_id() -> Optional[int]:
     if not users:
         return None
     def _role(u): return (u.get("role") or "").lower()
-    def _mode(u): return (u.get("trading_mode") or "").upper()
+    def _mode(u): from backend.database.models import get_user_universe_mode; return get_user_universe_mode(u, "SPORTS")
     def _univ(u): return (u.get("trading_universe") or "").upper()
     for pick in (
         lambda u: _role(u) == "admin" and _mode(u) == "LIVE" and _univ(u) in ("SPORTS", "BOTH", "ALL"),
@@ -198,6 +209,8 @@ def _resolve_user_id(user_id: Optional[int], request: Optional[Request] = None) 
 
 def _require_user_id(user_id: Optional[int], request: Optional[Request] = None) -> int:
     """Like _resolve_user_id, but refuses to place an order without a known account."""
+    if request is None and user_id is not None:
+        return user_id
     uid = _resolve_user_id(user_id, request)
     if uid:
         if uid == 7:
@@ -276,7 +289,8 @@ def _execute_sports_trade(
     if not user:
         return None, f"User {user_id} not found"
 
-    mode = (user.get("trading_mode") or "PAPER").upper()
+    from backend.database.models import get_user_universe_mode
+    mode = get_user_universe_mode(user, "SPORTS")
 
     event_ticker = str(event_ticker).strip()
     market_ticker = None
@@ -582,6 +596,23 @@ def _execute_sports_trade(
     if market_details.get("player_name"):
         pred_team_name = market_details["player_name"]
 
+    _lt_raw = (combo_info or {}).get("ladder_type")
+    _combo_lt = _lt_raw.strip().upper() if isinstance(_lt_raw, str) else ""
+    _step_raw = (combo_info or {}).get("step_number")
+    try:
+        _combo_step = int(_step_raw) if _step_raw is not None else None
+    except (TypeError, ValueError):
+        _combo_step = None
+    _lt_styles = {
+        "COMPOUNDER_100": ("COMPOUNDER_100", "100% Compounder", "[COMPOUNDER_100"),
+        "DOUBLE_OR_NOTHING": ("DOUBLE_OR_NOTHING", "Double or Nothing", "[DOUBLE_OR_NOTHING"),
+        "STANDARD": ("CORE_LADDER", "Core Ladder", "[CORE_LADDER"),
+    }
+    _combo_style, _combo_label, _combo_reason_prefix = _lt_styles.get(_combo_lt, ("SPORTS_COMBO", "Combo", "[Combo"))
+    _combo_id = combo_id
+    _step_suffix = f" · Step {_combo_step}" if _combo_step is not None else ""
+    _combo_prop = f"{_combo_label}{_step_suffix} ({combo_info.get('total_legs', 2)} legs)" if (_combo_id and combo_info) else prop_type_val
+
     trade_dict = {
         "id": order_id,
         "order_id": order_id,
@@ -602,15 +633,17 @@ def _execute_sports_trade(
         "status": "OPEN",
         "mode": mode,
         "combo_id": combo_id,
-        "prop_type": f"Combo ({combo_info.get('total_legs', 2)} legs)" if (combo_id and combo_info) else prop_type_val,
+        "ladder_type": _combo_lt or None,
+        "step_number": _combo_step,
+        "prop_type": _combo_prop,
         "market_prop_type": prop_type_val,
         "line": line_val,
         "spread_amount": spread_amt_val,
         "over_under_amount": ou_amt_val,
         "strike_details": strike_det_val,
         "numeric_line": num_line_val,
-        "reason": (f"[Combo Leg {combo_info.get('leg_num', 1)}/{combo_info.get('total_legs', 2)}] {prop_type_val}: {pred_team_name} ({side})" if (combo_id and combo_info) else (f"[{prop_type_val}] {line_val} | AI Edge: {pred_team_name} (Conf: {conf:.1f}%, Edge: {edge:.1f}%)" if conf < 100 else f"[{prop_type_val}] {line_val} | Manual: {pred_team_name} ({side})")),
-        "trading_style": "SPORTS_COMBO" if combo_id else "SPORTS_AI",
+        "reason": (f"{_combo_reason_prefix}{_step_suffix} Leg {combo_info.get('leg_num', 1)}/{combo_info.get('total_legs', 2)}] {prop_type_val}: {pred_team_name} ({side})" if (combo_id and combo_info) else (f"[{prop_type_val}] {line_val} | AI Edge: {pred_team_name} (Conf: {conf:.1f}%, Edge: {edge:.1f}%)" if conf < 100 else f"[{prop_type_val}] {line_val} | Manual: {pred_team_name} ({side})")),
+        "trading_style": _combo_style if combo_id else "SPORTS_AI",
         "signal_source": "Sports Combo Slip" if combo_id else ("Native Sports AI Engine" if conf < 100 else "Manual Sports Trade Slip"),
         "timestamp": datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d %I:%M:%S %p ET"),
         "ml_reasoning": json.dumps({
@@ -696,6 +729,35 @@ def extract_sports_event_date_and_time(
             except Exception:
                 pass
 
+    # 0. Authoritative real-world kick-off from ESPN schedule cross-referencing
+    # Explicitly exclude Tennis and combat sports
+    is_tennis_or_combat = any(x in text_corpus.upper() for x in ("KXATP", "KXWTA", "TEN", "UFC", "FIGHT"))
+    candidate_hints = [
+        event_obj.get("event_title"),
+        event_obj.get("title"),
+        event_obj.get("sub_title"),
+        event_obj.get("matchup"),
+        event_obj.get("predicted_team"),
+        ticker.replace("-", " ")
+    ]
+    if not is_tennis_or_combat:
+        try:
+            from backend.sports_engine.espn_schedule import get_espn_game_info
+            for h in candidate_hints:
+                if not h:
+                    continue
+                raw_hint = str(h).replace("-", " ")
+                clean_hint = re.sub(r'(?i)\b(over|under|total|goals?\s+scored|pts?|reb?|ast?|first\s+half|1st\s+half|second\s+half|2nd\s+half)\b', ' ', raw_hint)
+                clean_hint = re.sub(r'[:\(\)\d\.\+\-]', ' ', clean_hint).strip()
+                if len(clean_hint) >= 3:
+                    espn_match = get_espn_game_info(clean_hint)
+                    if espn_match and espn_match.get("start_dt"):
+                        ev_date = espn_match["start_dt"].date()
+                        start_epoch = espn_match["start_epoch"]
+                        break
+        except Exception:
+            pass
+
     # 1. Authoritative schedule from Kalshi milestone start_date
     ms = event_obj.get("milestone")
     if not ms:
@@ -706,11 +768,18 @@ def extract_sports_event_date_and_time(
             ms = m_map.get(clean_et) or m_map.get(event_obj.get("event_ticker", "")) or (m_map.get(f"SUFFIX:{clean_et.split('-', 1)[1]}") if "-" in clean_et else None)
         except Exception:
             pass
-    if ms and ms.get("start_date"):
+    if isinstance(ms, dict) and ms.get("start_date"):
         try:
             dt = datetime.fromisoformat(ms["start_date"].replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York"))
             ev_date = dt.date()
             start_epoch = dt.timestamp()
+        except Exception:
+            pass
+    elif isinstance(ms, (int, float)) and ms > 1e9:
+        try:
+            dt = datetime.fromtimestamp(float(ms), tz=ZoneInfo("America/New_York"))
+            ev_date = dt.date()
+            start_epoch = float(ms)
         except Exception:
             pass
 
@@ -898,7 +967,7 @@ def parse_sports_market_details(
     is_prop_series = any(k in combined for k in [
         'KXNHLGOAL', 'KXNHLSHOT', 'KXNHLSOG', 'KXNHLAST', 'KXNHLPTS',
         'KXMLBHRR', 'KXMLBHIT', 'KXMLBHR', 'KXMLBKS', 'KXMLBRBI', 'KXMLBSTEAL', 'KXMLBTB',
-        'KXNFLTD', 'KXNFLPASS', 'KXNFLRUSH', 'KXNFLREC', 'KXNFLFG',
+        'KXNFLTD', 'KXNFLPASS', 'KXNFLRUSH', 'KXNFLREC', 'KXNFLRECYDS', 'KXNFLRSHYDS', 'KXNFLPASSYDS', 'KXNFLPASSTDS', 'KXNFLFG',
         'KXNBAPTS', 'KXNBAREB', 'KXNBAAST', 'KXNBATHREE', 'KXNBA3PT', 'KXNBABLK', 'KXNBASTL',
         'GOALSCORER'
     ]) or any(k in m_ticker.upper() for k in [
@@ -1379,8 +1448,9 @@ def _fetch_all_slates_for_times(base_url='http://127.0.0.1:8057'):
     def fetch_endpoint(args):
         sport, ep = args
         try:
+            from backend.sports_bridge.apex_bridge import get_internal_worker_headers
             with httpx.Client(timeout=7.0) as c:
-                r = c.get(f"{base_url}{ep}")
+                r = c.get(f"{base_url}{ep}", headers=get_internal_worker_headers())
                 if r.status_code == 200:
                     d = r.json()
                     games = d.get('games') or d.get('matches') or d.get('slate') or d.get('events') or d
@@ -1522,7 +1592,8 @@ def classify_event_market_and_prop(evt: dict) -> tuple:
     # 1. Period / Inning / Derivative / Sets / Halves
     is_period = (
         "PERIOD" in market_type or "PERIOD" in prop_type or
-        any(k in series_ticker for k in ("1P", "2P", "3P", "F5", "1H", "2H", "HALF", "INNING", "SETWINNER", "RFI", "QTR", "1Q", "2Q", "3Q", "4Q")) or
+        any(k in series_ticker for k in ("F5", "1H", "2H", "HALF", "INNING", "SETWINNER", "RFI", "QTR", "1Q", "2Q", "3Q", "4Q")) or
+        bool(re.search(r'(?:1P|2P|3P)(?:SPREAD|TOTAL)?$', series_ticker)) or
         bool(re.search(r'(?:^KX[A-Z0-9]+-(?:1P|2P|3P|F5|F3|1H|2H|HALF|INNING|Q1|Q2|Q3|Q4|SETWINNER|RFI)|-(?:1P|2P|3P|1H|2H|F5)$)', event_ticker)) or
         any(k in title for k in ("1ST PERIOD", "2ND PERIOD", "3RD PERIOD", "FIRST 5", "1ST HALF", "2ND HALF", "1ST INNING", "SET 1", "FIRST INNING"))
     )
@@ -1595,10 +1666,10 @@ def classify_event_market_and_prop(evt: dict) -> tuple:
             return "PROP", "PASSING_YDS"
         elif "RUSH" in combined or "RUSHING" in combined or "KXNFLRSH" in event_ticker:
             return "PROP", "RUSHING_YDS"
-        elif "RECEPTION" in combined or "KXNFLREC-" in event_ticker or "KXNFLREC" in series_ticker:
-            return "PROP", "RECEPTIONS"
         elif "RECEIVING" in combined or "KXNFLRECYDS" in event_ticker or "KXNFLRECYDS" in series_ticker:
             return "PROP", "RECEIVING_YDS"
+        elif "RECEPTION" in combined or "KXNFLREC-" in event_ticker or series_ticker == "KXNFLREC":
+            return "PROP", "RECEPTIONS"
         # NHL
         elif "FIRST GOAL" in combined or "KXNHLFIRSTGOAL" in event_ticker or "KXNHLFIRSTGOAL" in series_ticker:
             return "PROP", "FIRST_GOAL"
@@ -1663,7 +1734,7 @@ def classify_event_strategy(evt: dict) -> str:
                 fs = m.get("floor_strike")
                 m_tk = str(m.get("ticker") or "").upper()
                 if "KXNHL" in tk or "NHL" in tk:
-                    if (fs is not None and float(fs) <= 4.5) or any(m_tk.endswith(f"-{k}") for k in ("1", "2", "3", "4")):
+                    if (fs is not None and float(fs) <= 3.5) or any(m_tk.endswith(f"-{k}") for k in ("1", "2", "3")):
                         return "FLOOR_TOTALS"
                 elif any(k in tk for k in ("SOC", "MLS", "EPL", "UCL", "UEFA", "LALIGA", "BUNDES", "SERIE", "LIGUE", "EFL", "USL", "CONMEBOL", "ARGPREM", "DIMAYOR", "BRAS", "ERED", "SAUDI", "SCOT", "LIGA", "UEL", "UECL")):
                     if (fs is not None and float(fs) <= 1.5) or m_tk.endswith("-1") or m_tk.endswith("-2"):
@@ -1674,13 +1745,23 @@ def classify_event_strategy(evt: dict) -> str:
                 elif "KXNFLTOTAL" in tk or "NFL" in tk:
                     if (fs is not None and float(fs) <= 34.5) or any(m_tk.endswith(f"-{k}") for k in ("22", "25", "28", "31", "34")):
                         return "FLOOR_TOTALS"
-            if any(term in comb for term in ("OVER 0.5", "OVER 1.5", "OVER 2.5", "OVER 3.5", "OVER 4.5", "OVER 5.5", "OVER 31.5", "OVER 27.5", "OVER 24.5")):
+                elif "KXNCAAFTOTAL" in tk or "NCAAF" in tk:
+                    if (fs is not None and float(fs) <= 38.5) or any(m_tk.endswith(f"-{k}") for k in ("28", "30", "32", "33", "34", "35", "36")):
+                        return "FLOOR_TOTALS"
+                elif "KXNBATOTAL" in tk or "NBA" in tk:
+                    if (fs is not None and float(fs) <= 208.5) or any(m_tk.endswith(f"-{k}") for k in ("195", "198", "200", "202", "205")):
+                        return "FLOOR_TOTALS"
+            if any(term in comb for term in ("OVER 0.5", "OVER 1.5", "OVER 2.5", "OVER 3.5", "OVER 4.5", "OVER 5.5", "OVER 31.5", "OVER 32.5", "OVER 33.5", "OVER 34.5", "OVER 27.5", "OVER 24.5", "OVER 195.5", "OVER 200.5", "OVER 202.5")):
                 return "FLOOR_TOTALS"
 
-        # 2. Milestone Contact / Floor Props: MLB 1+ HRR (0.5 line), NBA 15+ pts
+        # 2. Milestone Contact / Floor Props: MLB 1+ HRR (0.5 line), NBA 15+ pts, NBA 1+ 3PM, NFL Rush/Pass floors
         if prop_sub == "HITS_RUNS_RBIS" or "HRR" in tk or "1+ HITS" in comb or "1+ BASES" in comb:
             return "MILESTONE_PROPS"
-        if "KXNBAPTS" in tk and any(term in comb for term in ("14.5", "15.5", "10.5", "12.5")):
+        if any(k in tk for k in ("KXNBAPTS", "KXNBA3PT", "KXNBAAST", "KXNBAREB")):
+            return "MILESTONE_PROPS"
+        if any(k in tk for k in ("KXNFLPASSYDS", "KXNFLRUSHYDS", "KXNFLRSHYDS", "KXNFLRECYDS", "KXNFLREC")):
+            return "MILESTONE_PROPS"
+        if any(term in comb for term in ("1+ THREES", "1+ 3PM", "2+ THREES", "15+ POINTS", "10+ POINTS", "20+ RUSHING", "150+ PASSING")):
             return "MILESTONE_PROPS"
     except Exception:
         pass
@@ -1690,8 +1771,7 @@ def is_event_allowed_for_user(evt: dict, user: Optional[dict], query_filter: str
     """
     Filters events so that only ACTIVE AI predictions matching the user's
     selected sports, strategy, and markets/props in settings are returned.
-    If the user explicitly selected a sport tab (query_filter is not empty or 'ALL'),
-    allow that sport so the user can browse active picks for that tab.
+    Strictly enforces confidence >= 65.0% and prioritizes alternate high-probability lines.
     """
     # 1. Must have an active AI prediction
     if not evt.get("has_ai_prediction"):
@@ -1703,11 +1783,54 @@ def is_event_allowed_for_user(evt: dict, user: Optional[dict], query_filter: str
         conf = float(evt.get("confidence_pct", 0.0) or 0.0)
     except (ValueError, TypeError):
         conf = 0.0
-    if conf <= 0.0:
+
+    # User requirement: Enforce minimum confidence >= 65.0% floor
+    if conf < 65.0:
         return False
 
     clean_qf = str(query_filter or "").strip().upper()
     clean_strat = str(strategy or "").strip().upper()
+    user_strat = str((user or {}).get("sports_strategy") or "").strip().upper()
+    is_ladder_or_combo = (
+        clean_strat in ("POWER_COMBO", "FLOOR_TOTALS", "MILESTONE_PROPS", "LADDER")
+        or clean_qf in ("POWER_COMBO", "FLOOR_TOTALS", "MILESTONE_PROPS", "LADDER")
+        or user_strat in ("POWER_COMBO", "FLOOR_TOTALS", "MILESTONE_PROPS", "LADDER")
+    )
+
+    # User requirement: Enforce contract price corridor ($0.60 - $0.75 for standard, up to $0.86 for ladder/combo)
+    mkt_price = 0.0
+    for _pk in ("market_ask", "price", "yes_ask", "best_ask", "ask"):
+        _pval = evt.get(_pk)
+        if _pval is not None:
+            try:
+                _fval = float(_pval)
+                if _fval > 0:
+                    mkt_price = _fval if _fval <= 1.0 else _fval / 100.0
+                    break
+            except (ValueError, TypeError):
+                pass
+    if mkt_price > 0.0:
+        max_allowed_price = 0.86 if is_ladder_or_combo else 0.75
+        if mkt_price < 0.60 or mkt_price > max_allowed_price:
+            return False
+
+    # Exclude standard high-variance moneylines and standard game totals for major sports in favor of alternate high-probability lines
+    raw_sport = str(evt.get("sport") or evt.get("league") or "").upper()
+    mkt_type = str(evt.get("market_type") or (evt.get("ai_prediction") or {}).get("market_type") or "").upper()
+    tk_upper = str(evt.get("ticker") or evt.get("event_ticker") or "").upper()
+    strat_tag = str(evt.get("strategy_tag") or "").upper()
+
+    # If it is standard Moneyline or standard Spread for NBA, NFL, MLB, NHL and not classified as an alternate floor/milestone line, filter out
+    # NOTE: Exempt ladder and combo strategies from blanket moneyline ban for major sports
+    if raw_sport in ("NBA", "NFL", "MLB", "NHL") and strat_tag not in ("FLOOR_TOTALS", "MILESTONE_PROPS"):
+        if is_ladder_or_combo:
+            if mkt_type == "SPREAD":
+                if not any(k in tk_upper for k in ("PROP", "PTS", "REB", "AST", "3PT", "TD", "REC", "RSH", "PASS", "KS", "TB", "HIT", "GOAL", "SOG", "SAVE")):
+                    return False
+        else:
+            if mkt_type in ("MONEYLINE", "SPREAD"):
+                if not any(k in tk_upper for k in ("PROP", "PTS", "REB", "AST", "3PT", "TD", "REC", "RSH", "PASS", "KS", "TB", "HIT", "GOAL", "SOG", "SAVE")):
+                    return False
 
     # Explicit strategy query filter check (only when query_filter itself is a strategy name)
     if clean_qf in ("FLOOR_TOTALS", "MILESTONE_PROPS", "POWER_COMBO", "ULTRA_COMBO", "MEGA_PARLAY", "STANDARD"):
@@ -1858,9 +1981,9 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                                     _SPORTS_AGG_REFRESHING.discard(ck)
                         threading.Thread(target=_bg_refresh_agg, daemon=True, name="SportsAggRefresh").start()
                     if (now - ts < _SPORTS_AGG_CACHE_TTL) or cached_raw:
-                        filtered_events = [e for e in cached_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)] if user else list(cached_raw)
+                        filtered_events = [e for e in cached_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)]
                         if not filtered_events and cached_raw and query_filter in ("", "ALL"):
-                            filtered_events = [e for e in cached_raw if e.get("has_ai_prediction") and e.get("ai_pick")]
+                            filtered_events = [e for e in cached_raw if e.get("has_ai_prediction") and e.get("ai_pick") and float(e.get("confidence_pct") or 0.0) >= 65.0]
                         filtered_events.sort(key=lambda x: float(x.get("start_epoch") or 9999999999.0))
                         return filtered_events
 
@@ -1882,7 +2005,7 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                                         with _SPORTS_AGG_CACHE_LOCK:
                                             _SPORTS_AGG_REFRESHING.discard(ck)
                                 threading.Thread(target=_bg_warm_strat, daemon=True, name="SportsAggWarmStrat").start()
-                            filtered_events = [e for e in sub_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)] if user else list(sub_raw)
+                            filtered_events = [e for e in sub_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)]
                             filtered_events.sort(key=lambda x: float(x.get("start_epoch") or 9999999999.0))
                             return filtered_events
 
@@ -1894,7 +2017,7 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                             sport_norm = normalize_sport_key(query_filter) if query_filter else ""
                             sub_raw = [e for e in cached_raw if not sport_norm or normalize_sport_key(e.get("sport") or e.get("league") or "") == sport_norm] if sport_norm not in ("", "ALL") else list(cached_raw)
                             if sub_raw:
-                                filtered_events = [e for e in sub_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)] if user else list(sub_raw)
+                                filtered_events = [e for e in sub_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)]
                                 filtered_events.sort(key=lambda x: float(x.get("start_epoch") or 9999999999.0))
                                 return filtered_events
                     # If truly no data has ever been cached yet, give it up to 6.0s to finish initial cold start
@@ -1902,7 +2025,7 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                         time.sleep(0.1)
                         if cache_key in _SPORTS_AGG_CACHE and _SPORTS_AGG_CACHE[cache_key][1]:
                             _, cached_raw = _SPORTS_AGG_CACHE[cache_key]
-                            filtered_events = [e for e in cached_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)] if user else list(cached_raw)
+                            filtered_events = [e for e in cached_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)]
                             filtered_events.sort(key=lambda x: float(x.get("start_epoch") or 9999999999.0))
                             return filtered_events
                     return []
@@ -1920,7 +2043,7 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                 with _SPORTS_AGG_CACHE_LOCK:
                     if cache_key in _SPORTS_AGG_CACHE and _SPORTS_AGG_CACHE[cache_key][1]:
                         _, cached_raw = _SPORTS_AGG_CACHE[cache_key]
-                        filtered_events = [e for e in cached_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)] if user else list(cached_raw)
+                        filtered_events = [e for e in cached_raw if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)]
                         filtered_events.sort(key=lambda x: float(x.get("start_epoch") or 9999999999.0))
                         return filtered_events
             return []
@@ -2372,52 +2495,49 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                             None
                         )
                         if floor_mkt:
-                            best_mkt = floor_mkt
-                            is_yes_side = True
-                            is_alt_line = True
-                            floor_locked = True
-                            markets = [best_mkt] + [m for m in markets if m != best_mkt]
-                            f_ya = parse_price(best_mkt, 'yes_ask')
-                            f_nb = parse_price(best_mkt, 'no_bid')
-                            f_lp = parse_price(best_mkt, 'last_price')
+                            f_ya = parse_price(floor_mkt, 'yes_ask')
+                            f_nb = parse_price(floor_mkt, 'no_bid')
+                            f_lp = parse_price(floor_mkt, 'last_price')
                             if f_ya <= 0.0 and f_nb > 0.0:
                                 f_ya = round(1.0 - f_nb, 4)
                             if f_ya <= 0.0 and f_lp > 0.0:
                                 f_ya = f_lp
-                            if f_ya <= 0.0:
-                                f_ya = 0.88 if sport_tag == "SOC" else 0.92
-                            is_deriv_total = any(k in series for k in ("1H", "2H", "1P", "2P", "3P", "TEAMTOTAL"))
-                            if not is_deriv_total:
-                                poisson_base = 93.6 if sport_tag == "SOC" else 94.3
-                                mkt_prob = min(97.5, max(82.0, f_ya * 100.0 + 2.4))
-                                conf = round(poisson_base * 0.35 + mkt_prob * 0.65, 1)
-                                conf = max(90.0, min(97.5, conf))
-                            else:
-                                seg_base = 76.5 if "1H" in series else (82.0 if "2H" in series else (74.0 if "TEAMTOTAL" in series else 65.0))
-                                mkt_prob = min(95.0, max(54.0, f_ya * 100.0 + 2.6))
-                                conf = round(seg_base * 0.30 + mkt_prob * 0.70, 1)
-                                conf = max(55.0, min(95.5, conf))
-                            edge = round(conf - (f_ya * 100.0), 1)
-                            raw_sub = (best_mkt.get("yes_sub_title") or best_mkt.get("title") or f"Over {target_floor_strike:g} goals scored").replace("Full Game: ", "").replace("Reg Time: ", "").strip()
-                            if "1H" in series and "1st half" not in raw_sub.lower():
-                                pred_pick_name = f"1st Half: {raw_sub}"
-                            elif "2H" in series and "2nd half" not in raw_sub.lower():
-                                pred_pick_name = f"2nd Half: {raw_sub}"
-                            elif "1P" in series and "1st period" not in raw_sub.lower():
-                                pred_pick_name = f"1st Period: {raw_sub}"
-                            elif "2P" in series and "2nd period" not in raw_sub.lower():
-                                pred_pick_name = f"2nd Period: {raw_sub}"
-                            elif "3P" in series and "3rd period" not in raw_sub.lower():
-                                pred_pick_name = f"3rd Period: {raw_sub}"
-                            else:
-                                pred_pick_name = raw_sub
-                            if not best_pick:
-                                best_pick = {
-                                    "sport": sport_tag,
-                                    "market_type": "TOTAL",
-                                    "predicted_team": pred_pick_name,
-                                    "confidence_pct": conf,
-                                    "edge_pct": edge,
+                            if f_ya > 0.0:
+                                best_mkt = floor_mkt
+                                is_yes_side = True
+                                is_alt_line = True
+                                floor_locked = True
+                                markets = [best_mkt] + [m for m in markets if m != best_mkt]
+                                from backend.sports_engine.math.devig import devig_kalshi_two_way
+                                fair_p, _ = devig_kalshi_two_way(
+                                    parse_price(best_mkt, 'yes_ask') or f_ya,
+                                    parse_price(best_mkt, 'no_ask'),
+                                    parse_price(best_mkt, 'yes_bid'),
+                                    parse_price(best_mkt, 'no_bid'),
+                                    side="YES",
+                                )
+                                conf = round((fair_p * 100.0) if fair_p is not None else (f_ya * 100.0), 1)
+                                edge = round(conf - (f_ya * 100.0), 1)
+                                raw_sub = (best_mkt.get("yes_sub_title") or best_mkt.get("title") or f"Over {target_floor_strike:g} goals scored").replace("Full Game: ", "").replace("Reg Time: ", "").strip()
+                                if "1H" in series and "1st half" not in raw_sub.lower():
+                                    pred_pick_name = f"1st Half: {raw_sub}"
+                                elif "2H" in series and "2nd half" not in raw_sub.lower():
+                                    pred_pick_name = f"2nd Half: {raw_sub}"
+                                elif "1P" in series and "1st period" not in raw_sub.lower():
+                                    pred_pick_name = f"1st Period: {raw_sub}"
+                                elif "2P" in series and "2nd period" not in raw_sub.lower():
+                                    pred_pick_name = f"2nd Period: {raw_sub}"
+                                elif "3P" in series and "3rd period" not in raw_sub.lower():
+                                    pred_pick_name = f"3rd Period: {raw_sub}"
+                                else:
+                                    pred_pick_name = raw_sub
+                                if not best_pick:
+                                    best_pick = {
+                                        "sport": sport_tag,
+                                        "market_type": "TOTAL",
+                                        "predicted_team": pred_pick_name,
+                                        "confidence_pct": conf,
+                                        "edge_pct": edge,
                                     "pick_side": "YES",
                                     "ai_source": "Sports AI",
                                     "metadata": {
@@ -2495,8 +2615,14 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                                 t_lower.startswith(("over ", "under ")) or
                                 ": over " in t_lower or ": under " in t_lower
                             )
-                            if is_total_market:
-                                # For totals, pick is e.g. 'Under 45.5'. Match against event participants or matchup.
+                            is_game_prop = (
+                                is_total_market or
+                                "btts" in t_lower or
+                                "both teams to score" in t_lower or
+                                (best_pick and str(best_pick.get("market_type") or "").upper() in ("BTTS", "BOTH_TEAMS_TO_SCORE", "GAME_PROP"))
+                            )
+                            if is_game_prop:
+                                # For totals and game props (e.g. Under 45.5, BTTS Yes (Tottenham vs Fulham)), match against event participants
                                 p_match = (best_pick.get("matchup") or best_pick.get("opponent") or "").lower() if best_pick else ""
                                 p1_toks = {w for w in re.findall(r'[a-z0-9]+', parts[0]) if len(w) >= 3}
                                 p2_toks = {w for w in re.findall(r'[a-z0-9]+', parts[1]) if len(w) >= 3}
@@ -2504,11 +2630,26 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                                     pm_toks = {w for w in re.findall(r'[a-z0-9]+', p_match) if len(w) >= 3}
                                     if not ((p1_toks & pm_toks) or (p2_toks & pm_toks) or parts[0] in p_match or parts[1] in p_match):
                                         is_team_valid = False
-                                        logger.info(f"[EventsFeed] Discarding total pick {pred_pick_name} because matchup '{p_match}' does not match event {event_ticker} ({clean_matchup})")
+                                        logger.debug(f"[EventsFeed] Discarding game prop {pred_pick_name} because matchup '{p_match}' does not match event {event_ticker} ({clean_matchup})")
+                                    elif (" vs " in p_match or " @ " in p_match):
+                                        pm_sides = [s.strip() for s in re.split(r'\s*(?:vs\.?|@)\s*', p_match) if s.strip()]
+                                        if len(pm_sides) >= 2:
+                                            s1_toks = {w for w in re.findall(r'[a-z0-9]+', pm_sides[0]) if len(w) >= 3}
+                                            s2_toks = {w for w in re.findall(r'[a-z0-9]+', pm_sides[1]) if len(w) >= 3}
+                                            side1_ok = bool((s1_toks & p1_toks) or (s1_toks & p2_toks) or pm_sides[0] in parts[0] or pm_sides[0] in parts[1])
+                                            side2_ok = bool((s2_toks & p1_toks) or (s2_toks & p2_toks) or pm_sides[1] in parts[0] or pm_sides[1] in parts[1])
+                                            if not (side1_ok and side2_ok):
+                                                is_team_valid = False
+                                                logger.debug(f"[EventsFeed] Discarding mismatched 2-sided game prop {pred_pick_name} ({p_match}) on {event_ticker} ({clean_matchup})")
                                 else:
-                                    is_team_valid = True
+                                    pick_toks = {w for w in re.findall(r'[a-z0-9]+', t_lower) if len(w) >= 3}
+                                    if p1_toks and p2_toks and not ((p1_toks & pick_toks) or (p2_toks & pick_toks) or parts[0] in t_lower or parts[1] in t_lower):
+                                        is_team_valid = False
+                                        logger.debug(f"[EventsFeed] Discarding game prop {pred_pick_name} because neither participant matches {event_ticker} ({clean_matchup})")
+                                    else:
+                                        is_team_valid = True
                             elif " @ " in t_lower or " vs " in t_lower or " vs. " in t_lower:
-                                # Never allow a full matchup string ("Team A @ Team B") as a predicted_team
+                                # Never allow an unsplit matchup string ("Team A @ Team B") as a predicted_team for moneyline/spreads
                                 is_team_valid = False
                                 logger.info(f"[EventsFeed] Discarding unsplit matchup string '{pred_pick_name}' on {event_ticker}")
                             else:
@@ -2569,14 +2710,33 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                                 no_sub = (m_cand.get("no_sub_title") or "").strip()
                                 if no_sub and no_sub.lower() not in ("no", "yes") and no_sub != c_pick:
                                     c_pick = no_sub
+                                    eff_prob = 1.0 - c_prob
                                 elif re.match(r'^over\s+', c_pick, flags=re.IGNORECASE):
                                     c_pick = re.sub(r'^over\s+', 'Under ', c_pick, count=1, flags=re.IGNORECASE)
+                                    eff_prob = 1.0 - c_prob
                                 elif " wins by over " in c_pick.lower():
                                     # e.g. "Washington wins by over 3.5 points" -> NO means opponent +3.5 or "NO: Washington wins by over 3.5 points"
                                     c_pick = f"NO ({c_pick})"
+                                    eff_prob = 1.0 - c_prob
+                                else:
+                                    # Keep YES side for moneyline/team markets so an underdog at 0.21 is never assigned 79% confidence!
+                                    is_yes_side = True
+                                    eff_prob = c_prob
+                            else:
+                                eff_prob = c_prob
                             
                             pred_pick_name = c_pick
-                            conf = round(max(52.0, min(88.0, c_prob * 100.0 if c_prob >= 0.50 else (1.0 - c_prob) * 100.0)), 1)
+                            from backend.sports_engine.math.devig import devig_kalshi_two_way
+                            mc_side = "YES" if is_yes_side else "NO"
+                            fair_mc, _ = devig_kalshi_two_way(
+                                parse_price(m_cand, 'yes_ask'),
+                                parse_price(m_cand, 'no_ask'),
+                                parse_price(m_cand, 'yes_bid'),
+                                parse_price(m_cand, 'no_bid'),
+                                side=mc_side,
+                            )
+                            mc_prob = fair_mc if fair_mc is not None else eff_prob
+                            conf = round(max(1.0, min(99.0, mc_prob * 100.0)), 1)
                             edge = 0.0
                             has_prediction_ready = True
                             has_valid_pick = True
@@ -2782,9 +2942,9 @@ def fetch_sports_events_data(query_filter: str = "", user: Optional[dict] = None
                 _SPORTS_AGG_CACHE[f"ALL:{active_strat_target}"] = (now, kalshi_events)
                 _SPORTS_AGG_CACHE[f":{active_strat_target}"] = (now, kalshi_events)
 
-        filtered_events = [e for e in kalshi_events if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)] if user else list(kalshi_events)
+        filtered_events = [e for e in kalshi_events if is_event_allowed_for_user(e, user, query_filter, strategy=active_strat_target)]
         if not filtered_events and kalshi_events and query_filter in ("", "ALL"):
-            filtered_events = [e for e in kalshi_events if e.get("has_ai_prediction") and e.get("ai_pick")]
+            filtered_events = [e for e in kalshi_events if e.get("has_ai_prediction") and e.get("ai_pick") and float(e.get("confidence_pct") or 0.0) >= 65.0]
         filtered_events.sort(key=lambda x: float(x.get("start_epoch") or 9999999999.0))
         return filtered_events
     except Exception as e:
@@ -2945,7 +3105,7 @@ def api_sports_events(
 @sports_router.post("/api/engine/sports/predict", dependencies=[Depends(require_auth)])
 def api_sports_predict(
     event_ticker: str = Query(...),
-    execute: bool = Query(True),
+    execute: bool = Query(False),
     min_confidence: Optional[float] = Query(None),
     min_edge: Optional[float] = Query(None),
     user_id: Optional[int] = Query(None),
@@ -2955,6 +3115,12 @@ def api_sports_predict(
     side: Optional[str] = Query(None),
     request: Request = None
 ):
+    if execute and request is not None and str(getattr(request, "method", "")).upper() == "GET":
+        raise HTTPException(
+            status_code=405,
+            detail="Trade execution requires POST; GET /api/engine/sports/predict is read-only.",
+        )
+
     if not event_ticker or not str(event_ticker).strip():
         return {
             "status": "error",
@@ -3155,8 +3321,21 @@ def api_sports_predict(
                 from backend.sports_engine.master_capper import MasterSportsCapper
                 p_team = prediction.get("predicted_team") or ""
                 p_conf = float(prediction.get("confidence_pct") or 50.0)
-                p_edge = float(prediction.get("edge_pct") or 0.0)
-                p_price = round(max(0.10, min(0.90, (p_conf - p_edge) / 100.0)), 2)
+                p_price = None
+                if cached_feed_event and isinstance(cached_feed_event.get("markets"), list) and cached_feed_event["markets"]:
+                    m0 = cached_feed_event["markets"][0]
+                    ask_key = "no_ask" if str(side or "").upper() == "NO" else "yes_ask"
+                    raw_ask = m0.get(f"{ask_key}_dollars") or m0.get(ask_key)
+                    if raw_ask is not None:
+                        try:
+                            p_val = float(raw_ask)
+                            p_val = p_val / 100.0 if p_val > 1.0 else p_val
+                            if 0.01 <= p_val <= 0.99:
+                                p_price = round(p_val, 2)
+                        except (TypeError, ValueError):
+                            pass
+                if p_price is None:
+                    p_price = round(max(0.10, min(0.90, p_conf / 100.0)), 2)
                 sit_f = prediction.get("metadata", {}).get("factor_impacts", {}) or {}
                 c_eval = MasterSportsCapper.evaluate_capper_edge(
                     sport=event_sport or prediction.get("sport") or "SPORTS",
@@ -3212,7 +3391,6 @@ def api_sports_predict(
     }
 
 @sports_router.post("/api/engine/sports/execute", dependencies=[Depends(require_auth)])
-@sports_router.get("/api/engine/sports/execute", dependencies=[Depends(require_auth)])
 def api_sports_execute(
     event_ticker: str = Query(...),
     min_confidence: Optional[float] = Query(None),
@@ -3274,15 +3452,15 @@ def api_sports_execute(
     )
 
 @sports_router.post("/api/engine/sports/combo", dependencies=[Depends(require_auth)])
-@sports_router.get("/api/engine/sports/combo", dependencies=[Depends(require_auth)])
 @sports_router.post("/api/engine/sports/combo/execute", dependencies=[Depends(require_auth)])
-@sports_router.get("/api/engine/sports/combo/execute", dependencies=[Depends(require_auth)])
 def api_sports_combo_execute(
     event_tickers: str = Query(...),
     teams: Optional[str] = Query(None),
     sides: Optional[str] = Query(None),
     user_id: Optional[int] = Query(None),
     trade_size: Optional[float] = Query(None),
+    ladder_type: Optional[str] = Query(None),
+    step_number: Optional[int] = Query(None),
     request: Request = None
 ):
     """
@@ -3294,30 +3472,49 @@ def api_sports_combo_execute(
       Tracks the slip under a single unified combo ID with individual leg tracking.
     """
     uid = _require_user_id(user_id, request)
+    _clean_lt = ladder_type.strip().upper() if isinstance(ladder_type, str) and ladder_type.strip() else ""
+    try:
+        _step_num_val = int(step_number) if isinstance(step_number, (int, float, str)) and str(step_number).strip().isdigit() else None
+    except (TypeError, ValueError):
+        _step_num_val = None
     tickers = [t.strip() for t in event_tickers.split(",") if t.strip()]
     team_list = [t.strip() for t in teams.split(",")] if teams else []
     side_list = [s.strip().upper() for s in sides.split(",")] if sides else []
     total_legs = len(tickers)
     
-    if total_legs < 2:
-        return {"status": "error", "error": "At least 2 legs are required for a combo trade.", "total_requested": total_legs, "total_executed": 0}
+    if total_legs < 1:
+        return {"status": "error", "error": "At least 1 leg is required for trade execution.", "total_requested": total_legs, "total_executed": 0}
 
     from backend.database.models import get_user_by_id
     user = get_user_by_id(uid)
-    mode = (user.get("trading_mode") or "PAPER").upper() if user else "PAPER"
+    from backend.database.models import get_user_universe_mode
+    mode = get_user_universe_mode(user, "SPORTS") if user else "PAPER"
     wager = float(trade_size) if trade_size is not None and trade_size > 0 else 10.0
+
+    # Daily sports loss cap (backend/sports_engine/risk_guard.py). Applies to automated callers
+    # (ladders, compounders, Double-or-Nothing, singles, shadow income call this function
+    # directly, so request is None). Trades you place from the dashboard are not blocked.
+    if request is None:
+        from backend.sports_engine.risk_guard import daily_loss_block
+        _cap_hit, _cap_why = daily_loss_block(uid, str(mode or "PAPER").upper())
+        if _cap_hit:
+            return {"status": "error", "error": _cap_why, "message": _cap_why, "combo_executed": False,
+                    "total_requested": total_legs, "total_executed": 0}
 
     combo_id = f"combo_{int(time.time())}_{uuid.uuid4().hex[:6]}"
 
     # Resolve constituent markets for each leg
     resolved_legs = []
-    headers = {"Accept": "application/json", "User-Agent": "ApexProps-Trader/1.0"}
+    _default_headers = {"Accept": "application/json", "User-Agent": "ApexProps-Trader/1.0"}
     from backend.btc.kalshi_trader import kalshi_trader, get_authenticated_trader_for_user
-    if kalshi_trader.is_authenticated():
-        try:
-            headers = kalshi_trader._sign_headers("GET", f"/trade-api/v2/events/{tickers[0]}")
-        except Exception:
-            pass
+
+    def _kalshi_get_headers(api_path: str) -> dict:
+        if kalshi_trader.is_authenticated():
+            try:
+                return kalshi_trader._sign_headers("GET", api_path)
+            except Exception:
+                pass
+        return _default_headers
 
     for i, ticker in enumerate(tickers):
         manual_team = team_list[i] if i < len(team_list) else "YES"
@@ -3331,46 +3528,57 @@ def api_sports_combo_execute(
 
         base_team = re.sub(r'\(?\b(?:manual\s+yes|yes\s*\(manual\)|manual\s+no|no\s*\(manual\)|manual|yes|no)\b\)?', '', clean_team, flags=re.IGNORECASE).strip()
 
-        # If ticker is already a direct market ticker (e.g. KXNHLTOTAL-26OCT13CGYANA-3)
+        # If ticker is already cached locally as a market ticker, skip redundant external HTTP lookups
         ev_ticker = ticker
         mkt_ticker = ticker
-        
-        # Check if ticker is a market ticker or an event ticker
+        resolved_from_cache = False
         try:
-            mr = requests.get(
-                f"https://external-api.kalshi.com/trade-api/v2/markets/{ticker}",
-                headers=headers,
-                timeout=4.0
-            )
-            if mr.status_code == 200:
-                m_obj = mr.json().get("market", {})
-                mkt_ticker = m_obj.get("ticker") or ticker
-                ev_ticker = m_obj.get("event_ticker") or ticker
-            else:
-                # Ticker is likely an event ticker, lookup nested markets
-                er = requests.get(
-                    f"https://external-api.kalshi.com/trade-api/v2/events/{ticker}",
-                    params={"with_nested_markets": True},
-                    headers=headers,
+            from backend.engine.kalshi_market_cache import KalshiMarketCache
+            _km = KalshiMarketCache._instance.get_market(ticker) if KalshiMarketCache._instance else None
+            if isinstance(_km, dict) and _km.get("ticker") and _km.get("event_ticker"):
+                mkt_ticker = _km["ticker"]
+                ev_ticker = _km["event_ticker"]
+                resolved_from_cache = True
+        except Exception:
+            pass
+
+        # Check if ticker is a market ticker or an event ticker via Kalshi API when not in cache
+        if not resolved_from_cache:
+            try:
+                mr = requests.get(
+                    f"https://external-api.kalshi.com/trade-api/v2/markets/{ticker}",
+                    headers=_kalshi_get_headers(f"/trade-api/v2/markets/{ticker}"),
                     timeout=4.0
                 )
-                if er.status_code == 200:
-                    evt_data = er.json().get("event", {})
-                    mkts = evt_data.get("markets", [])
-                    if mkts:
-                        ev_ticker = evt_data.get("ticker") or ticker
-                        matched = None
-                        if base_team:
-                            bt_lower = base_team.lower()
-                            for m in mkts:
-                                if bt_lower in (m.get("yes_sub_title") or "").lower() or bt_lower in (m.get("title") or "").lower():
-                                    matched = m
-                                    break
-                        if not matched:
-                            matched = mkts[0]
-                        mkt_ticker = matched.get("ticker") or ticker
-        except Exception as e:
-            logger.debug(f"[ComboExecute] Ticker resolution error for {ticker}: {e}")
+                if mr.status_code == 200:
+                    m_obj = mr.json().get("market", {})
+                    mkt_ticker = m_obj.get("ticker") or ticker
+                    ev_ticker = m_obj.get("event_ticker") or ticker
+                else:
+                    # Ticker is likely an event ticker, lookup nested markets
+                    er = requests.get(
+                        f"https://external-api.kalshi.com/trade-api/v2/events/{ticker}",
+                        params={"with_nested_markets": True},
+                        headers=_kalshi_get_headers(f"/trade-api/v2/events/{ticker}"),
+                        timeout=4.0
+                    )
+                    if er.status_code == 200:
+                        evt_data = er.json().get("event", {})
+                        mkts = evt_data.get("markets", [])
+                        if mkts:
+                            ev_ticker = evt_data.get("ticker") or ticker
+                            matched = None
+                            if base_team:
+                                bt_lower = base_team.lower()
+                                for m in mkts:
+                                    if bt_lower in (m.get("yes_sub_title") or "").lower() or bt_lower in (m.get("title") or "").lower():
+                                        matched = m
+                                        break
+                            if not matched:
+                                matched = mkts[0]
+                            mkt_ticker = matched.get("ticker") or ticker
+            except Exception as e:
+                logger.debug(f"[ComboExecute] Ticker resolution error for {ticker}: {e}")
 
         resolved_legs.append({
             "event_ticker": ev_ticker,
@@ -3385,6 +3593,128 @@ def api_sports_combo_execute(
     if mode == "LIVE":
         if not kt:
             return {"status": "error", "error": "Kalshi authentication required for LIVE combo execution.", "combo_executed": False}
+        
+        # If exactly 1 leg, place standard single-ticket order on the market directly
+        if total_legs == 1:
+            single_leg = resolved_legs[0]
+            mkt_ticker = single_leg["market_ticker"]
+            ev_ticker = single_leg["event_ticker"]
+            sd = single_leg["side"]
+            team_disp = single_leg["clean_team"]
+
+            # Quote market to get live ask (never fall back to a hardcoded price)
+            q_res = kt.get_market_quote(mkt_ticker)
+            ask_val = None
+            if q_res.get("success"):
+                qm = q_res.get("market", {})
+                if sd == "yes":
+                    ask_val = qm.get("yes_ask_dollars") or (float(qm.get("yes_ask", 0)) / 100.0 if qm.get("yes_ask") else None) or qm.get("last_price_dollars")
+                else:
+                    _last_p = qm.get("last_price_dollars")
+                    ask_val = qm.get("no_ask_dollars") or (float(qm.get("no_ask", 0)) / 100.0 if qm.get("no_ask") else None) or (1.0 - float(_last_p) if _last_p is not None else None)
+            if ask_val is None or not (0.01 <= float(ask_val) <= 0.99):
+                return {
+                    "status": "error",
+                    "combo_id": combo_id,
+                    "combo_executed": False,
+                    "is_single_kalshi_combo": False,
+                    "error": f"Unable to quote valid live ask price for {mkt_ticker}.",
+                    "total_requested": total_legs,
+                    "total_executed": 0,
+                }
+
+            from backend.btc.fees import kalshi_order_fee as _kof_single
+            unit_price = max(0.01, min(0.99, round(float(ask_val) + 0.01, 2)))
+            order_count = max(1, int(wager / unit_price))
+            while order_count > 1 and (order_count * unit_price + _kof_single(unit_price, order_count)) > wager:
+                order_count -= 1
+
+            from backend.database import order_intents
+            intent_key = order_intents.account_key_for_user(uid)
+            intent_ticker = f"SPORTS_COMBO:{mkt_ticker}"
+            if not order_intents.claim(intent_key, intent_ticker, side=sd):
+                return {
+                    "status": "error",
+                    "combo_id": combo_id,
+                    "combo_executed": False,
+                    "error": f"Order intent already claimed for {mkt_ticker} (duplicate/ambiguous guard).",
+                    "total_requested": 1,
+                    "total_executed": 0,
+                }
+
+            try:
+                order_res = kt.place_sports_order(
+                    ticker=mkt_ticker,
+                    side=sd,
+                    count=order_count,
+                    limit_price_dollars=unit_price,
+                    dry_run=False,
+                    slippage_buffer_dollars=0.04
+                )
+            except Exception as exc:
+                order_res = {"success": False, "ambiguous": True, "error": str(exc)}
+            order_intents.settle_outcome(intent_key, intent_ticker, order_res)
+
+            if order_res.get("success"):
+                trade_id = str(order_res.get("order_id") or order_res.get("client_order_id") or combo_id)
+                fill_price = float(order_res.get("filled_price") or unit_price)
+                fill_count = float(order_res.get("count") or order_count)
+                actual_cost = round(fill_price * fill_count, 2)
+
+                trade_record = {
+                    "id": trade_id,
+                    "order_id": trade_id,
+                    "client_order_id": trade_id,
+                    "user_id": uid,
+                    "ticker": mkt_ticker,
+                    "event_ticker": ev_ticker,
+                    "sport": "SPORTS",
+                    "asset": "SPORTS",
+                    "predicted_team": team_disp,
+                    "team": team_disp,
+                    "trade_size_dollars": actual_cost,
+                    "side": sd.upper(),
+                    "direction": sd.upper(),
+                    "entry_price": fill_price,
+                    "count": fill_count,
+                    "cost": actual_cost,
+                    "pnl": 0.0,
+                    "status": "OPEN",
+                    "mode": "LIVE",
+                    "combo_id": combo_id,
+                    "prop_type": "Single Harvest",
+                    "market_prop_type": "Kalshi Sports Single",
+                    "line": team_disp,
+                    "reason": f"[Shadow Income Harvest] Single Live Ticket: {mkt_ticker}",
+                    "trading_style": "SPORTS_SINGLE",
+                    "signal_source": "Shadow Income Harvester",
+                    "timestamp": datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d %I:%M:%S %p ET")
+                }
+                trade_record["raw_json"] = json.dumps(trade_record)
+                from backend.database.trade_store import TradeStore
+                TradeStore.insert_trade(uid, trade_record)
+
+                return {
+                    "status": "ok",
+                    "combo_id": combo_id,
+                    "combo_executed": True,
+                    "is_single_kalshi_combo": False,
+                    "kalshi_market_ticker": mkt_ticker,
+                    "trades": [trade_record],
+                    "total_requested": 1,
+                    "total_executed": 1,
+                    "message": f"Successfully executed live single harvest trade ({fill_count} contracts @ ${fill_price:.2f}) on {mkt_ticker}!"
+                }
+            else:
+                return {
+                    "status": "error",
+                    "combo_id": combo_id,
+                    "combo_executed": False,
+                    "error": order_res.get("error") or "Kalshi single order failed.",
+                    "total_requested": 1,
+                    "total_executed": 0
+                }
+
         mve_legs = [
             {"event_ticker": l["event_ticker"], "market_ticker": l["market_ticker"], "side": l["side"]}
             for l in resolved_legs
@@ -3398,7 +3728,7 @@ def api_sports_combo_execute(
             # Compute combined implied probability across legs to size contracts accurately for `wager`
             combined_prob = 1.0
             for l in resolved_legs:
-                leg_p = 0.87
+                leg_p = None
                 try:
                     q_leg = kt.get_market_quote(l["market_ticker"])
                     if q_leg.get("success"):
@@ -3411,33 +3741,78 @@ def api_sports_combo_execute(
                             leg_p = float(ask_d)
                 except Exception:
                     pass
+                if leg_p is None:
+                    try:
+                        from backend.engine.kalshi_market_cache import KalshiMarketCache
+                        km = KalshiMarketCache._instance.get_market(l["market_ticker"]) if KalshiMarketCache._instance else None
+                        if isinstance(km, dict):
+                            ask_c = km.get("yes_ask" if l["side"] == "yes" else "no_ask")
+                            if ask_c is not None and 0.01 <= float(ask_c) <= 0.99:
+                                leg_p = float(ask_c)
+                    except Exception:
+                        pass
+                if leg_p is None:
+                    return {
+                        "status": "error",
+                        "combo_id": combo_id,
+                        "combo_executed": False,
+                        "is_single_kalshi_combo": False,
+                        "error": f"Unable to quote live ask price for combo leg {l['market_ticker']}.",
+                        "total_requested": total_legs,
+                        "total_executed": 0,
+                    }
                 combined_prob *= leg_p
 
             combo_limit_price = max(0.01, min(0.95, round(combined_prob, 2)))
             combo_count = max(1, int(math.floor(wager / combo_limit_price)))
 
-            # 1. Execute SINGLE unified combo order via Kalshi's RFQ + Market Maker Quote Acceptance engine
-            order_res = kt.execute_mve_combo_rfq(
-                combo_market_ticker=combo_mkt_ticker,
-                target_cost_dollars=wager,
-                target_ex=1
-            )
-            if not order_res.get("success"):
-                order_res = kt.place_sports_order(
-                    ticker=combo_mkt_ticker,
-                    side="yes",
-                    count=combo_count,
-                    limit_price_dollars=combo_limit_price,
-                    dry_run=False,
-                    slippage_buffer_dollars=0.0,
-                    time_in_force="good_till_canceled"
+            from backend.database import order_intents
+            intent_key = order_intents.account_key_for_user(uid)
+            intent_ticker = f"SPORTS_MVE:{combo_mkt_ticker}"
+            if not order_intents.claim(intent_key, intent_ticker, side="yes"):
+                return {
+                    "status": "error",
+                    "combo_id": combo_id,
+                    "combo_executed": False,
+                    "is_single_kalshi_combo": False,
+                    "kalshi_market_ticker": combo_mkt_ticker,
+                    "error": f"Combo order intent already claimed for {combo_mkt_ticker} (duplicate/ambiguous guard).",
+                    "total_requested": total_legs,
+                    "total_executed": 0,
+                }
+
+            # 1. Execute SINGLE unified combo order via Maker-First Smart Limit -> RFQ/Taker Fallback (#4)
+            from backend.sports_engine.maker_executor import execute_maker_first_combo
+            try:
+                order_res = execute_maker_first_combo(
+                    kt=kt,
+                    combo_mkt_ticker=combo_mkt_ticker,
+                    wager=wager,
+                    combo_limit_price=combo_limit_price,
+                    mins_to_kickoff=None,
+                    maker_wait_sec=10.0,
                 )
+            except Exception:
+                order_intents.release(intent_key, intent_ticker)
+                raise
+            order_intents.settle_outcome(intent_key, intent_ticker, order_res)
             
             if order_res.get("success"):
                 trade_id = str(order_res.get("order_id") or order_res.get("client_order_id") or combo_id)
                 fill_price = float(order_res.get("filled_price") or combo_limit_price)
                 fill_count = float(order_res.get("count") or combo_count)
                 
+                norm_lt = _clean_lt
+                _step_tag = f" · Step {_step_num_val}" if _step_num_val is not None else ""
+                _mve_styles = {
+                    "COMPOUNDER_100": ("COMPOUNDER_100", f"100% Compounder{_step_tag} ({total_legs} legs)", f"[COMPOUNDER_100{_step_tag}] Official Multivariate Contract: {combo_mkt_ticker}"),
+                    "DOUBLE_OR_NOTHING": ("DOUBLE_OR_NOTHING", f"Double or Nothing ({total_legs} legs)", f"[DOUBLE_OR_NOTHING] Official Multivariate Contract: {combo_mkt_ticker}"),
+                    "STANDARD": ("CORE_LADDER", f"Core Ladder{_step_tag} ({total_legs} legs)", f"[CORE_LADDER{_step_tag}] Official Multivariate Contract: {combo_mkt_ticker}"),
+                }
+                combo_style, combo_prop_type, combo_reason = _mve_styles.get(
+                    norm_lt,
+                    ("SPORTS_COMBO", f"Mega Parlay ({total_legs} legs)", f"[Kalshi Unified Combo] Official Multivariate Contract: {combo_mkt_ticker}"),
+                )
                 trade_record = {
                     "id": trade_id,
                     "order_id": trade_id,
@@ -3459,11 +3834,13 @@ def api_sports_combo_execute(
                     "status": "OPEN",
                     "mode": "LIVE",
                     "combo_id": combo_id,
-                    "prop_type": f"Mega Parlay ({total_legs} legs)",
+                    "ladder_type": norm_lt or None,
+                    "step_number": _step_num_val,
+                    "prop_type": combo_prop_type,
                     "market_prop_type": "Kalshi Multivariate Combo",
                     "line": f"{total_legs} Legs All-Hit",
-                    "reason": f"[Kalshi Unified Combo] Official Multivariate Contract: {combo_mkt_ticker}",
-                    "trading_style": "SPORTS_COMBO",
+                    "reason": combo_reason,
+                    "trading_style": combo_style,
                     "signal_source": "Kalshi Multivariate Event (MVE) Engine",
                     "timestamp": datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d %I:%M:%S %p ET"),
                     "ml_reasoning": json.dumps({
@@ -3516,13 +3893,20 @@ def api_sports_combo_execute(
     # Fallback execution (Paper mode, or when MVE collection cannot bundle certain foreign leagues)
     trades = []
     errors = []
+    norm_lt_fallback = _clean_lt
     for l in resolved_legs:
         combo_info = {
             "combo_id": combo_id,
             "leg_num": l["leg_num"],
-            "total_legs": total_legs
+            "total_legs": total_legs,
+            "ladder_type": norm_lt_fallback or None,
+            "step_number": _step_num_val,
         }
-        pred = {"predicted_team": l["clean_team"], "confidence_pct": 100, "edge_pct": 100}
+        pred = {
+            "predicted_team": l["clean_team"],
+            "confidence_pct": float(l.get("confidence_pct") or 0.0),
+            "edge_pct": float(l.get("edge_pct") or 0.0),
+        }
         trade, err = _execute_sports_trade(
             l["market_ticker"],
             pred,
@@ -3537,10 +3921,11 @@ def api_sports_combo_execute(
         else:
             errors.append({"ticker": l["market_ticker"], "error": err or f"Execution failed for {l['market_ticker']}"})
 
+    _all_legs_ok = len(trades) == total_legs and len(errors) == 0
     return {
-        "status": "ok" if len(trades) > 0 else "error",
+        "status": "ok" if _all_legs_ok else "error",
         "combo_id": combo_id,
-        "combo_executed": len(trades) > 0,
+        "combo_executed": _all_legs_ok,
         "is_single_kalshi_combo": False,
         "trades": trades,
         "errors": errors,
@@ -3754,7 +4139,6 @@ def api_sports_combo_recommend(
         return {"status": "error", "error": str(e), "legs": []}
 
 @sports_router.post("/api/engine/sports/trade/manual", dependencies=[Depends(require_auth)])
-@sports_router.get("/api/engine/sports/trade/manual", dependencies=[Depends(require_auth)])
 async def api_sports_trade_manual(
     event_ticker: Optional[str] = Query(None),
     ticker: Optional[str] = Query(None),
@@ -3860,9 +4244,24 @@ async def api_sports_slip_submit(request: Request):
     }
 
 
-@sports_router.get("/api/engine/status")
+@sports_router.get("/api/engine/sports/status")
 def api_engine_status(request: Request = None):
-    return JSONResponse({"status": "ok"})
+    t0 = time.perf_counter()
+    try:
+        from backend.routes.engine import get_engine_status_dict
+        return JSONResponse(get_engine_status_dict(start_time=t0))
+    except Exception:
+        return JSONResponse({
+            "status": "online",
+            "server_time": time.time(),
+            "active_asset": "BTC",
+            "engine_mode": "PAPER",
+            "eit_mandate_active": False,
+            "council_engine": "GEMINI_DUAL_KEY",
+            "telemetry_stream": "HEALTHY",
+            "universes": {"crypto": "ACTIVE", "sports": "ISOLATED"},
+            "response_time_ms": 0.5
+        })
 
 
 
@@ -3872,3 +4271,2093 @@ def api_narrative_stats():
     return {"total_cached": len(_NARRATIVE_CACHE), "keys": list(_NARRATIVE_CACHE.keys())}
 
 
+# ---------------------------------------------------------------------------
+# 10-Step Sports Parlay Ladder Endpoints
+# ---------------------------------------------------------------------------
+
+@sports_router.get("/api/engine/sports/ladder/current", dependencies=[Depends(require_auth)])
+def api_sports_ladder_current(
+    ladder_type: str = Query("STANDARD"),
+    user_id: Optional[int] = Query(None),
+    is_visible: Optional[bool] = Query(None),
+    request: Request = None
+):
+    """
+    Returns the user's active 10-Step Parlay Ladder challenge (STANDARD or SPEEDRUN_3H), including:
+    - Active challenge metadata (current step 1..10, starting stake, bankroll, target payout).
+    - Current active/pending step parlay legs.
+    - Full chronological roadmap for all 10 upcoming steps with compounded payout projections.
+    """
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.ladder_manager import LadderManager
+    from backend.sports_engine.ladder_picker import LadderPicker
+
+    norm_ladder_type = (ladder_type if isinstance(ladder_type, str) and ladder_type else "STANDARD").upper()
+    # Read-only on GET (CSRF protection): visibility changes must use POST /api/engine/sports/ladder/visibility.
+    ladder_is_visible = LadderManager.is_ladder_visible(norm_ladder_type, uid)
+
+    challenge = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=norm_ladder_type)
+    challenge_id = challenge["challenge_id"]
+    current_step = int(challenge.get("current_step") or 1)
+    current_bankroll = float(challenge.get("current_bankroll") or challenge.get("starting_stake") or 10.0)
+
+    # Retrieve existing steps from database
+    existing_steps = LadderManager.get_ladder_steps(challenge_id)
+    existing_step = next((s for s in existing_steps if s["step_number"] == current_step), None)
+
+    # Check if a PENDING unexecuted step has stale legs from a past calendar slate or violates configured leg count/odds
+    def _step_has_stale_pending_legs(step_obj) -> bool:
+        if not step_obj or step_obj.get("status") != "PENDING" or step_obj.get("executed_order_id"):
+            return False
+        legs_arr = step_obj.get("legs") or []
+        if not legs_arr:
+            return True
+        if any(bool(_lg.get("step_locked")) for _lg in legs_arr):
+            return False
+
+        now_et_dt = datetime.now(ZoneInfo("America/New_York"))
+        now_et_d = now_et_dt.strftime("%Y-%m-%d")
+        _ms = {'JAN':1, 'FEB':2, 'MAR':3, 'APR':4, 'MAY':5, 'JUN':6, 'JUL':7, 'AUG':8, 'SEP':9, 'OCT':10, 'NOV':11, 'DEC':12}
+
+        # Anti-trap & Date Check: Auto-expire any unexecuted step with past dates or banned soccer under traps
+        for _lg in legs_arr:
+            _tk = str(_lg.get("ticker") or "").upper()
+            _sd = str(_lg.get("side") or "").upper()
+
+            # Trap: Auto-expire any unexecuted extreme SOCCER unders (line >= 4.0, e.g. Under 5.5) or secondary leagues
+            # (Strictly scoped to soccer tickers — never flag NHL U8.5 / NBA U256.5 / NFL U55.5!)
+            _soc_under_pfxs = (
+                "KXUCL", "KXUEL", "KXUECL", "KXEPL", "KXLALIGA", "KXSERIEA",
+                "KXBUNDESLIGA", "KXLIGUE1", "KXEREDIVISIE", "KXMLS", "KXLIGAMX",
+                "KXBRASILEIRO", "KXSOCCER", "KXARG", "KXLIGAPORTUGAL",
+            )
+            if "TOTAL" in _tk and _sd == "NO" and any(_tk.startswith(p) for p in _soc_under_pfxs):
+                _m_line = re.search(r'-(\d+)(?:\.5)?$', _tk)
+                if _m_line and float(_m_line.group(1)) >= 4.0:
+                    return True
+            for _sec_lg in ["2. BUNDESLIGA", "CHAMPIONSHIP", "SERIE B", "SEGUNDA", "EREDIVISIE", "LIGUE 2"]:
+                if _sec_lg in str(_lg.get("sport") or "").upper() or _sec_lg in str(_lg.get("matchup") or "").upper():
+                    return True
+
+            # Auto-expire any unexecuted period/half/team-total props, NFL player Overs, U0.5 player Unders, or non-O3.5 NHL Overs in Rollover 90
+            if norm_ladder_type == "COMPOUNDER_100" and not bool(_lg.get("custom_override")):
+                if not _tk.startswith("KXNBA3PT") and any(p in _tk for p in ("-1H", "-2H", "-1P", "-2P", "-3P", "-1Q", "-2Q", "-3Q", "-4Q", "TEAMTOTAL")):
+                    return True
+                if "KXNBATOTAL" in _tk and _sd == "YES":
+                    return True
+                if "KXNHLTOTAL" in _tk and _sd == "YES" and not _tk.endswith("-4"):
+                    return True
+                _is_nfl_pp = _tk.startswith("KXNFL") and any(x in _tk for x in ("PASSYDS", "RECYDS", "RSHYDS", "RUSHYDS", "REC", "TD", "ANYTD", "COMP", "INT", "ATT")) and ("TOTAL" not in _tk and "SPREAD" not in _tk and "GAME" not in _tk)
+                if _is_nfl_pp and _sd == "YES":
+                    return True
+                _is_any_pp = any(x in _tk for x in ("PTS", "REB", "3PT", "AST", "PASSYDS", "RECYDS", "RSHYDS", "RUSHYDS", "REC", "SOG", "GOAL", "TD")) and ("TOTAL" not in _tk and "SPREAD" not in _tk and "GAME" not in _tk)
+                if _is_any_pp and _sd == "NO" and _tk.endswith("-1"):
+                    return True
+
+            _m = re.search(r'-(\d{2})([A-Z]{3})(\d{2})', _tk)
+            if _m:
+                try:
+                    _sl = f"20{_m.group(1)}-{_ms[_m.group(2)]:02d}-{int(_m.group(3)):02d}"
+                    if _sl < now_et_d:
+                        return True
+                except Exception:
+                    pass
+            _st_iso = _lg.get("start_time") or _lg.get("start_time_iso")
+            if _st_iso:
+                try:
+                    _dt_l = datetime.fromisoformat(str(_st_iso).replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York"))
+                    if _dt_l <= now_et_dt:
+                        return True
+                except Exception:
+                    pass
+
+        if any(bool(_lg.get("step_locked")) for _lg in legs_arr):
+            return False
+        _is_custom_override = all(bool(_lg.get("custom_override")) for _lg in legs_arr)
+        if norm_ladder_type == "STANDARD":
+            from backend.sports_engine.ladder_picker import LadderPicker as _LP
+            _std_cfg = _LP.get_standard_custom_config()
+            _std_legs = int(_std_cfg.get("legs_per_step") or 2)
+            _min_std_p, _max_std_p = _LP.get_standard_leg_bounds()
+            if not _is_custom_override and len(legs_arr) != _std_legs:
+                return True
+            if _is_custom_override and not (1 <= len(legs_arr) <= 4):
+                return True
+            for _lg in legs_arr:
+                if not _is_custom_override and not _LP.is_standard_leg_allowed(str(_lg.get("ticker") or ""), str(_lg.get("side") or "YES"), _std_cfg):
+                    return True
+                _pr = float(_lg.get("price") or 0.0)
+                if _is_custom_override:
+                    if not (0.40 <= _pr <= 0.95):
+                        return True
+                elif not (_min_std_p <= _pr <= min(0.95, _max_std_p + 0.02)):
+                    return True
+                else:
+                    try:
+                        from backend.engine.kalshi_market_cache import KalshiMarketCache
+                        km = KalshiMarketCache._instance.get_market(str(_lg.get("ticker") or "")) if KalshiMarketCache._instance else None
+                        if isinstance(km, dict):
+                            _sd_l = str(_lg.get("side") or "YES").upper()
+                            if _sd_l == "YES":
+                                live_p = km.get("yes_ask")
+                                if (not live_p or float(live_p) <= 0) and km.get("no_bid") and float(km.get("no_bid")) > 0:
+                                    live_p = round(1.0 - float(km.get("no_bid")), 4)
+                            else:
+                                live_p = km.get("no_ask")
+                                if (not live_p or float(live_p) <= 0) and km.get("yes_bid") and float(km.get("yes_bid")) > 0:
+                                    live_p = round(1.0 - float(km.get("yes_bid")), 4)
+                            if live_p is not None and 0.01 < float(live_p) < 0.99 and abs(float(live_p) - _pr) >= 0.03:
+                                return True
+                    except Exception:
+                        pass
+        elif norm_ladder_type == "COMPOUNDER_100":
+            from backend.sports_engine.ladder_picker import LadderPicker as _LP
+            _r90_cfg = _LP.get_rollover_90_custom_config(user_id=uid)
+            _r90_floor = float(_r90_cfg.get("min_leg_floor") or 0.88)
+            _r90_ceiling = float(_r90_cfg.get("max_leg_ceiling") or 0.95)
+            _r90_legs = int(_r90_cfg.get("legs_per_step") or 5)
+            if not _is_custom_override and len(legs_arr) != _r90_legs:
+                return True
+            if _is_custom_override and not (1 <= len(legs_arr) <= 12):
+                return True
+            _step_comb_odds = float(step_obj.get("combined_odds") or 0.0)
+            _r90_comb_cap = max(0.5555, min(0.78, round((_r90_ceiling ** max(1, _r90_legs)) * 1.02, 4)))
+            if not _is_custom_override and _step_comb_odds > _r90_comb_cap:
+                return True
+            _leg_dts = []
+            for _lg in legs_arr:
+                if not _is_custom_override and not (_r90_floor <= float(_lg.get("price") or 0.0) <= _r90_ceiling):
+                    return True
+                _st_iso = _lg.get("start_time") or _lg.get("start_time_iso")
+                _v_dt = None
+                if _st_iso:
+                    try:
+                        _v_dt = datetime.fromisoformat(str(_st_iso).replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York"))
+                    except Exception:
+                        _v_dt = None
+                if _v_dt is None and not _is_custom_override:
+                    try:
+                        from backend.sports_engine.ladder_picker import get_verified_us_team_start
+                        _v_dt = get_verified_us_team_start(_lg)
+                    except Exception:
+                        _v_dt = None
+                if _v_dt is not None:
+                    if not _is_custom_override and _v_dt <= datetime.now(ZoneInfo("America/New_York")):
+                        return True
+                    _leg_dts.append(_v_dt)
+            if len(_leg_dts) >= 2 and not _is_custom_override and ((max(_leg_dts) - min(_leg_dts)).total_seconds() / 3600.0) > 10.0:
+                return True
+        now_et_dt = datetime.now(ZoneInfo("America/New_York"))
+        now_et_d = now_et_dt.strftime("%Y-%m-%d")
+        _ms = {'JAN':1, 'FEB':2, 'MAR':3, 'APR':4, 'MAY':5, 'JUN':6, 'JUL':7, 'AUG':8, 'SEP':9, 'OCT':10, 'NOV':11, 'DEC':12}
+        for _lg in legs_arr:
+            _tk = str(_lg.get("ticker") or "").upper()
+            _m = re.search(r'-(\d{2})([A-Z]{3})(\d{2})', _tk)
+            if _m:
+                try:
+                    _sl = f"20{_m.group(1)}-{_ms[_m.group(2)]:02d}-{int(_m.group(3)):02d}"
+                    if _sl < now_et_d:
+                        return True
+                except Exception:
+                    pass
+            _st_iso = _lg.get("start_time") or _lg.get("start_time_iso")
+            if _st_iso and not _is_custom_override:
+                try:
+                    _dt_l = datetime.fromisoformat(str(_st_iso).replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York"))
+                    if _dt_l <= now_et_dt:
+                        return True
+                except Exception:
+                    pass
+                try:
+                    from backend.sports_engine.espn_history_verifier import get_espn_live_kickoff_check
+                    if get_espn_live_kickoff_check(_lg).get("in_play_or_final"):
+                        return True
+                except Exception:
+                    pass
+        return False
+
+    _cur_is_stale = _step_has_stale_pending_legs(existing_step)
+    active_legs = None if _cur_is_stale else (existing_step.get("legs", []) if existing_step else None)
+
+    # DB-FIRST FAST PATH (<50ms): When the current step already has valid persisted legs in DB,
+    # build the roadmap directly from persisted DB steps + math-projected future placeholders
+    # instead of blocking the user's HTTP request for 15-30s running full ESPN/Gemini candidate scans.
+    _existing_custom = bool(existing_step and existing_step.get("legs") and all(bool(_l.get("custom_override")) for _l in existing_step.get("legs", [])))
+    _r90_u_cfg = LadderPicker.get_rollover_90_custom_config(user_id=uid) if norm_ladder_type == "COMPOUNDER_100" else {}
+    _r90_cur_legs = int(_r90_u_cfg.get("legs_per_step") or 5) if norm_ladder_type == "COMPOUNDER_100" else 6
+    _use_db_current = bool(
+        existing_step
+        and existing_step.get("legs")
+        and not _cur_is_stale
+        and not (
+            (norm_ladder_type == "SPEEDRUN_3H" and len(existing_step.get("legs", [])) > 1 and existing_step.get("status") == "PENDING")
+            or (
+                norm_ladder_type == "COMPOUNDER_100"
+                and not _existing_custom
+                and (len(existing_step.get("legs", [])) != _r90_cur_legs or float(existing_step.get("combined_odds") or 0.0) > max(0.5555, min(0.78, round((float(_r90_u_cfg.get("max_leg_ceiling") or 0.95) ** max(1, _r90_cur_legs)) * 1.02, 4))))
+                and existing_step.get("status") == "PENDING"
+            )
+        )
+    )
+
+    if _use_db_current:
+        from backend.sports_engine.picker.kalshi_math import calc_kalshi_net_parlay_payout as _fast_net
+        if norm_ladder_type == "COMPOUNDER_100":
+            _total_rm_steps = max(5, min(20, int(_r90_u_cfg.get("target_steps") or 15)))
+            _fl_rm = float(_r90_u_cfg.get("min_leg_floor") or 0.88)
+            _mx_rm = float(_r90_u_cfg.get("max_leg_ceiling") or 0.95)
+            _def_comb = round(max(0.25, min(0.85, min(_mx_rm, _fl_rm + 0.01) ** max(1, _r90_cur_legs))), 4)
+        elif norm_ladder_type == "SPEEDRUN_3H":
+            _total_rm_steps = 5
+            _def_comb = 0.7800
+        else:
+            _total_rm_steps = max(5, min(10, int(LadderPicker.get_standard_custom_config().get("target_steps") or 10)))
+            _def_comb = 0.4750
+
+        _by_num = {int(s["step_number"]): s for s in existing_steps}
+        _run_bank = float(challenge.get("starting_stake") or 10.0)
+        roadmap = []
+        for _sn in range(1, _total_rm_steps + 1):
+            _rec = _by_num.get(_sn)
+            _is_cur = (_sn == current_step)
+            if _is_cur and current_bankroll > 0:
+                _run_bank = current_bankroll
+            if _rec and (_rec.get("legs") or _rec.get("status") in ("SETTLED_WIN", "WON_STEP", "ACTIVE")):
+                _w = float(_rec.get("wager") or _run_bank)
+                _c = float(_rec.get("combined_odds") or _def_comb)
+                _p = float(_rec.get("potential_payout") or _fast_net(_w, _c)["net_payout"])
+                _st = str(_rec.get("status") or ("SETTLED_WIN" if _sn < current_step else "PENDING"))
+                _legs = list(_rec.get("legs") or [])
+                _is_ph = bool(_legs and all(bool(_l.get("placeholder")) or str(_l.get("ticker") or "").upper().startswith("PLACEHOLDER-") for _l in _legs))
+                _ph0 = _legs[0] if _is_ph else {}
+                _start_t = _rec.get("start_time") or (_legs[0].get("start_time") if _legs else None)
+                _est_end_t = _ph0.get("est_end_time") if _is_ph else None
+                _ph_reason = (f"{_ph0.get('wave_label') or _ph0.get('team') or 'Scheduled Wave'} ({_ph0.get('sport') or 'SPORTS'}) — {_ph0.get('line') or 'awaiting legs'}" if _is_ph else None)
+                _day_cap = _ph0.get("day_capacity") if _is_ph else None
+                _day_widx = _ph0.get("day_wave_index") if _is_ph else None
+                _w_lbl = _ph0.get("wave_label") if _is_ph else None
+                _dep_cert = bool(_legs and not _is_ph and all(bool(_l.get("deploy_certified")) for _l in _legs))
+                _mve_tk = (_legs[0].get("mve_combo_ticker") if _dep_cert else None)
+                _exec_id = _rec.get("executed_order_id")
+            else:
+                _w = round(_run_bank, 2)
+                _c = _def_comb
+                _p = float(_fast_net(_w, _c)["net_payout"])
+                _st = "SETTLED_WIN" if _sn < current_step else "PENDING"
+                _legs = []
+                _is_ph = (_sn >= current_step)
+                _start_t = None
+                _est_end_t = None
+                _ph_reason = None
+                _day_cap = None
+                _day_widx = None
+                _w_lbl = None
+                _dep_cert = False
+                _mve_tk = None
+                _exec_id = None
+            _prof = round(_p - _w, 2)
+            _roi = round((_prof / max(0.01, _w)) * 100.0, 1)
+            roadmap.append({
+                "step_number": _sn,
+                "status": _st,
+                "is_current": _is_cur,
+                "wager": round(_w, 2),
+                "combined_price": round(_c, 4),
+                "profit_pct": _roi,
+                "projected_payout": round(_p, 2),
+                "projected_profit": _prof,
+                "legs": _legs,
+                "leg_count": (_r90_cur_legs if (norm_ladder_type == "COMPOUNDER_100" and (_is_ph or not _legs)) else len(_legs)),
+                "start_time": _start_t,
+                "est_end_time": _est_end_t,
+                "is_placeholder": _is_ph,
+                "placeholder_reason": _ph_reason,
+                "day_capacity": _day_cap,
+                "day_wave_index": _day_widx,
+                "wave_label": _w_lbl,
+                "deploy_certified": _dep_cert,
+                "mve_combo_ticker": _mve_tk,
+                "executed_order_id": _exec_id,
+                "ladder_type": norm_ladder_type,
+            })
+            _run_bank = _p if _p > 0 else _run_bank
+    else:
+        # Generate full chronological roadmap only when current step is missing or stale
+        roadmap = LadderPicker.generate_roadmap(
+            ladder_type=norm_ladder_type,
+            base_stake=float(challenge.get("starting_stake") or 10.0),
+            current_bankroll=current_bankroll,
+            current_step=current_step,
+            active_step_legs=active_legs,
+            user_id=uid,
+        )
+
+    # If the current step already has stored legs and execution info in DB, use it!
+    if _use_db_current:
+        odds = float(existing_step.get("combined_odds") or 0.562)
+        wager = float(existing_step.get("wager") or current_bankroll)
+        payout = float(existing_step.get("potential_payout") or round(wager / max(0.01, odds), 2))
+        profit = round(payout - wager, 2)
+        profit_pct = round(((1.0 - odds) / max(0.01, odds)) * 100.0, 1)
+
+        _cur_legs_db = existing_step.get("legs", []) or []
+        _cur_dep_cert = bool(_cur_legs_db and all(bool(_l.get("deploy_certified")) for _l in _cur_legs_db))
+        current_step_data = {
+            "step_number": current_step,
+            "status": existing_step.get("status", "ACTIVE"),
+            "is_current": True,
+            "wager": wager,
+            "combined_price": odds,
+            "profit_pct": profit_pct,
+            "projected_payout": payout,
+            "projected_profit": profit,
+            "legs": _cur_legs_db,
+            "start_time": existing_step.get("start_time") or (_cur_legs_db[0].get("start_time") if _cur_legs_db else None),
+            "deploy_certified": _cur_dep_cert,
+            "mve_combo_ticker": (_cur_legs_db[0].get("mve_combo_ticker") if _cur_dep_cert else None),
+            "executed_order_id": existing_step.get("executed_order_id"),
+            "ladder_type": norm_ladder_type,
+        }
+    else:
+        # Otherwise find current step from roadmap and persist it
+        current_step_data = next((s for s in roadmap if s["step_number"] == current_step), None)
+        if not current_step_data and roadmap:
+            current_step_data = roadmap[0]
+
+        if current_step_data and current_step_data.get("legs"):
+            _new_cur_legs = current_step_data.get("legs") or []
+            _new_is_ph = all(
+                bool(_x.get("placeholder")) or str(_x.get("ticker") or "").upper().startswith("PLACEHOLDER-")
+                for _x in _new_cur_legs
+            )
+            _ex_cur_legs = (existing_step or {}).get("legs") or []
+            _ex_cur_is_real = bool(_ex_cur_legs) and not all(
+                bool(_x.get("placeholder")) or str(_x.get("ticker") or "").upper().startswith("PLACEHOLDER-")
+                for _x in _ex_cur_legs
+            )
+            # Never overwrite existing real non-placeholder DB legs with a PLACEHOLDER step on an HTTP GET!
+            if _new_is_ph and _ex_cur_is_real and not _cur_is_stale:
+                pass
+            else:
+                current_step_data["status"] = "PENDING"
+                current_step_data["executed_order_id"] = None
+                LadderManager.save_step(
+                    challenge_id=challenge_id,
+                    step_number=current_step,
+                    wager=current_step_data["wager"],
+                    combined_odds=current_step_data["combined_price"],
+                    potential_payout=current_step_data["projected_payout"],
+                    legs=current_step_data["legs"],
+                    status="PENDING",
+                    start_time=current_step_data.get("start_time")
+                )
+        # Also persist upcoming assessed COMPOUNDER_100 waves & placeholders (up to +7 steps) so fast-path polls show the full daily plan
+        if norm_ladder_type == "COMPOUNDER_100" and roadmap:
+            _existing_by_n = {int(s["step_number"]): s for s in existing_steps}
+            for _rm_s in roadmap:
+                _rn = int(_rm_s.get("step_number") or 0)
+                if _rn <= current_step or _rn > current_step + 7:
+                    continue
+                _rl = _rm_s.get("legs") or []
+                if not _rl:
+                    continue
+                _ex_r = _existing_by_n.get(_rn)
+                if _ex_r and (_ex_r.get("executed_order_id") or str(_ex_r.get("status") or "").upper() in ("ACTIVE", "SETTLED_WIN", "WON_STEP", "SETTLED_LOSS")):
+                    continue
+                _ex_legs = (_ex_r or {}).get("legs") or []
+                _ex_is_real = bool(_ex_legs) and not all(bool(_x.get("placeholder")) or str(_x.get("ticker") or "").upper().startswith("PLACEHOLDER-") for _x in _ex_legs)
+                if _ex_is_real:
+                    continue
+                LadderManager.save_step(
+                    challenge_id=challenge_id,
+                    step_number=_rn,
+                    wager=float(_rm_s.get("wager") or current_bankroll),
+                    combined_odds=float(_rm_s.get("combined_price") or 0.56),
+                    potential_payout=float(_rm_s.get("projected_payout") or 0.0),
+                    legs=_rl,
+                    status="PENDING",
+                    start_time=_rm_s.get("start_time"),
+                )
+
+    # Re-fetch all steps for challenge to ensure newly saved/updated steps are included
+    existing_steps = LadderManager.get_ladder_steps(challenge_id)
+    # Reconcile historical and active steps in the roadmap with database truth
+    for step_rec in existing_steps:
+        s_num = step_rec["step_number"]
+        if 1 <= s_num <= len(roadmap):
+            if step_rec.get("status") == "PENDING" and not step_rec.get("executed_order_id"):
+                if norm_ladder_type in ("STANDARD", "COMPOUNDER_100") and _step_has_stale_pending_legs(step_rec):
+                    continue
+                if (norm_ladder_type == "SPEEDRUN_3H" and len(step_rec.get("legs", [])) > 1):
+                    continue
+            roadmap[s_num - 1]["status"] = step_rec["status"]
+            roadmap[s_num - 1]["executed_order_id"] = step_rec.get("executed_order_id")
+            if step_rec.get("legs"):
+                roadmap[s_num - 1]["legs"] = step_rec["legs"]
+            if step_rec.get("wager"):
+                roadmap[s_num - 1]["wager"] = float(step_rec["wager"])
+            if step_rec.get("combined_odds"):
+                roadmap[s_num - 1]["combined_price"] = float(step_rec["combined_odds"])
+            if step_rec.get("potential_payout"):
+                roadmap[s_num - 1]["projected_payout"] = float(step_rec["potential_payout"])
+                roadmap[s_num - 1]["projected_profit"] = round(float(step_rec["potential_payout"]) - float(roadmap[s_num - 1]["wager"]), 2)
+            if step_rec.get("start_time"):
+                roadmap[s_num - 1]["start_time"] = step_rec["start_time"]
+            if current_step_data and s_num == current_step:
+                current_step_data["status"] = step_rec["status"]
+                current_step_data["executed_order_id"] = step_rec.get("executed_order_id")
+
+    # Enrich legs across current step and roadmap with real-time settlement status (hit/won detection)
+    try:
+        from backend.btc.kalshi_trader import get_authenticated_trader_for_user
+        kt_resolver = get_authenticated_trader_for_user(uid)
+
+        def _resolve_leg_status(l, step_is_won=False, step_is_active=False):
+            # Only mark legs as WON if the step was actually WON, or if the step is actively in-play and settled on Kalshi
+            if step_is_won:
+                l["status"] = "WON"
+                l["is_hit"] = True
+                l["hit_label"] = "WON"
+                return
+
+            if not step_is_active:
+                # If step is PENDING / unplaced, legs are upcoming prospective picks, NOT won or hit!
+                l["is_hit"] = False
+                if l.get("status") in ("WON", "HIT", "LOST"):
+                    l["status"] = "PENDING"
+                return
+
+            m_ticker = l.get("ticker") or l.get("market_ticker")
+            if not m_ticker:
+                return
+            try:
+                global _KALSHI_LEG_MKT_CACHE
+                if "_KALSHI_LEG_MKT_CACHE" not in globals():
+                    _KALSHI_LEG_MKT_CACHE = {}
+                now_m = time.time()
+                m_data = None
+                if m_ticker in _KALSHI_LEG_MKT_CACHE and (now_m - _KALSHI_LEG_MKT_CACHE[m_ticker][0] < 60.0):
+                    m_data = _KALSHI_LEG_MKT_CACHE[m_ticker][1]
+                else:
+                    try:
+                        from backend.engine.kalshi_market_cache import KalshiMarketCache
+                        if KalshiMarketCache._instance:
+                            m_data = KalshiMarketCache._instance.get_market(m_ticker)
+                    except Exception:
+                        m_data = None
+                    if not m_data:
+                        path = f"/trade-api/v2/markets/{m_ticker}"
+                        if kt_resolver and kt_resolver.is_authenticated():
+                            r = kt_resolver.session.get(f"https://external-api.kalshi.com{path}", headers=kt_resolver._sign_headers("GET", path), timeout=1.5)
+                        else:
+                            r = requests.get(f"https://external-api.kalshi.com{path}", timeout=1.5)
+                        if r.status_code == 200:
+                            m_data = r.json().get("market", {})
+                    if m_data:
+                        _KALSHI_LEG_MKT_CACHE[m_ticker] = (now_m, m_data)
+                if m_data:
+                    m_status = str(m_data.get("status") or "").lower()
+                    m_res = str(m_data.get("result") or "").lower()
+                    expected_side = str(l.get("side") or "YES").lower()
+                    if m_status in ("finalized", "settled", "determined") or (m_status == "closed" and m_res in ("yes", "no")):
+                        if m_res == expected_side:
+                            l["status"] = "WON"
+                            l["is_hit"] = True
+                            l["hit_label"] = "WON"
+                            l["result"] = m_res
+                        elif m_res in ("yes", "no"):
+                            l["status"] = "LOST"
+                            l["is_hit"] = False
+                            l["hit_label"] = "LOST"
+                            l["result"] = m_res
+            except Exception:
+                pass
+
+        if current_step_data and current_step_data.get("legs"):
+            c_won = current_step_data.get("status") in ("WON_STEP", "SETTLED_WIN")
+            c_active = current_step_data.get("status") == "ACTIVE" and bool(current_step_data.get("executed_order_id"))
+            for leg in current_step_data["legs"]:
+                _resolve_leg_status(leg, step_is_won=c_won, step_is_active=c_active)
+
+        for r_step in roadmap:
+            if r_step.get("legs"):
+                r_won = r_step.get("status") in ("WON_STEP", "SETTLED_WIN")
+                r_active = r_step.get("status") == "ACTIVE" and bool(r_step.get("executed_order_id"))
+                for leg in r_step["legs"]:
+                    _resolve_leg_status(leg, step_is_won=r_won, step_is_active=r_active)
+    except Exception as _e:
+        logger.debug(f"[api_sports_ladder_current] Leg status resolution error: {_e}")
+
+    # Enrich active/imminent current step with live scoreboard stats and real-time in-play odds.
+    # Skip live scoreboard HTTP fetch when current step is unplaced PENDING with earliest start > 20m away (keeps load <50ms!).
+    try:
+        from backend.sports_engine.ladder_live_enricher import enrich_ladder_legs
+        from backend.sports_engine.live_game_tracker import fetch_live_game_tracker
+        _need_live_enrich = False
+        if current_step_data and current_step_data.get("legs"):
+            if str(current_step_data.get("status") or "").upper() == "ACTIVE" or current_step_data.get("executed_order_id"):
+                _need_live_enrich = True
+            else:
+                _now_le = datetime.now(ZoneInfo("America/New_York"))
+                for _lg_le in current_step_data["legs"]:
+                    _st_le = _lg_le.get("start_time") or _lg_le.get("start_time_iso")
+                    if _st_le:
+                        try:
+                            _dt_le = datetime.fromisoformat(str(_st_le).replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York"))
+                            if (_dt_le - _now_le).total_seconds() <= 1200:
+                                _need_live_enrich = True
+                                break
+                        except Exception:
+                            pass
+        if _need_live_enrich and current_step_data and current_step_data.get("legs"):
+            shared_tracker = fetch_live_game_tracker()
+            current_step_data["legs"] = enrich_ladder_legs(current_step_data["legs"], tracker=shared_tracker)
+            live_probs = [float(l.get("live_price") or l.get("price") or 0.8) for l in current_step_data["legs"]]
+            if live_probs:
+                dynamic_prob = 1.0
+                for p in live_probs:
+                    dynamic_prob *= p
+                current_step_data["live_combined_price"] = round(dynamic_prob, 4)
+                current_step_data["live_chance_pct"] = int(round(dynamic_prob * 100))
+            if str(current_step_data.get("status") or "").upper() == "ACTIVE":
+                try:
+                    from backend.sports_engine.sports_push_notifier import notify_live_leg_milestone
+                    _hits_now = sum(1 for _lgm in current_step_data["legs"] if _lgm.get("is_hit") or str(_lgm.get("status") or "").upper() in ("WON", "HIT"))
+                    notify_live_leg_milestone(
+                        user_id=uid,
+                        challenge_id=challenge_id,
+                        step_num=current_step,
+                        hit_count=_hits_now,
+                        total_legs=len(current_step_data["legs"]),
+                        live_chance_pct=current_step_data.get("live_chance_pct"),
+                    )
+                except Exception:
+                    pass
+
+        if roadmap:
+            for r_step in roadmap:
+                if r_step.get("step_number") == current_step and current_step_data and current_step_data.get("legs"):
+                    r_step["legs"] = current_step_data["legs"]
+                    if "live_chance_pct" in current_step_data:
+                        r_step["live_chance_pct"] = current_step_data["live_chance_pct"]
+                    if "live_combined_price" in current_step_data:
+                        r_step["live_combined_price"] = current_step_data["live_combined_price"]
+
+            # Dynamically re-chain all unexecuted PENDING steps using live Kalshi ASK leg odds
+            # (never bid/mid heuristics) and realistic Kalshi net-of-fee MVE contract math so
+            # payouts stay 100% honest whenever legs are swapped or live asks tick up/down.
+            try:
+                import sqlite3 as _sq3
+                from backend.engine.kalshi_market_cache import DB_PATH as _MKT_DB
+                from backend.sports_engine.ladder_picker import calc_kalshi_net_parlay_payout
+                _all_pending_tks = list({
+                    str(lg.get("ticker") or "")
+                    for rs in roadmap
+                    if str(rs.get("status") or "PENDING").upper() == "PENDING"
+                    for lg in (rs.get("legs") or [])
+                    if lg.get("ticker")
+                })
+                _live_ask_map = {}
+                if _all_pending_tks:
+                    _mc = _sq3.connect(_MKT_DB, timeout=3.0)
+                    _mc.row_factory = _sq3.Row
+                    _ph = ",".join("?" for _ in _all_pending_tks)
+                    for _mr in _mc.execute(f"SELECT ticker, yes_bid, yes_ask, no_bid, no_ask FROM kalshi_markets WHERE ticker IN ({_ph})", _all_pending_tks).fetchall():
+                        _ya = float(_mr["yes_ask"] or 0.0)
+                        _na = float(_mr["no_ask"] or 0.0)
+                        _yb = float(_mr["yes_bid"] or 0.0)
+                        _nb = float(_mr["no_bid"] or 0.0)
+                        if _na <= 0.0 and _yb > 0.0:
+                            _na = round(1.0 - _yb, 4)
+                        if _ya <= 0.0 and _nb > 0.0:
+                            _ya = round(1.0 - _nb, 4)
+                        _live_ask_map[_mr["ticker"]] = (_ya, _na)
+                    _mc.close()
+
+                running_net_bank = float(challenge.get("current_bankroll") or challenge.get("starting_stake") or 10.0)
+                for r_step in roadmap:
+                    r_st = str(r_step.get("status") or "PENDING").upper()
+                    if r_st in ("WON_STEP", "SETTLED_WIN"):
+                        if r_step.get("projected_payout"):
+                            running_net_bank = float(r_step["projected_payout"])
+                        continue
+                    if r_st == "ACTIVE" and r_step.get("executed_order_id"):
+                        if r_step.get("projected_payout"):
+                            running_net_bank = float(r_step["projected_payout"])
+                        continue
+                    # Honor explicit challenge current_bankroll / custom step wager on the current pending step
+                    if r_step.get("step_number") == current_step:
+                        _explicit_bank = float(challenge.get("current_bankroll") or 0.0)
+                        if _explicit_bank > 0:
+                            running_net_bank = _explicit_bank
+                    # PENDING / unplaced step: compute live net payout strictly from Kalshi ASK (fallback stored price)
+                    r_legs = r_step.get("legs") or []
+                    if r_legs:
+                        step_comb = 1.0
+                        for _lg in r_legs:
+                            _tk = str(_lg.get("ticker") or "")
+                            _sd = str(_lg.get("side") or "YES").upper()
+                            _asks = _live_ask_map.get(_tk)
+                            _la = (_asks[0] if _sd == "YES" else _asks[1]) if _asks else 0.0
+                            _use_p = _la if (0.05 <= _la <= 0.99) else float(_lg.get("price") or (float(_lg.get("odds_pct") or 90) / 100.0))
+                            _lg["price"] = round(_use_p, 2)
+                            _lg["odds_pct"] = int(round(_use_p * 100))
+                            step_comb *= _use_p
+                        step_comb = round(step_comb, 4)
+                    else:
+                        step_comb = float(r_step.get("combined_price") or r_step.get("combined_odds") or 0.64)
+                    net_calc = calc_kalshi_net_parlay_payout(running_net_bank, step_comb)
+                    r_step["wager"] = round(running_net_bank, 2)
+                    r_step["combined_price"] = round(step_comb, 4)
+                    r_step["projected_payout"] = net_calc["net_payout"]
+                    r_step["potential_payout"] = net_calc["net_payout"]
+                    r_step["projected_profit"] = net_calc["net_profit"]
+                    r_step["profit_pct"] = net_calc["net_roi_pct"]
+                    r_step["est_contracts"] = net_calc["contracts"]
+                    if current_step_data and r_step.get("step_number") == current_step:
+                        current_step_data["wager"] = r_step["wager"]
+                        current_step_data["combined_odds"] = r_step["combined_price"]
+                        current_step_data["potential_payout"] = net_calc["net_payout"]
+                        current_step_data["projected_payout"] = net_calc["net_payout"]
+                        current_step_data["projected_profit"] = net_calc["net_profit"]
+                        current_step_data["profit_pct"] = net_calc["net_roi_pct"]
+                        current_step_data["est_contracts"] = net_calc["contracts"]
+                    running_net_bank = net_calc["net_payout"]
+                if roadmap:
+                    challenge["target_payout"] = float(roadmap[-1].get("projected_payout") or challenge.get("target_payout") or 0.0)
+            except Exception as _net_err:
+                logger.debug(f"[api_sports_ladder_current] Net payout re-chain skipped: {_net_err}")
+
+        # Trigger immediate step settlement check when all legs on an active executed step are final or settled
+        if (
+            current_step_data
+            and current_step_data.get("status") == "ACTIVE"
+            and current_step_data.get("executed_order_id")
+            and current_step_data.get("legs")
+            and all(bool(l.get("is_final") or l.get("status") in ("WON", "LOST")) for l in current_step_data["legs"])
+        ):
+            try:
+                from backend.sports_engine.ladder_executor import LadderExecutor
+                LadderExecutor.check_and_settle_ladder(uid, challenge_id=challenge_id, ladder_type=norm_ladder_type)
+            except Exception:
+                pass
+    except Exception as _le:
+        logger.debug(f"[api_sports_ladder_current] Live leg enrichment error: {_le}")
+
+    return {
+        "status": "ok",
+        "ladder_type": norm_ladder_type,
+        "is_visible": ladder_is_visible,
+        "challenge": challenge,
+        "current_step_number": current_step,
+        "current_step": current_step_data,
+        "roadmap": roadmap,
+        "custom_config": LadderPicker.get_standard_custom_config() if norm_ladder_type == "STANDARD" else (LadderPicker.get_rollover_90_custom_config(user_id=uid) if norm_ladder_type == "COMPOUNDER_100" else None),
+    }
+
+
+@sports_router.get("/api/engine/sports/ladder/all", dependencies=[Depends(require_auth)])
+def api_sports_ladder_all(
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Returns active state and summaries for all ladders (fast cached summary without full roadmap recalculation)."""
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.ladder_manager import LadderManager
+
+    challenges = LadderManager.get_all_active_challenges(uid)
+    result = {}
+    for l_type in ("STANDARD", "SPEEDRUN_3H", "COMPOUNDER_100"):
+        chal = challenges.get(l_type)
+        if not chal:
+            if l_type == "SPEEDRUN_3H":
+                continue  # Never auto-create legacy Speedrun ladder
+            chal = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=l_type)
+        chal_id = chal["challenge_id"]
+        c_step = int(chal.get("current_step") or 1)
+        c_bankroll = float(chal.get("current_bankroll") or chal.get("starting_stake") or 10.0)
+        # Avoid heavy roadmap re-calculation on /all metadata poll
+        roadmap = []
+
+        existing_steps = LadderManager.get_ladder_steps(chal_id)
+        existing_step = next((s for s in existing_steps if s["step_number"] == c_step), None)
+
+        if existing_step and existing_step.get("legs"):
+            odds = float(existing_step.get("combined_odds") or 0.562)
+            wager = float(existing_step.get("wager") or c_bankroll)
+            payout = float(existing_step.get("potential_payout") or round(wager / max(0.01, odds), 2))
+            raw_legs = existing_step.get("legs", [])
+            # Only enrich live boxscores in /all when the step is actively in-play (keeps /all < 15ms!)
+            if str(existing_step.get("status") or "").upper() == "ACTIVE" or existing_step.get("executed_order_id"):
+                try:
+                    from backend.sports_engine.ladder_live_enricher import enrich_ladder_legs
+                    raw_legs = enrich_ladder_legs(raw_legs)
+                except Exception:
+                    pass
+            c_step_data = {
+                "step_number": c_step,
+                "status": existing_step.get("status", "ACTIVE"),
+                "is_current": True,
+                "wager": wager,
+                "combined_price": odds,
+                "profit_pct": round(((1.0 - odds) / max(0.01, odds)) * 100.0, 1),
+                "projected_payout": payout,
+                "projected_profit": round(payout - wager, 2),
+                "legs": raw_legs,
+                "start_time": existing_step.get("start_time"),
+                "executed_order_id": existing_step.get("executed_order_id"),
+                "ladder_type": l_type,
+            }
+        else:
+            default_odds = 0.50 if l_type == "COMPOUNDER_100" else (0.77 if l_type == "SPEEDRUN_3H" else 0.562)
+            odds = float((existing_step or {}).get("combined_odds") or default_odds)
+            wager = float((existing_step or {}).get("wager") or c_bankroll)
+            payout = float((existing_step or {}).get("potential_payout") or round(wager / max(0.01, odds), 2))
+            c_step_data = {
+                "step_number": c_step,
+                "status": (existing_step or {}).get("status", "PENDING"),
+                "is_current": True,
+                "wager": wager,
+                "combined_price": odds,
+                "profit_pct": round(((1.0 - odds) / max(0.01, odds)) * 100.0, 1),
+                "projected_payout": payout,
+                "projected_profit": round(payout - wager, 2),
+                "legs": [],
+                "start_time": (existing_step or {}).get("start_time"),
+                "executed_order_id": (existing_step or {}).get("executed_order_id"),
+                "ladder_type": l_type,
+            }
+
+        for step_rec in existing_steps:
+            s_num = step_rec["step_number"]
+            if 1 <= s_num <= len(roadmap):
+                roadmap[s_num - 1]["status"] = step_rec["status"]
+                if step_rec.get("legs"):
+                    roadmap[s_num - 1]["legs"] = step_rec["legs"]
+                if step_rec.get("wager"):
+                    roadmap[s_num - 1]["wager"] = float(step_rec["wager"])
+                if step_rec.get("combined_odds"):
+                    roadmap[s_num - 1]["combined_price"] = float(step_rec["combined_odds"])
+                if step_rec.get("potential_payout"):
+                    roadmap[s_num - 1]["projected_payout"] = float(step_rec["potential_payout"])
+                    roadmap[s_num - 1]["projected_profit"] = round(float(step_rec["potential_payout"]) - float(roadmap[s_num - 1]["wager"]), 2)
+                if step_rec.get("start_time"):
+                    roadmap[s_num - 1]["start_time"] = step_rec["start_time"]
+
+        result[l_type] = {
+            "challenge": chal,
+            "is_visible": LadderManager.is_ladder_visible(l_type, uid),
+            "current_step_number": c_step,
+            "current_step": c_step_data,
+            "roadmap": roadmap
+        }
+    return {"status": "ok", "ladders": result}
+
+
+@sports_router.post("/api/engine/sports/ladder/start", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_start(
+    ladder_type: Optional[str] = Query(None),
+    starting_stake: Optional[Any] = Query(None),
+    auto_rollover: Optional[Any] = Query(None),
+    is_enabled: Optional[bool] = Query(None),
+    enabled: Optional[bool] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Initiates a brand new 10-step ladder challenge with custom starting wager."""
+    body_stake = None
+    body_rollover = None
+    body_user_id = None
+    body_ladder_type = None
+    body_is_enabled = None
+    body_custom_config = None
+    body_preserve_active = False
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_stake = body.get("starting_stake")
+                body_rollover = body.get("auto_rollover")
+                body_user_id = body.get("user_id")
+                body_ladder_type = body.get("ladder_type")
+                body_is_enabled = body.get("is_enabled") if body.get("is_enabled") is not None else body.get("enabled")
+                body_custom_config = body.get("custom_config")
+                body_preserve_active = bool(body.get("preserve_active"))
+        except Exception:
+            pass
+
+    resolved_user_id = user_id if user_id is not None else body_user_id
+    uid = _require_user_id(resolved_user_id, request)
+    norm_ladder_type = str(ladder_type or body_ladder_type or "STANDARD").upper()
+
+    if isinstance(body_custom_config, dict):
+        try:
+            from backend.sports_engine.ladder_picker import LadderPicker
+            from backend.sports_engine.ladder_manager import LadderManager as _LM
+            if norm_ladder_type == "COMPOUNDER_100":
+                LadderPicker.set_rollover_90_custom_config(body_custom_config, user_id=uid)
+                _LM.clear_unexecuted_pending_steps(uid, "COMPOUNDER_100", force_clear_locked=False)
+            elif norm_ladder_type == "STANDARD":
+                LadderPicker.set_standard_custom_config(body_custom_config)
+                _LM.clear_unexecuted_pending_steps(uid, "STANDARD", force_clear_locked=False)
+        except Exception:
+            pass
+
+    raw_stake = starting_stake if starting_stake is not None else body_stake
+    raw_rollover = auto_rollover if auto_rollover is not None else body_rollover
+
+    if raw_stake is None:
+        from backend.sports_engine.ladder_manager import LadderManager
+        prev_stake = LadderManager.get_last_user_starting_stake(uid, norm_ladder_type)
+        stake = prev_stake if prev_stake is not None and prev_stake > 0 else 10.0
+    else:
+        if isinstance(raw_stake, bool):
+            raise HTTPException(
+                status_code=400,
+                detail="starting_stake must be between $0.10 and $10,000.00"
+            )
+        try:
+            stake = float(raw_stake)
+        except (ValueError, TypeError):
+            raise HTTPException(
+                status_code=400,
+                detail="starting_stake must be between $0.10 and $10,000.00"
+            )
+        if math.isnan(stake) or math.isinf(stake) or stake < 0.10 or stake > 10000.0:
+            raise HTTPException(
+                status_code=400,
+                detail="starting_stake must be between $0.10 and $10,000.00"
+            )
+
+    if raw_rollover is None:
+        rollover = True
+    elif isinstance(raw_rollover, str):
+        rollover = raw_rollover.lower() in ("true", "1", "yes")
+    else:
+        rollover = bool(raw_rollover)
+
+    raw_enabled = is_enabled if is_enabled is not None else (enabled if enabled is not None else body_is_enabled)
+    from backend.sports_engine.ladder_manager import LadderManager
+    prev_chal = LadderManager.get_active_challenge(uid, norm_ladder_type)
+    if raw_enabled is not None:
+        target_enabled = bool(raw_enabled)
+    elif prev_chal is not None:
+        target_enabled = bool(prev_chal.get("is_enabled", 0)) and prev_chal.get("status") != "PAUSED"
+    else:
+        target_enabled = False
+
+    if body_preserve_active and prev_chal is not None:
+        # In-place Customize: preserve active challenge; update stake, target_payout, rollover, enabled
+        from backend.sports_engine.ladder_manager import _get_connection
+        from backend.sports_engine.ladder_picker import LadderPicker as _LP_s
+        cid_p = prev_chal["challenge_id"]
+        if norm_ladder_type == "COMPOUNDER_100":
+            _rc_s = _LP_s.get_rollover_90_custom_config(user_id=uid)
+            _st_n = max(5, min(20, int(_rc_s.get("target_steps") or 15)))
+            _lg_n = max(4, min(12, int(_rc_s.get("legs_per_step") or 4)))
+            _fl_s = float(_rc_s.get("min_leg_floor") or 0.88)
+            _mx_s = float(_rc_s.get("max_leg_ceiling") or 0.95)
+            _comb_s = max(0.25, min(0.85, min(_mx_s, _fl_s + 0.01) ** _lg_n))
+            _mult_s = 1.0 / _comb_s
+            _new_target_payout = round(stake * (_mult_s ** _st_n), 2)
+        elif norm_ladder_type == "SPEEDRUN_3H":
+            _st_n = 5
+            _new_target_payout = round(stake * (1.30 ** 5), 2)
+        else:
+            _sc_s = _LP_s.get_standard_custom_config()
+            _st_n = max(5, min(10, int(_sc_s.get("target_steps") or 10)))
+            _od_s = max(0.35, min(0.85, float(_sc_s.get("target_odds") or 0.53)))
+            _new_target_payout = round(stake * ((1.0 / _od_s) ** _st_n), 2)
+        with _get_connection() as _c_up:
+            if int(prev_chal.get("current_step") or 1) == 1:
+                _c_up.execute(
+                    "UPDATE sports_ladder_challenge SET starting_stake = ?, current_bankroll = ?, target_payout = ?, auto_rollover = ?, is_enabled = ?, status = ? WHERE challenge_id = ?",
+                    (stake, stake, _new_target_payout, 1 if rollover else 0, 1 if target_enabled else 0, "ACTIVE" if target_enabled else "PAUSED", cid_p),
+                )
+            else:
+                _c_up.execute(
+                    "UPDATE sports_ladder_challenge SET starting_stake = ?, target_payout = ?, auto_rollover = ?, is_enabled = ?, status = ? WHERE challenge_id = ?",
+                    (stake, _new_target_payout, 1 if rollover else 0, 1 if target_enabled else 0, "ACTIVE" if target_enabled else "PAUSED", cid_p),
+                )
+            _c_up.commit()
+        if int(prev_chal.get("current_step") or 1) == 1:
+            try:
+                LadderManager.sync_pending_step_wagers(cid_p, stake)
+            except Exception:
+                pass
+        try:
+            _LP_s.clear_caches()
+        except Exception:
+            pass
+        challenge = LadderManager.get_active_challenge(uid, norm_ladder_type) or prev_chal
+    else:
+        from backend.sports_engine.ladder_manager import LadderStepInPlayError
+        try:
+            challenge = LadderManager.reset_challenge(
+                user_id=uid,
+                ladder_type=norm_ladder_type,
+                starting_stake=stake,
+                auto_rollover=rollover,
+                is_enabled=target_enabled
+            )
+        except LadderStepInPlayError as _inplay:
+            raise HTTPException(status_code=409, detail=str(_inplay))
+    # Run heavy Step 1 vetting/population asynchronously so Customize Apply closes immediately (<300ms)
+    try:
+        import threading as _th_pop
+        from backend.sports_engine.ladder_executor import LadderExecutor
+        _bg_cid = challenge["challenge_id"]
+        def _bg_populate_start():
+            try:
+                LadderExecutor.ensure_upcoming_steps_populated(
+                    user_id=uid,
+                    challenge_id=_bg_cid,
+                    ladder_type=norm_ladder_type,
+                    force=True,
+                )
+            except Exception as _pop_e:
+                logger.warning(f"[api_sports_ladder_start] Background Step 1 vetting error: {_pop_e}")
+        _th_pop.Thread(target=_bg_populate_start, daemon=True, name=f"LadderPop-{uid}-{norm_ladder_type}").start()
+    except Exception as _pop_e:
+        logger.warning(f"[api_sports_ladder_start] Background Step 1 thread launch error: {_pop_e}")
+    return {
+        "status": "ok",
+        "message": f"Updated {norm_ladder_type} ladder with ${stake:.2f} stake",
+        "ladder_type": norm_ladder_type,
+        "challenge": challenge,
+        "challenge_id": challenge["challenge_id"],
+        "starting_stake": challenge["starting_stake"],
+        "current_bankroll": challenge["current_bankroll"],
+        "target_payout": challenge["target_payout"],
+        "current_step": challenge["current_step"],
+        "auto_rollover": challenge["auto_rollover"],
+    }
+
+
+@sports_router.post("/api/engine/sports/ladder/deploy", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_deploy(
+    ladder_type: Optional[str] = Query(None),
+    step_number: Optional[int] = Query(None),
+    user_id: Optional[int] = Query(None),
+    allow_live: bool = Query(False),
+    request: Request = None
+):
+    """Immediately executes the current ladder step parlay."""
+    body_step_number = None
+    body_user_id = None
+    body_ladder_type = None
+    body_allow_live = False
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_step_number = body.get("step_number")
+                body_user_id = body.get("user_id")
+                body_ladder_type = body.get("ladder_type")
+                body_allow_live = bool(body.get("allow_live"))
+        except Exception:
+            pass
+
+    resolved_user_id = user_id if user_id is not None else body_user_id
+    uid = _require_user_id(resolved_user_id, request)
+    norm_ladder_type = str(ladder_type or body_ladder_type or "STANDARD").upper()
+
+    from backend.sports_engine.ladder_manager import LadderManager
+    from backend.sports_engine.ladder_executor import LadderExecutor
+
+    challenge = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=norm_ladder_type)
+    target_step = int(step_number or body_step_number or challenge.get("current_step") or 1)
+
+    result = LadderExecutor.execute_step(
+        challenge_id=challenge["challenge_id"],
+        step_number=target_step,
+        user_id=uid,
+        allow_live=bool(allow_live or body_allow_live)
+    )
+    return result
+
+
+@sports_router.post("/api/engine/sports/ladder/reset", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_reset(
+    ladder_type: Optional[str] = Query(None),
+    starting_stake: Optional[Any] = Query(None),
+    auto_rollover: Optional[Any] = Query(None),
+    is_enabled: Optional[bool] = Query(None),
+    enabled: Optional[bool] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Resets the challenge back to Step 1 for the given ladder_type."""
+    body_stake = None
+    body_rollover = None
+    body_user_id = None
+    body_ladder_type = None
+    body_is_enabled = None
+    body_custom_config = None
+    body_preserve_active = False
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_stake = body.get("starting_stake")
+                body_rollover = body.get("auto_rollover")
+                body_user_id = body.get("user_id")
+                body_ladder_type = body.get("ladder_type")
+                body_is_enabled = body.get("is_enabled") if body.get("is_enabled") is not None else body.get("enabled")
+                body_custom_config = body.get("custom_config")
+                body_preserve_active = bool(body.get("preserve_active"))
+        except Exception:
+            pass
+
+    resolved_user_id = user_id if user_id is not None else body_user_id
+    uid = _require_user_id(resolved_user_id, request)
+    norm_ladder_type = str(ladder_type or body_ladder_type or "STANDARD").upper()
+
+    if isinstance(body_custom_config, dict):
+        try:
+            from backend.sports_engine.ladder_picker import LadderPicker
+            from backend.sports_engine.ladder_manager import LadderManager as _LM
+            if norm_ladder_type == "COMPOUNDER_100":
+                LadderPicker.set_rollover_90_custom_config(body_custom_config, user_id=uid)
+                _LM.clear_unexecuted_pending_steps(uid, "COMPOUNDER_100", force_clear_locked=False)
+            elif norm_ladder_type == "STANDARD":
+                LadderPicker.set_standard_custom_config(body_custom_config)
+                _LM.clear_unexecuted_pending_steps(uid, "STANDARD", force_clear_locked=False)
+        except Exception:
+            pass
+
+    raw_stake = starting_stake if starting_stake is not None else body_stake
+    raw_rollover = auto_rollover if auto_rollover is not None else body_rollover
+    raw_enabled = is_enabled if is_enabled is not None else (enabled if enabled is not None else body_is_enabled)
+
+    from backend.sports_engine.ladder_manager import LadderManager
+    if raw_stake is None:
+        prev_stake = LadderManager.get_last_user_starting_stake(uid, norm_ladder_type)
+        stake = prev_stake if prev_stake is not None and prev_stake > 0 else 10.0
+    else:
+        if isinstance(raw_stake, bool):
+            raise HTTPException(
+                status_code=400,
+                detail="starting_stake must be between $0.10 and $10,000.00"
+            )
+        try:
+            stake = float(raw_stake)
+        except (ValueError, TypeError):
+            raise HTTPException(
+                status_code=400,
+                detail="starting_stake must be between $0.10 and $10,000.00"
+            )
+        if math.isnan(stake) or math.isinf(stake) or stake < 0.10 or stake > 10000.0:
+            raise HTTPException(
+                status_code=400,
+                detail="starting_stake must be between $0.10 and $10,000.00"
+            )
+
+    if raw_rollover is None:
+        rollover = True
+    elif isinstance(raw_rollover, str):
+        rollover = raw_rollover.lower() in ("true", "1", "yes")
+    else:
+        rollover = bool(raw_rollover)
+
+    # Respect user's enabled/paused state: never auto-enable on reset!
+    prev_chal = LadderManager.get_active_challenge(uid, norm_ladder_type)
+    if raw_enabled is not None:
+        target_enabled = bool(raw_enabled)
+    elif prev_chal is not None:
+        target_enabled = bool(prev_chal.get("is_enabled", 0)) and prev_chal.get("status") != "PAUSED"
+    else:
+        target_enabled = False
+
+    try:
+        LadderManager.clear_unexecuted_pending_steps(uid, norm_ladder_type)
+    except Exception:
+        pass
+    from backend.sports_engine.ladder_manager import LadderStepInPlayError
+    try:
+        fresh = LadderManager.reset_challenge(
+            user_id=uid,
+            ladder_type=norm_ladder_type,
+            starting_stake=stake,
+            auto_rollover=rollover,
+            is_enabled=target_enabled
+        )
+    except LadderStepInPlayError as _inplay:
+        raise HTTPException(status_code=409, detail=str(_inplay))
+    populated_steps = []
+    day_capacity = None
+    try:
+        import threading as _th_rst
+        from backend.sports_engine.ladder_executor import LadderExecutor
+        from backend.sports_engine.ladder_picker import LadderPicker
+        LadderPicker.clear_caches()
+        _rst_cid = fresh["challenge_id"]
+        def _bg_populate_reset():
+            try:
+                LadderExecutor.ensure_upcoming_steps_populated(
+                    user_id=uid,
+                    challenge_id=_rst_cid,
+                    ladder_type=norm_ladder_type,
+                    force=True,
+                )
+            except Exception as _pop_e:
+                logger.warning(f"[api_sports_ladder_reset] Background Step 1 vetting error: {_pop_e}")
+        _th_rst.Thread(target=_bg_populate_reset, daemon=True, name=f"LadderResetPop-{uid}-{norm_ladder_type}").start()
+    except Exception as _pop_e:
+        logger.warning(f"[api_sports_ladder_reset] Background Step 1 thread launch error: {_pop_e}")
+    return {
+        "status": "ok",
+        "message": f"Ladder challenge ({norm_ladder_type}) reset back to Step 1",
+        "ladder_type": norm_ladder_type,
+        "challenge": fresh,
+        "challenge_id": fresh["challenge_id"],
+        "starting_stake": fresh["starting_stake"],
+        "current_bankroll": fresh["current_bankroll"],
+        "target_payout": fresh["target_payout"],
+        "current_step": fresh["current_step"],
+        "auto_rollover": fresh["auto_rollover"],
+        "is_enabled": fresh.get("is_enabled", 1 if target_enabled else 0),
+        "status_label": fresh.get("status", "ACTIVE" if target_enabled else "PAUSED"),
+        "populated_steps": populated_steps,
+        "day_capacity": day_capacity,
+    }
+
+
+@sports_router.post("/api/engine/sports/ladder/toggle_auto", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_toggle_auto(
+    auto_rollover: Optional[bool] = Query(None),
+    ladder_type: Optional[str] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Toggles autonomous compounding rollover."""
+    body_rollover = None
+    body_user_id = None
+    body_ladder_type = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_rollover = body.get("auto_rollover")
+                body_user_id = body.get("user_id")
+                body_ladder_type = body.get("ladder_type")
+        except Exception:
+            pass
+
+    resolved_user_id = user_id if user_id is not None else body_user_id
+    uid = _require_user_id(resolved_user_id, request)
+    norm_ladder_type = str(ladder_type or body_ladder_type or "STANDARD").upper()
+
+    val_rollover = auto_rollover if auto_rollover is not None else body_rollover
+    if val_rollover is None:
+        val_rollover = True
+
+    from backend.sports_engine.ladder_manager import LadderManager
+    challenge = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=norm_ladder_type)
+    LadderManager.set_auto_rollover(challenge["challenge_id"], bool(val_rollover))
+    return {"status": "ok", "ladder_type": norm_ladder_type, "auto_rollover": bool(val_rollover)}
+
+
+@sports_router.post("/api/engine/sports/ladder/toggle", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_toggle(
+    is_enabled: Optional[bool] = Query(None),
+    enabled: Optional[bool] = Query(None),
+    ladder_type: Optional[str] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """
+    Enables or disables (pauses) an active ladder challenge for a specific ladder type.
+    When paused, auto-executor skips placing new bets for this ladder type.
+    """
+    body_enabled = None
+    body_user_id = None
+    body_ladder_type = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_enabled = body.get("is_enabled") if body.get("is_enabled") is not None else body.get("enabled")
+                body_user_id = body.get("user_id")
+                body_ladder_type = body.get("ladder_type")
+        except Exception:
+            pass
+
+    resolved_user_id = user_id if user_id is not None else body_user_id
+    uid = _require_user_id(resolved_user_id, request)
+    norm_ladder_type = str(body_ladder_type or ladder_type or "STANDARD").upper()
+
+    val_enabled = body_enabled if body_enabled is not None else (is_enabled if is_enabled is not None else enabled)
+
+    from backend.sports_engine.ladder_manager import LadderManager
+    challenge = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=norm_ladder_type)
+
+    if val_enabled is None:
+        current_state = bool(challenge.get("is_enabled", 0))
+        val_enabled = not current_state
+
+    updated = LadderManager.set_ladder_enabled(uid, norm_ladder_type, bool(val_enabled))
+    return {
+        "status": "ok",
+        "ladder_type": norm_ladder_type,
+        "is_enabled": bool(val_enabled),
+        "challenge_status": updated.get("status") if updated else ("ACTIVE" if val_enabled else "PAUSED"),
+        "message": f"{norm_ladder_type} ladder is now {'ENABLED / ACTIVE' if val_enabled else 'PAUSED / DISABLED'}",
+        "challenge": updated
+    }
+
+
+@sports_router.get("/api/engine/sports/ladder/visibility", dependencies=[Depends(require_auth)])
+def api_sports_ladder_visibility(
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """
+    Returns the visibility status for each sports ladder tab for the user.
+    Tabs: STANDARD, SHADOW_INCOME, COMPOUNDER_100.
+    """
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.ladder_manager import LadderManager
+    vis_map = LadderManager.get_ladder_visibility_map(user_id=uid)
+    return {
+        "status": "ok",
+        "user_id": uid,
+        "visibility": vis_map
+    }
+
+
+@sports_router.post("/api/engine/sports/ladder/visibility", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_set_visibility(
+    ladder_type: Optional[str] = Query(None),
+    is_visible: Optional[bool] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """
+    Sets visibility for a sports ladder tab (STANDARD, SHADOW_INCOME, COMPOUNDER_100).
+    When is_visible is False, all Gemini AI audits and calls for that tab are immediately bypassed.
+    """
+    body_ladder_type = None
+    body_is_visible = None
+    body_user_id = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_ladder_type = body.get("ladder_type")
+                body_is_visible = body.get("is_visible") if body.get("is_visible") is not None else body.get("visible")
+                body_user_id = body.get("user_id")
+        except Exception:
+            pass
+
+    resolved_uid = user_id if user_id is not None else body_user_id
+    uid = _require_user_id(resolved_uid, request)
+    norm_type = str(body_ladder_type or ladder_type or "STANDARD").upper()
+    val_visible = body_is_visible if body_is_visible is not None else (is_visible if is_visible is not None else True)
+
+    from backend.sports_engine.ladder_manager import LadderManager
+    LadderManager.set_ladder_visibility(user_id=uid, ladder_type=norm_type, is_visible=bool(val_visible))
+    vis_map = LadderManager.get_ladder_visibility_map(user_id=uid)
+    return {
+        "status": "ok",
+        "user_id": uid,
+        "ladder_type": norm_type,
+        "is_visible": bool(val_visible),
+        "visibility": vis_map
+    }
+
+
+@sports_router.get("/api/engine/sports/ladder/candidates", dependencies=[Depends(require_auth)])
+def api_sports_ladder_candidates(
+    step_number: Optional[int] = Query(1),
+    ladder_type: Optional[str] = Query("STANDARD"),
+    user_id: Optional[int] = Query(None),
+    current_ticker: Optional[str] = Query(None),
+    request: Request = None
+):
+    """
+    Returns 5 alternate high-probability vetted candidates (70-75c corridor for Standard,
+    high confidence, high historical hit rate) for replacing a staged leg.
+    """
+    uid = _require_user_id(user_id, request)
+    norm_ladder_type = (ladder_type if isinstance(ladder_type, str) and ladder_type else "STANDARD").upper()
+
+    from backend.sports_engine.ladder_manager import LadderManager
+    from backend.sports_engine.ladder_picker import LadderPicker
+
+    challenge = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=norm_ladder_type)
+    steps = LadderManager.get_ladder_steps(challenge["challenge_id"])
+    target_step = next((s for s in steps if s["step_number"] == int(step_number or 1)), None)
+
+    existing_tickers = set()
+    if target_step and target_step.get("legs"):
+        for l in target_step["legs"]:
+            tk = str(l.get("ticker") or "").strip().upper()
+            if tk:
+                existing_tickers.add(tk)
+
+    if current_ticker:
+        existing_tickers.add(str(current_ticker).strip().upper())
+
+    # Extract candidate pool matching the requested ladder mode
+    if norm_ladder_type == "COMPOUNDER_100":
+        raw_candidates = LadderPicker.extract_rollover_90_candidates(user_id=uid) or []
+    elif norm_ladder_type == "SPEEDRUN_3H":
+        raw_candidates = LadderPicker.extract_speedrun_candidates() or []
+    else:
+        raw_candidates = LadderPicker.extract_high_probability_candidates() or []
+
+    # Filter candidates
+    filtered = []
+    seen_tickers = set()
+    for c in raw_candidates:
+        tk = str(c.get("ticker") or "").strip().upper()
+        if not tk or tk in existing_tickers or tk in seen_tickers:
+            continue
+        
+        pr = float(c.get("price") or 0.0)
+        # For standard ladder, adhere strictly to corridor
+        if norm_ladder_type == "STANDARD":
+            min_std_p, max_std_p = LadderPicker.get_standard_leg_bounds()
+            if not (min_std_p <= pr <= min(0.95, max_std_p + 0.02)):
+                continue
+        elif norm_ladder_type == "COMPOUNDER_100":
+            if not (0.85 <= pr <= 0.96):
+                continue
+        elif norm_ladder_type == "SPEEDRUN_3H":
+            if not (0.65 <= pr <= 0.88):
+                continue
+
+        seen_tickers.add(tk)
+        filtered.append(c)
+
+    # Sort candidates by confidence desc, then historical hit rate desc, then volume desc
+    filtered.sort(
+        key=lambda x: (
+            float(x.get("confidence") or 0.0),
+            float(x.get("historical_hit_rate") or 0.0),
+            float(x.get("price") or 0.0)
+        ),
+        reverse=True
+    )
+
+    top_5 = filtered[:5]
+
+    # Clean & format candidates for the frontend
+    formatted = []
+    for c in top_5:
+        raw_m = str(c.get("matchup") or c.get("title") or "").strip()
+        clean_game = re.sub(r'\s*\([^)]*\)', '', raw_m).strip() or raw_m
+        side = str(c.get("side") or "YES").strip().upper()
+        team = str(c.get("team") or "").strip()
+        line = str(c.get("line") or "").strip()
+
+        if team and not team.upper().startswith(("NO:", "NO (", "YES:", "YES (")):
+            pick_desc = team
+        elif line:
+            pick_desc = line
+        else:
+            pick_desc = team or clean_game
+        pick_desc = re.sub(r'^(YES|NO)[:\s\-]+', '', pick_desc, flags=re.I).strip()
+        _pm = re.search(r'\(([^)]+)\)\s*$', raw_m)
+        if _pm:
+            pick_desc = re.sub(r'^Full Game:\s*', '', _pm.group(1), flags=re.I).strip()
+
+        price = float(c.get("price") or 0.75)
+        st_raw = c.get("start_time_iso") or c.get("start_time")
+        cand_kickoff = None
+        if st_raw:
+            try:
+                dt_k = datetime.fromisoformat(str(st_raw).replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York"))
+                time_part = dt_k.strftime("%I:%M %p").lstrip("0")
+                date_part = dt_k.strftime("%b %d")
+                cand_kickoff = f"{date_part}, {time_part} ET"
+            except Exception:
+                pass
+
+        formatted.append({
+            "ticker": c.get("ticker"),
+            "event_ticker": c.get("event_ticker"),
+            "sport": (c.get("sport") or "SPORTS").upper(),
+            "matchup": clean_game,
+            "raw_matchup": raw_m,
+            "pick_desc": pick_desc,
+            "side": side,
+            "price": price,
+            "odds_pct": c.get("odds_pct") or int(round(price * 100)),
+            "confidence": round(float(c.get("confidence") or 75.0), 1),
+            "historical_hit_rate": round(float(c.get("historical_hit_rate") or 75.0), 1),
+            "start_time": st_raw,
+            "kickoff_display": cand_kickoff,
+            "line": line or pick_desc,
+            "team": team or pick_desc
+        })
+
+    return {
+        "status": "ok",
+        "step_number": int(step_number or 1),
+        "ladder_type": norm_ladder_type,
+        "count": len(formatted),
+        "candidates": formatted
+    }
+
+
+@sports_router.post("/api/engine/sports/ladder/swap_leg", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_swap_leg(
+    request: Request,
+    user_id: Optional[int] = Query(None)
+):
+    """
+    Swaps a single leg in a staged ladder step with a selected alternate leg,
+    recalculating combined odds, multiplier, and potential payout.
+    """
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+
+    uid = _require_user_id(user_id or body.get("user_id"), request)
+    norm_ladder_type = str(body.get("ladder_type") or "STANDARD").upper()
+    try:
+        step_number = int(body.get("step_number") or 1)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="step_number must be an integer")
+    old_ticker = str(body.get("old_ticker") or "").strip()
+    new_leg = body.get("new_leg") if isinstance(body.get("new_leg"), dict) else {}
+
+    if not old_ticker:
+        raise HTTPException(status_code=400, detail="old_ticker is required")
+    if not new_leg or not new_leg.get("ticker"):
+        raise HTTPException(status_code=400, detail="Valid new_leg with ticker is required")
+
+    new_ticker_upper = str(new_leg.get("ticker") or "").strip().upper()
+    try:
+        new_price = float(new_leg.get("price") or 0.75)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="new_leg price must be numeric")
+
+    from backend.sports_engine.ladder_manager import LadderManager
+
+    challenge = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=norm_ladder_type)
+    steps = LadderManager.get_ladder_steps(challenge["challenge_id"])
+    target_step = next((s for s in steps if s["step_number"] == step_number), None)
+
+    if not target_step:
+        raise HTTPException(status_code=404, detail=f"Step {step_number} not found for this challenge")
+
+    # Safety check: Cannot swap executed or final steps
+    if target_step.get("executed_order_id"):
+        raise HTTPException(status_code=400, detail="Cannot swap a leg on an order that has already executed")
+    if target_step.get("status") in ("WON_STEP", "SETTLED_WIN", "FAILED", "LOST"):
+        raise HTTPException(status_code=400, detail="Cannot swap a leg on a settled or completed step")
+
+    legs = list(target_step.get("legs") or [])
+    # Prevent duplicate legs in the same step
+    other_tickers = {
+        str(l.get("ticker") or "").strip().upper()
+        for l in legs
+        if str(l.get("ticker") or "").strip().upper() != old_ticker.upper()
+    }
+    if new_ticker_upper in other_tickers:
+        raise HTTPException(status_code=400, detail=f"Leg {new_leg.get('ticker')} is already in step {step_number}")
+
+    swapped = False
+    old_leg_found = None
+
+    for idx, l in enumerate(legs):
+        if str(l.get("ticker") or "").strip().upper() == old_ticker.upper():
+            old_leg_found = l
+            # Format new leg cleanly into the step structure (preserve manual/locked flags)
+            was_locked = any(bool(_xl.get("step_locked")) for _xl in legs)
+            clean_new_leg = {
+                "ticker": new_leg.get("ticker"),
+                "event_ticker": new_leg.get("event_ticker"),
+                "sport": (new_leg.get("sport") or l.get("sport") or "SPORTS").upper(),
+                "matchup": new_leg.get("raw_matchup") or new_leg.get("matchup") or l.get("matchup"),
+                "title": new_leg.get("raw_matchup") or new_leg.get("matchup") or l.get("title"),
+                "team": new_leg.get("team") or new_leg.get("pick_desc"),
+                "line": new_leg.get("line") or new_leg.get("pick_desc"),
+                "side": str(new_leg.get("side") or "YES").upper(),
+                "price": float(new_leg.get("price") or 0.75),
+                "odds_pct": int(new_leg.get("odds_pct") or round(float(new_leg.get("price") or 0.75) * 100)),
+                "confidence": float(new_leg.get("confidence") or 75.0),
+                "historical_hit_rate": float(new_leg.get("historical_hit_rate") or 75.0),
+                "start_time": new_leg.get("start_time") or l.get("start_time"),
+                "start_time_iso": new_leg.get("start_time") or l.get("start_time_iso"),
+                "custom_override": True,
+                "step_locked": was_locked,
+            }
+            legs[idx] = clean_new_leg
+            # Keep custom_override on all legs in this step so manual swap is never wiped by auto-refresh
+            for _xl in legs:
+                _xl["custom_override"] = True
+                if was_locked:
+                    _xl["step_locked"] = True
+            swapped = True
+            break
+
+    if not swapped:
+        raise HTTPException(status_code=404, detail=f"Leg with ticker {old_ticker} was not found in step {step_number}")
+
+    # Recalculate combined odds and realistic Kalshi net payout
+    from backend.sports_engine.ladder_picker import calc_kalshi_net_parlay_payout
+    comb_odds = 1.0
+    for l in legs:
+        comb_odds *= float(l.get("price") or 0.75)
+    comb_odds = round(comb_odds, 4)
+
+    wager = float(target_step.get("wager") or challenge.get("current_bankroll") or 10.0)
+    net_calc = calc_kalshi_net_parlay_payout(wager, comb_odds)
+    potential_payout = net_calc["net_payout"]
+
+    earliest_start = None
+    for l in legs:
+        st = l.get("start_time") or l.get("start_time_iso")
+        if st and (not earliest_start or st < earliest_start):
+            earliest_start = st
+
+    updated_step = LadderManager.save_step(
+        challenge_id=challenge["challenge_id"],
+        step_number=step_number,
+        wager=wager,
+        combined_odds=comb_odds,
+        potential_payout=potential_payout,
+        legs=legs,
+        status="PENDING",
+        start_time=earliest_start or target_step.get("start_time")
+    )
+    # Re-chain all subsequent PENDING steps in DB so downstream wagers & payouts stay in sync
+    try:
+        all_db_steps = LadderManager.get_ladder_steps(challenge["challenge_id"])
+        chain_wager = potential_payout
+        for ds in sorted(all_db_steps, key=lambda x: int(x.get("step_number") or 0)):
+            ds_num = int(ds.get("step_number") or 0)
+            if ds_num <= step_number:
+                continue
+            if str(ds.get("status") or "PENDING").upper() != "PENDING":
+                break
+            ds_legs = ds.get("legs") or []
+            if not ds_legs:
+                continue
+            ds_comb = 1.0
+            for dl in ds_legs:
+                ds_comb *= float(dl.get("price") or (float(dl.get("odds_pct") or 90) / 100.0))
+            ds_comb = round(ds_comb, 4)
+            ds_net = calc_kalshi_net_parlay_payout(chain_wager, ds_comb)
+            LadderManager.save_step(
+                challenge_id=challenge["challenge_id"],
+                step_number=ds_num,
+                wager=round(chain_wager, 2),
+                combined_odds=ds_comb,
+                potential_payout=ds_net["net_payout"],
+                legs=ds_legs,
+                status="PENDING",
+                start_time=ds.get("start_time"),
+            )
+            chain_wager = ds_net["net_payout"]
+    except Exception as _rechain_err:
+        logger.debug(f"[api_sports_ladder_swap_leg] Downstream re-chain skipped: {_rechain_err}")
+    try:
+        from backend.sports_engine import ladder_picker as _lp_mod
+        with _lp_mod._ROADMAP_CACHE_LOCK:
+            _lp_mod._ROADMAP_CACHE.clear()
+    except Exception:
+        pass
+
+    return {
+        "status": "ok",
+        "message": f"Successfully swapped leg to {new_leg.get('ticker')}",
+        "step_number": step_number,
+        "combined_odds": comb_odds,
+        "potential_payout": potential_payout,
+        "legs": legs,
+        "step": updated_step
+    }
+
+
+@sports_router.post("/api/engine/sports/ladder/toggle_lock", dependencies=[Depends(require_auth)])
+async def api_sports_ladder_toggle_lock(
+    request: Request,
+    user_id: Optional[int] = Query(None)
+):
+    """
+    Locks or unlocks a staged ladder step so auto-refresh/roadmap regeneration
+    cannot overwrite its legs.
+    """
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+
+    uid = _require_user_id(user_id or body.get("user_id"), request)
+    norm_ladder_type = str(body.get("ladder_type") or "STANDARD").upper()
+    try:
+        step_number = int(body.get("step_number") or 1)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="step_number must be an integer")
+
+    from backend.sports_engine.ladder_manager import LadderManager
+
+    challenge = LadderManager.get_or_create_active_challenge(user_id=uid, ladder_type=norm_ladder_type)
+    steps = LadderManager.get_ladder_steps(challenge["challenge_id"])
+    target_step = next((s for s in steps if s["step_number"] == step_number), None)
+
+    raw_legs = (target_step.get("legs") or []) if target_step else []
+    if not raw_legs and isinstance(body.get("legs"), list) and body.get("legs"):
+        raw_legs = [dict(l) for l in body["legs"] if isinstance(l, dict) and l.get("ticker") and not str(l.get("ticker")).upper().startswith("PLACEHOLDER-")]
+
+    if not raw_legs:
+        raise HTTPException(status_code=404, detail=f"Step {step_number} has no staged legs to lock")
+
+    legs = [dict(l) for l in raw_legs]
+    currently_locked = any(bool(l.get("step_locked")) for l in legs)
+    next_locked = bool(body.get("locked")) if body.get("locked") is not None else (not currently_locked)
+
+    for l in legs:
+        l["step_locked"] = next_locked
+        l["custom_override"] = next_locked
+
+    comb_odds_val = float((target_step or {}).get("combined_odds") or body.get("combined_odds") or 0.0)
+    if comb_odds_val <= 0.0:
+        comb_odds_val = 1.0
+        for l in legs:
+            comb_odds_val *= float(l.get("price") or 0.85)
+        comb_odds_val = round(comb_odds_val, 4)
+    wager_val = float((target_step or {}).get("wager") or body.get("wager") or challenge.get("current_bankroll") or 10.0)
+    pot_val = float((target_step or {}).get("potential_payout") or body.get("potential_payout") or round(wager_val / max(0.01, comb_odds_val), 2))
+    st_val = (target_step or {}).get("start_time") or body.get("start_time") or (legs[0].get("start_time") if legs else None)
+
+    LadderManager.save_step(
+        challenge_id=challenge["challenge_id"],
+        step_number=step_number,
+        wager=wager_val,
+        combined_odds=comb_odds_val,
+        potential_payout=pot_val,
+        legs=legs,
+        status=str((target_step or {}).get("status") or "PENDING"),
+        executed_order_id=(target_step or {}).get("executed_order_id"),
+        start_time=st_val,
+    )
+
+    try:
+        from backend.sports_engine import ladder_picker as _lp_mod
+        with _lp_mod._ROADMAP_CACHE_LOCK:
+            _lp_mod._ROADMAP_CACHE.clear()
+    except Exception:
+        pass
+
+    return {
+        "status": "ok",
+        "step_number": step_number,
+        "locked": next_locked,
+        "message": f"Step {step_number} {'locked 🔒' if next_locked else 'unlocked 🔓'}",
+    }
+
+
+
+
+
+# ---------------------------------------------------------------------------
+# Top 5 Daily Single-Leg Trader Endpoints
+# ---------------------------------------------------------------------------
+
+@sports_router.get("/api/engine/sports/singles/daily", dependencies=[Depends(require_auth)])
+def api_sports_singles_daily(
+    user_id: Optional[int] = Query(None),
+    force_refresh: bool = Query(False),
+    request: Request = None
+):
+    """
+    Returns today's Top 5 Daily Single-Leg picks, dynamic sizing calculations,
+    and execution quota summary.
+    """
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.singles_manager import DailySinglesManager
+    if force_refresh:
+        DailySinglesManager.get_or_create_daily_singles(uid, force_refresh=True)
+    summary = DailySinglesManager.get_daily_summary(uid)
+    return {"status": "ok", **summary}
+
+
+@sports_router.post("/api/engine/sports/singles/toggle", dependencies=[Depends(require_auth)])
+async def api_sports_singles_toggle(
+    is_enabled: Optional[bool] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Toggles autonomous execution for Daily Singles."""
+    body_enabled = None
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_enabled = body.get("is_enabled")
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+    from backend.sports_engine.singles_manager import DailySinglesManager
+    cfg = DailySinglesManager.get_config(uid)
+    val = body_enabled if body_enabled is not None else is_enabled
+    if val is None:
+        val = not bool(cfg.get("is_enabled", 0))
+    
+    updated = DailySinglesManager.set_config(uid, is_enabled=1 if val else 0)
+    return {
+        "status": "ok",
+        "is_enabled": bool(val),
+        "message": f"Daily Singles Autonomous Trading is now {'ACTIVE' if val else 'OFF'}",
+        "config": updated
+    }
+
+
+@sports_router.post("/api/engine/sports/singles/execute", dependencies=[Depends(require_auth)])
+async def api_sports_singles_execute(
+    rank_num: Optional[int] = Query(None),
+    deploy_all: bool = Query(False),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Executes a specific single pick (1..5) or all remaining pending picks in bulk."""
+    body_rank = None
+    body_all = False
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_rank = body.get("rank_num") or body.get("rank")
+                body_all = bool(body.get("deploy_all") or body.get("all"))
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+    r_num = body_rank if body_rank is not None else rank_num
+    is_all = body_all or deploy_all
+
+    from backend.sports_engine.singles_executor import DailySinglesExecutor
+    if is_all or r_num is None:
+        res = DailySinglesExecutor.execute_all_pending(uid)
+    else:
+        res = DailySinglesExecutor.execute_single_pick(uid, int(r_num))
+
+    from backend.sports_engine.singles_manager import DailySinglesManager
+    summary = DailySinglesManager.get_daily_summary(uid)
+    return {"status": "ok", "execution": res, "summary": summary}
+
+
+@sports_router.post("/api/engine/sports/singles/config", dependencies=[Depends(require_auth)])
+async def api_sports_singles_config(
+    sizing_mode: Optional[str] = Query(None),
+    fixed_trade_size: Optional[float] = Query(None),
+    risk_pct_per_trade: Optional[float] = Query(None),
+    max_daily_trades: Optional[int] = Query(None),
+    min_confidence: Optional[float] = Query(None),
+    min_edge: Optional[float] = Query(None),
+    is_enabled: Optional[int] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Updates trade sizing mode (% bankroll or fixed $), size, max daily trades, and AI thresholds."""
+    body_mode = None
+    body_fixed = None
+    body_risk = None
+    body_max = None
+    body_conf = None
+    body_edge = None
+    body_enabled = None
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_mode = body.get("sizing_mode")
+                body_fixed = body.get("fixed_trade_size") or body.get("trade_size")
+                body_risk = body.get("risk_pct_per_trade") or body.get("risk_pct")
+                body_max = body.get("max_daily_trades")
+                body_conf = body.get("min_confidence")
+                body_edge = body.get("min_edge")
+                body_enabled = body.get("is_enabled")
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+
+    from backend.sports_engine.singles_manager import DailySinglesManager
+    updated = DailySinglesManager.set_config(
+        user_id=uid,
+        is_enabled=body_enabled if body_enabled is not None else is_enabled,
+        sizing_mode=body_mode if body_mode is not None else sizing_mode,
+        risk_pct_per_trade=body_risk if body_risk is not None else risk_pct_per_trade,
+        fixed_trade_size=body_fixed if body_fixed is not None else fixed_trade_size,
+        max_daily_trades=body_max if body_max is not None else max_daily_trades,
+        min_confidence=body_conf if body_conf is not None else min_confidence,
+        min_edge=body_edge if body_edge is not None else min_edge
+    )
+    return {"status": "ok", "config": updated}
+
+
+# ── SHADOW INCOME AGENT: 2-STAGE HYBRID SPRINT & DAILY WAGE HARVEST ────────
+
+@sports_router.get("/api/engine/sports/shadow-income/daily", dependencies=[Depends(require_auth)])
+def api_sports_shadow_income_daily(
+    user_id: Optional[int] = Query(None),
+    force_refresh: bool = Query(False),
+    request: Request = None
+):
+    """
+    Returns today's active stage (SPRINT vs HARVEST), bankroll, daily wage target,
+    progress %, hourly equivalent rate, and top curated harvest picks.
+    """
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.shadow_income_manager import ShadowIncomeManager
+    summary = ShadowIncomeManager.get_daily_summary(uid, force_sync=force_refresh)
+    recent_allocations = ShadowIncomeManager.get_recent_allocations(uid, limit=30)
+    return {"status": "ok", **summary, "recent_allocations": recent_allocations}
+
+
+@sports_router.post("/api/engine/sports/shadow-income/toggle", dependencies=[Depends(require_auth)])
+async def api_sports_shadow_income_toggle(
+    is_enabled: Optional[bool] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Toggles autonomous harvesting for Shadow Income Agent."""
+    body_enabled = None
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_enabled = body.get("is_enabled")
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+    from backend.sports_engine.shadow_income_manager import ShadowIncomeManager
+    cfg = ShadowIncomeManager.get_user_config(uid)
+    val = body_enabled if body_enabled is not None else is_enabled
+    if val is None:
+        val = not bool(cfg.get("is_enabled", 0))
+
+    updated = ShadowIncomeManager.update_user_config(uid, {"is_enabled": 1 if val else 0})
+    return {
+        "status": "ok",
+        "is_enabled": bool(val),
+        "message": f"Shadow Income Autonomous Harvesting is now {'ACTIVE' if val else 'PAUSED'}",
+        "config": updated
+    }
+
+
+@sports_router.post("/api/engine/sports/shadow-income/config", dependencies=[Depends(require_auth)])
+async def api_sports_shadow_income_config(
+    stage_mode: Optional[str] = Query(None),
+    daily_wage_target: Optional[float] = Query(None),
+    harvest_stake_size: Optional[float] = Query(None),
+    risk_pct_per_trade: Optional[float] = Query(None),
+    max_open_trades: Optional[int] = Query(None),
+    auto_lock_on_target: Optional[int] = Query(None),
+    bankroll: Optional[float] = Query(None),
+    current_bankroll: Optional[float] = Query(None),
+    starting_bankroll: Optional[float] = Query(None),
+    weekday_target_trades: Optional[int] = Query(None),
+    weekend_target_trades: Optional[int] = Query(None),
+    schedule_mode: Optional[str] = Query(None),
+    allowed_phase: Optional[int] = Query(None),
+    allowed_prop_categories: Optional[str] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Updates daily wage target ($100-$1000), harvest stake, risk %, max open trades, bankroll, cadence, stage mode, or auto-lock."""
+    updates = {}
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                updates.update(body)
+        except Exception:
+            pass
+
+    if stage_mode is not None: updates["stage_mode"] = stage_mode
+    if daily_wage_target is not None: updates["daily_wage_target"] = daily_wage_target
+    if harvest_stake_size is not None: updates["harvest_stake_size"] = harvest_stake_size
+    if risk_pct_per_trade is not None: updates["risk_pct_per_trade"] = risk_pct_per_trade
+    if max_open_trades is not None: updates["max_open_trades"] = max_open_trades
+    if auto_lock_on_target is not None: updates["auto_lock_on_target"] = auto_lock_on_target
+    if bankroll is not None: updates["current_bankroll"] = bankroll
+    if current_bankroll is not None: updates["current_bankroll"] = current_bankroll
+    if starting_bankroll is not None: updates["starting_bankroll"] = starting_bankroll
+    if weekday_target_trades is not None: updates["weekday_target_trades"] = weekday_target_trades
+    if weekend_target_trades is not None: updates["weekend_target_trades"] = weekend_target_trades
+    if schedule_mode is not None: updates["schedule_mode"] = schedule_mode
+    if allowed_phase is not None: updates["allowed_phase"] = allowed_phase
+    if allowed_prop_categories is not None: updates["allowed_prop_categories"] = allowed_prop_categories
+
+    resolved_uid = user_id if user_id is not None else updates.get("user_id")
+    uid = _require_user_id(resolved_uid, request)
+    updates.pop("user_id", None)
+    from backend.sports_engine.shadow_income_manager import ShadowIncomeManager
+    updated = ShadowIncomeManager.update_user_config(uid, updates)
+    return {"status": "ok", "config": updated}
+
+
+@sports_router.post("/api/engine/sports/shadow-income/execute", dependencies=[Depends(require_auth)])
+async def api_sports_shadow_income_execute(
+    rank_num: Optional[int] = Query(None),
+    deploy_all: bool = Query(False),
+    user_id: Optional[int] = Query(None),
+    request: Request = None
+):
+    """Executes a specific harvest single leg (1..5) or deploys harvest picks up to wage limit."""
+    body_rank = None
+    body_all = False
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_rank = body.get("rank_num") or body.get("rank")
+                body_all = bool(body.get("deploy_all") or body.get("all"))
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+    r_num = body_rank if body_rank is not None else rank_num
+    is_all = body_all or deploy_all
+
+    from backend.sports_engine.shadow_income_executor import ShadowIncomeExecutor
+    if is_all or r_num is None:
+        res = ShadowIncomeExecutor.execute_all_pending(uid)
+    else:
+        res = ShadowIncomeExecutor.execute_harvest_pick(uid, int(r_num))
+
+    from backend.sports_engine.shadow_income_manager import ShadowIncomeManager
+    summary = ShadowIncomeManager.get_daily_summary(uid)
+    return {"status": "ok", "execution": res, "summary": summary}
+
+
+@sports_router.get("/api/engine/sports/calibration-audit", dependencies=[Depends(require_auth)])
+def api_sports_calibration_audit(user_id: Optional[int] = Query(None), request: Request = None):
+    """Returns real-time Sports Universe calibration (Brier), win rates, live PnL, rule compliance, and DB health."""
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.calibration_audit import generate_sports_universe_audit
+    return generate_sports_universe_audit(user_id=uid)
+
+
+@sports_router.post("/api/engine/sports/ladder/vault-config", dependencies=[Depends(require_auth)])
+def api_sports_ladder_vault_config(
+    ladder_type: str = Query("COMPOUNDER_100"),
+    vault_skim_pct: float = Query(20.0),
+    vault_start_step: int = Query(3),
+    user_id: Optional[int] = Query(None),
+    request: Request = None,
+):
+    """Updates Profit Vault / Bankroll Ratchet settings (skim % and start step) on the user's active ladder."""
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.ladder_manager import LadderManager
+    updated = LadderManager.update_vault_config(
+        user_id=uid,
+        ladder_type=ladder_type,
+        vault_skim_pct=vault_skim_pct,
+        vault_start_step=vault_start_step,
+    )
+    if not updated:
+        return {"status": "error", "message": "Active challenge not found"}
+    return {
+        "status": "ok",
+        "challenge_id": updated["challenge_id"],
+        "vault_balance": float(updated.get("vault_balance") or 0.0),
+        "vault_skim_pct": float(updated.get("vault_skim_pct") or 0.0),
+        "vault_start_step": int(updated.get("vault_start_step") or 3),
+    }
+
+
+# ── DOUBLE OR NOTHING: STANDALONE 6-LEG 100%+ ROI PARLAY ─────────────────────
+
+@sports_router.get("/api/engine/sports/double-or-nothing/current", dependencies=[Depends(require_auth)])
+def api_sports_double_or_nothing_current(
+    user_id: Optional[int] = Query(None),
+    wager: Optional[float] = Query(None),
+    force_refresh: bool = Query(False),
+    request: Request = None,
+):
+    """Returns current 6-leg 100%+ net ROI Double or Nothing ticket, flat wager config, and history."""
+    uid = _require_user_id(user_id, request)
+    from backend.sports_engine.double_or_nothing import DoubleOrNothingManager
+    return DoubleOrNothingManager.get_current_state(uid, wager_override=wager, force_refresh=force_refresh)
+
+
+@sports_router.post("/api/engine/sports/double-or-nothing/config", dependencies=[Depends(require_auth)])
+async def api_sports_double_or_nothing_config(
+    wager: Optional[float] = Query(None),
+    user_id: Optional[int] = Query(None),
+    request: Request = None,
+):
+    """Updates the user's flat wager for Double or Nothing and re-prices the ready 6-leg ticket."""
+    body_w = None
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_w = body.get("wager")
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+    val_w = body_w if body_w is not None else (wager if wager is not None else 10.0)
+    from backend.sports_engine.double_or_nothing import DoubleOrNothingManager
+    clean_w = DoubleOrNothingManager.set_user_wager(uid, float(val_w))
+    return DoubleOrNothingManager.get_current_state(uid, wager_override=clean_w, force_refresh=False)
+
+
+@sports_router.post("/api/engine/sports/double-or-nothing/refresh", dependencies=[Depends(require_auth)])
+async def api_sports_double_or_nothing_refresh(
+    user_id: Optional[int] = Query(None),
+    wager: Optional[float] = Query(None),
+    request: Request = None,
+):
+    """Rebuilds a fresh top-6 100%+ ROI ticket using latest live Kalshi quotes."""
+    body_w = None
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_w = body.get("wager")
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+    val_w = body_w if body_w is not None else wager
+    from backend.sports_engine.double_or_nothing import DoubleOrNothingManager
+    return DoubleOrNothingManager.get_current_state(uid, wager_override=val_w, force_refresh=True)
+
+
+@sports_router.post("/api/engine/sports/double-or-nothing/execute", dependencies=[Depends(require_auth)])
+async def api_sports_double_or_nothing_execute(
+    user_id: Optional[int] = Query(None),
+    wager: Optional[float] = Query(None),
+    request: Request = None,
+):
+    """Places the 6-leg 100%+ ROI Double or Nothing trade on Kalshi."""
+    body_w = None
+    body_uid = None
+    if request is not None:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                body_w = body.get("wager")
+                body_uid = body.get("user_id")
+        except Exception:
+            pass
+    uid = _require_user_id(user_id if user_id is not None else body_uid, request)
+    val_w = body_w if body_w is not None else wager
+    from backend.sports_engine.double_or_nothing import DoubleOrNothingManager
+    return DoubleOrNothingManager.execute_trade(uid, wager_override=val_w)

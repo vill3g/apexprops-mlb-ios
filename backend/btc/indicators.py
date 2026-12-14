@@ -22,12 +22,12 @@ def compute_rsi(series: pd.Series, period: int = 14) -> pd.Series:
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
 
-    avg_gain = gain.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+    avg_gain = gain.ewm(alpha=1.0 / period, min_periods=1, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0 / period, min_periods=1, adjust=False).mean()
 
     rs = avg_gain / (avg_loss + 1e-10)
     rsi = 100 - (100 / (1 + rs))
-    return rsi
+    return rsi.fillna(50.0)
 
 
 def compute_macd(series: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9):
@@ -50,6 +50,15 @@ def compute_bollinger_bands(series: pd.Series, period: int = 20, std_dev: float 
     return upper, sma, lower, bandwidth
 
 
+def compute_roc(series: pd.Series, period: int = 1) -> pd.Series:
+    """Calculate Rate of Change (ROC) in percent with safe zero/empty handling."""
+    if series is None or len(series) <= period:
+        return pd.Series(0.0, index=series.index if series is not None else [0])
+    shifted = series.shift(period)
+    roc = ((series - shifted) / shifted.replace(0, np.nan)) * 100.0
+    return roc.fillna(0.0)
+
+
 def compute_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
     """Calculate Average True Range (ATR)."""
     high = df["high"]
@@ -61,8 +70,8 @@ def compute_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
     tr3 = (low - close_prev).abs()
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
 
-    atr = tr.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
-    return atr
+    atr = tr.ewm(alpha=1.0 / period, min_periods=1, adjust=False).mean()
+    return atr.bfill().fillna(0.0)
 
 
 def compute_cvd_proxy(df: pd.DataFrame) -> pd.Series:
@@ -220,10 +229,35 @@ def add_all_indicators(df: pd.DataFrame) -> pd.DataFrame:
 
     df["adx"] = compute_adx(df["high"], df["low"], df["close"], 14)
 
-    # C4 FIX: Rate of Change indicators (were never computed, always 0.0)
-    df["roc_15m"] = df["close"].pct_change(1) * 100   # 1-candle = 15 minutes
-    df["roc_1h"] = df["close"].pct_change(4) * 100    # 4 candles = 1 hour
-    df["roc_4h"] = df["close"].pct_change(16) * 100   # 16 candles = 4 hours
+    # Multi-timeframe Rate of Change indicators (P0-16: detect bar spacing so 1m/5m/15m use true horizons)
+    _bar_mins = 15.0
+    try:
+        _t_col = "time" if "time" in df.columns else ("timestamp" if "timestamp" in df.columns else None)
+        if _t_col and len(df) >= 2:
+            _v1 = df[_t_col].iloc[-1]
+            _v2 = df[_t_col].iloc[-2]
+            if hasattr(_v1, "timestamp") and hasattr(_v2, "timestamp"):
+                _dt_s = abs(_v1.timestamp() - _v2.timestamp())
+            else:
+                _f1, _f2 = float(_v1), float(_v2)
+                _div = 1000.0 if abs(_f1) > 1e11 else 1.0
+                _dt_s = abs(_f1 - _f2) / _div
+            if 30.0 <= _dt_s <= 7200.0:
+                _bar_mins = _dt_s / 60.0
+    except Exception:
+        _bar_mins = 15.0
+
+    _p_1m = 1
+    _p_5m = max(1, int(round(5.0 / _bar_mins)))
+    _p_15m = max(1, int(round(15.0 / _bar_mins)))
+    _p_1h = max(1, int(round(60.0 / _bar_mins)))
+    _p_4h = max(1, int(round(240.0 / _bar_mins)))
+
+    df["roc_1m"] = compute_roc(df["close"], _p_1m)
+    df["roc_5m"] = compute_roc(df["close"], _p_5m) if len(df) > _p_5m else pd.Series(0.0, index=df.index)
+    df["roc_15m"] = compute_roc(df["close"], _p_15m) if len(df) > _p_15m else pd.Series(0.0, index=df.index)
+    df["roc_1h"] = compute_roc(df["close"], _p_1h) if len(df) > _p_1h else pd.Series(0.0, index=df.index)
+    df["roc_4h"] = compute_roc(df["close"], _p_4h) if len(df) > _p_4h else pd.Series(0.0, index=df.index)
     
     # ML Feature Optimization: Pre-compute sliding volume aggregate to avoid O(N*W) slicing in ML loop
     df["volume_288_mean"] = df["volume"].rolling(288, min_periods=1).mean().shift(1).fillna(0)
@@ -251,6 +285,8 @@ def add_all_indicators(df: pd.DataFrame) -> pd.DataFrame:
     df["bb_middle"] = middle
     df["bb_lower"] = lower
     df["bb_bandwidth"] = bandwidth
+    bb_range = (upper - lower).replace(0, 1e-9)
+    df["bb_pct_b"] = ((df["close"] - lower) / bb_range).fillna(0.5)
     # 50-candle lowest 20% quantile for squeeze detection
     df["bb_squeeze"] = df["bb_bandwidth"] < df["bb_bandwidth"].rolling(50, min_periods=20).quantile(0.20)
 
@@ -302,8 +338,11 @@ def add_all_indicators(df: pd.DataFrame) -> pd.DataFrame:
 
 def compute_vwap(df: pd.DataFrame) -> pd.Series:
     """Calculate Intraday Session (Daily) Volume Weighted Average Price (VWAP)."""
+    if df is None or len(df) == 0:
+        return pd.Series(dtype=float)
     typical_price = (df["high"] + df["low"] + df["close"]) / 3.0
-    vol_price = typical_price * df["volume"]
+    vol = df["volume"].fillna(0.0)
+    vol_price = typical_price * vol
     
     # We need a date column to group by. If 'timestamp' exists and is datetime, use it.
     if pd.api.types.is_datetime64_any_dtype(df.index):
@@ -313,11 +352,14 @@ def compute_vwap(df: pd.DataFrame) -> pd.Series:
     else:
         # Fallback to cumulative if no datetime available
         cum_vol_price = vol_price.cumsum()
-        cum_vol = df["volume"].cumsum().replace(0, np.nan)
-        return cum_vol_price / cum_vol
+        cum_vol = vol.cumsum().replace(0, np.nan)
+        vwap = cum_vol_price / cum_vol
+        return vwap.fillna(df["close"])
         
-    vwap = vol_price.groupby(dates).cumsum() / (df["volume"].groupby(dates).cumsum() + 1e-10)
-    return vwap
+    cum_vol_grp = vol.groupby(dates).cumsum().replace(0, np.nan)
+    cum_vol_price_grp = vol_price.groupby(dates).cumsum()
+    vwap = cum_vol_price_grp / cum_vol_grp
+    return vwap.fillna(df["close"])
 
 def compute_atr_percentile(df: pd.DataFrame, period: int = 14, lookback: int = 100) -> float:
     """Calculates the current ATR as a percentile of its recent history (volatility regime)."""
@@ -443,6 +485,7 @@ def extract_indicator_summary(df: pd.DataFrame) -> dict:
         "macd_hist_direction": macd_hist_direction,
         "bb_upper": round(float(last["bb_upper"]), 5 if float(last["close"]) < 500 else 2),
         "bb_lower": round(float(last["bb_lower"]), 5 if float(last["close"]) < 500 else 2),
+        "bb_pct_b": round(float(last["bb_pct_b"]), 4) if "bb_pct_b" in last and not pd.isna(last["bb_pct_b"]) else 0.5,
         "bb_squeeze": bool(last["bb_squeeze"]),
         "atr": round(float(last["atr"]), 6 if float(last["close"]) < 500 else 2),
         "atr_percentile": atr_percentile,
@@ -451,6 +494,13 @@ def extract_indicator_summary(df: pd.DataFrame) -> dict:
         "vol_surge": bool(last["vol_surge"]),
         "vwap": round(float(last["vwap"]), 2) if "vwap" in last and not pd.isna(last["vwap"]) else None,
         "vwap_status": "ABOVE_VWAP" if ("vwap" in last and last["close"] >= last["vwap"]) else "BELOW_VWAP",
+        "roc_1m": round(float(last["roc_1m"]), 4) if "roc_1m" in last and not pd.isna(last["roc_1m"]) else 0.0,
+        "roc_5m": round(float(last["roc_5m"]), 4) if "roc_5m" in last and not pd.isna(last["roc_5m"]) else 0.0,
+        "roc_15m": round(float(last["roc_15m"]), 4) if "roc_15m" in last and not pd.isna(last["roc_15m"]) else 0.0,
+        "roc_1h": round(float(last["roc_1h"]), 4) if "roc_1h" in last and not pd.isna(last["roc_1h"]) else 0.0,
+        "roc_4h": round(float(last["roc_4h"]), 4) if "roc_4h" in last and not pd.isna(last["roc_4h"]) else 0.0,
+        "vsa_absorption": round(float(last["vsa_absorption"]), 4) if "vsa_absorption" in last and not pd.isna(last["vsa_absorption"]) else 0.0,
+        "sfp_score": round(float(last["sfp_score"]), 2) if "sfp_score" in last and not pd.isna(last["sfp_score"]) else 0.0,
         "fvgs": detect_fair_value_gaps(df),
         "cvd_acceleration": round(float(last["cvd_acceleration"]), 2) if "cvd_acceleration" in last and not pd.isna(last["cvd_acceleration"]) else 0.0,
         "poc": round(float(last["poc"]), 2) if "poc" in last and not pd.isna(last["poc"]) else None,

@@ -29,10 +29,15 @@
     "xgbMaxDepth": 5,
     "xgbLearningRate": 0.05,
     "signalIsolation": "BLEND",
-    "stopLossMoveDollars": 10,
+    "stopLossMoveDollars": 999999,
     "stopLossMaxMinutes": 13,
-    "takeProfitEnabled": true,
+    "takeProfitEnabled": false,
     "takeProfitPercent": 75,
-    "useFinbertNLP": true
+    "useFinbertNLP": true,
+    "dynamicStopLoss": false,
+    "dynamic_stop_loss": false,
+    "trailing_stop_enabled": false,
+    "trailingStopEnabled": false,
+    "take_profit_enabled": false
   }
 }

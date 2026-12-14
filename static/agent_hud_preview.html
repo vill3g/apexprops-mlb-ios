@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Agent Swarm Telemetry HUD Preview</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #060a12;
+      color: #e2e8f0;
+      overflow-x: hidden;
+      margin: 0;
+      padding: 0;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Cyberpunk HUD styling */
+    .hud-bar {
+      background: linear-gradient(90deg, rgba(13, 21, 38, 0.95) 0%, rgba(10, 16, 28, 0.9) 100%);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    /* Ticker scan line */
+    @keyframes scanline {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(200%); }
+    }
+
+    .scanline-effect {
+      position: relative;
+      overflow: hidden;
+    }
+    .scanline-effect::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.15), transparent);
+      animation: scanline 3s infinite linear;
+      pointer-events: none;
+    }
+
+    /* Custom scrollbars */
+    .hide-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .hide-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Shimmer effect for active computations */
+    @keyframes text-shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .shimmer-text {
+      background: linear-gradient(90deg, #94a3b8 0%, #38bdf8 50%, #94a3b8 100%);
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: text-shimmer 4s infinite linear;
+    }
+
+    /* Micro task item transitions */
+    .task-item {
+      transition: all 0.25s ease-in-out;
+    }
+    .task-item:hover {
+      background: rgba(30, 41, 59, 0.7);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+  </style>
+</head>
+<body class="p-4 sm:p-6 min-h-screen flex flex-col justify-start items-center">
+
+  <div class="w-full max-w-5xl space-y-6">
+    
+    <!-- Top explanation banner -->
+    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 shadow-xl flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 text-lg">
+          <i class="fa-solid fa-microchip"></i>
+        </div>
+        <div>
+          <h1 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+            Live AI Agent Activity HUD Preview
+            <span class="text-[10px] font-mono bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded border border-blue-500/30">INTERACTIVE</span>
+          </h1>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Exact 40px height fitting into `#assetSelectorBar` directly right of the Universe Selector dropdown button.
+          </p>
+        </div>
+      </div>
+      <div class="text-right hidden sm:block">
+        <span class="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Swarm Online (4 Agents Active)
+        </span>
+      </div>
+    </div>
+
+    <!-- MOCK DASHBOARD HEADER (Simulating existing saas_dashboard.html) -->
+    <div class="bg-slate-950/90 border border-slate-800/80 rounded-xl p-2 sm:p-4 shadow-2xl">
+      <div class="text-[11px] font-mono uppercase tracking-wider text-slate-500 mb-2 px-1 flex items-center justify-between">
+        <span>Mock Dashboard Top Bar Container (#assetSelectorBar)</span>
+        <span class="text-blue-400 font-normal">Height: 40px flush</span>
+      </div>
+
+      <!-- THE ACTUAL CONTAINER -->
+      <div class="w-full h-10 bg-slate-900/90 border border-slate-700/60 flex items-center overflow-hidden">
+        
+        <!-- 1. UNIVERSE SELECTOR BUTTON (Left-edge flush, 40px, rounded-none as just completed) -->
+        <div class="h-10 px-3 bg-slate-800/95 border-r border-slate-700/80 flex items-center gap-2 cursor-pointer hover:bg-slate-700/80 transition-colors flex-shrink-0 select-none">
+          <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]"></div>
+          <span class="text-xs font-semibold tracking-wide text-white flex items-center gap-1.5 font-mono">
+            CRYPTO <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+          </span>
+        </div>
+
+        <!-- 2. THE NEW LIVE AGENT WORKFLOW HUD (Occupies the open space to the right) -->
+        <div id="live-agent-activity-hud" class="flex-1 h-full flex items-center px-2.5 overflow-x-auto hide-scrollbar scanline-effect gap-2 select-none">
+          
+          <!-- AGENT 1: GEMINI COUNCIL -->
+          <div onclick="openAgentModal('Gemini 3.5 Council Arbiter', 'Council deliberation consensus is at 88% YES. Cross-asset lead-lag engine reports BTC leading ETH with +0.42 OFI divergence.', 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40')" 
+               class="h-7 px-2.5 bg-slate-800/80 hover:bg-slate-700/80 border border-cyan-500/30 rounded-md flex items-center gap-1.5 cursor-pointer transition-all flex-shrink-0 shadow-sm group">
+            <span class="relative flex h-2 w-2">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
+            </span>
+            <span class="text-[10px] font-mono font-bold tracking-tight text-cyan-300 flex items-center gap-1">
+              <i class="fa-solid fa-bolt text-[9px]"></i> GEMINI COUNCIL
+            </span>
+            <span class="text-[10px] font-mono text-slate-400 border-l border-slate-700/80 pl-1.5 group-hover:text-cyan-200">
+              Vote: <span class="text-emerald-400 font-semibold" id="council-vote">YES 88%</span>
+            </span>
+          </div>
+
+          <!-- AGENT 2: CLAUDE STRATEGIC DIRECTOR -->
+          <div onclick="openAgentModal('Claude Head Trader Director', 'Market regime classified as High-Volatility Bull Expansion. Safe exposure ceiling capped at 1.5x combined risk.', 'bg-amber-500/20 text-amber-400 border-amber-500/40')"
+               class="h-7 px-2.5 bg-slate-800/80 hover:bg-slate-700/80 border border-amber-500/30 rounded-md flex items-center gap-1.5 cursor-pointer transition-all flex-shrink-0 shadow-sm group">
+            <div class="w-1.5 h-1.5 rounded-full bg-amber-400"></div>
+            <span class="text-[10px] font-mono font-bold tracking-tight text-amber-300 flex items-center gap-1">
+              <i class="fa-solid fa-brain text-[9px]"></i> STRATEGY
+            </span>
+            <span class="text-[10px] font-mono text-slate-400 border-l border-slate-700/80 pl-1.5 group-hover:text-amber-200">
+              Regime: <span class="text-slate-200 font-semibold" id="regime-text">Expansion</span>
+            </span>
+          </div>
+
+          <!-- AGENT 3: MICROSTRUCTURE SENTINEL -->
+          <div onclick="openAgentModal('Microstructure OFI Sentinel', 'Kraken Level-2 orderbook imbalance sampled at +0.46 aggressive taker buy volume. 15m Fair Value Gap sweep confirmed at $2,086.50.', 'bg-blue-500/20 text-blue-400 border-blue-500/40')"
+               class="h-7 px-2.5 bg-slate-800/80 hover:bg-slate-700/80 border border-blue-500/30 rounded-md flex items-center gap-1.5 cursor-pointer transition-all flex-shrink-0 shadow-sm group">
+            <div class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></div>
+            <span class="text-[10px] font-mono font-bold tracking-tight text-blue-300 flex items-center gap-1">
+              <i class="fa-solid fa-satellite-dish text-[9px]"></i> SENTINEL
+            </span>
+            <span class="text-[10px] font-mono text-slate-400 border-l border-slate-700/80 pl-1.5 group-hover:text-blue-200">
+              OFI: <span class="text-emerald-400 font-semibold" id="ofi-value">+0.46 Buy</span>
+            </span>
+          </div>
+
+          <!-- AGENT 4: EIT SNIPER -->
+          <div onclick="openAgentModal('EIT Execution Sniper', 'Sniper engine is currently stalking the 15-minute candle dip. Entry window opens at T+2m to catch maximum delta discount.', 'bg-purple-500/20 text-purple-400 border-purple-500/40')"
+               class="h-7 px-2.5 bg-slate-800/80 hover:bg-slate-700/80 border border-purple-500/30 rounded-md flex items-center gap-1.5 cursor-pointer transition-all flex-shrink-0 shadow-sm group">
+            <div class="w-1.5 h-1.5 rounded-full bg-purple-400 animate-ping"></div>
+            <span class="text-[10px] font-mono font-bold tracking-tight text-purple-300 flex items-center gap-1">
+              <i class="fa-solid fa-crosshairs text-[9px]"></i> SNIPER
+            </span>
+            <span class="text-[10px] font-mono text-slate-400 border-l border-slate-700/80 pl-1.5 group-hover:text-purple-200">
+              Stalking: <span class="text-purple-300 font-semibold" id="sniper-countdown">T-48s</span>
+            </span>
+          </div>
+
+          <!-- DYNAMIC TICKER ITEM (Simulating live completed sub-tasks) -->
+          <div class="ml-auto hidden md:flex items-center gap-2 pl-3 border-l border-slate-700/60 flex-shrink-0">
+            <span class="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+              <i class="fa-solid fa-circle-check text-emerald-400 text-[10px]"></i>
+              <span id="live-task-log" class="shimmer-text">Calculated 15m FVG Sweep (1.2ms)</span>
+            </span>
+          </div>
+
+          <!-- EXPAND / DRILL-DOWN ICON -->
+          <button onclick="toggleAllAgentsDrawer()" class="ml-1 w-6 h-6 rounded bg-slate-800 hover:bg-blue-600/30 text-slate-400 hover:text-blue-300 flex items-center justify-center transition-colors flex-shrink-0 text-[10px]" title="Open Full Agent Mission Control">
+            <i class="fa-solid fa-terminal"></i>
+          </button>
+
+        </div>
+      </div>
+
+      <!-- Helper tip -->
+      <div class="mt-2 text-right">
+        <span class="text-[11px] text-slate-400 italic">
+          👆 Click or tap any agent chip or the <i class="fa-solid fa-terminal text-[10px] text-blue-400"></i> terminal button to see live deliberations.
+        </span>
+      </div>
+    </div>
+
+    <!-- AGENT THOUGHT STREAM & MISSION CONTROL LOG (The Drill-Down Drawer) -->
+    <div id="agent-mission-control" class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-sm">
+            <i class="fa-solid fa-brain"></i>
+          </div>
+          <div>
+            <h2 class="text-sm font-semibold text-white">Live Multi-Agent Deliberation & Telemetry Stream</h2>
+            <p class="text-xs text-slate-400">Real-time asynchronous reasoning traces from your backend trading engines</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-mono text-slate-400">Auto-refreshing: <span class="text-cyan-400 font-bold">1000ms</span></span>
+          <button onclick="clearLogs()" class="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 transition">Clear</button>
+        </div>
+      </div>
+
+      <!-- 4 Agent Cards Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        
+        <!-- CARD 1 -->
+        <div class="p-3 bg-slate-950/60 border border-cyan-500/20 rounded-lg space-y-1.5 task-item">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-cyan-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-bolt"></i> Gemini Council
+            </span>
+            <span class="text-[10px] font-mono bg-cyan-500/10 text-cyan-300 px-1.5 py-0.5 rounded border border-cyan-500/30">VOTING</span>
+          </div>
+          <p class="text-[11px] text-slate-300 font-mono">Consensus: <span class="text-emerald-400 font-bold">88% YES</span> (3/3 Models Agree)</p>
+          <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div class="bg-cyan-400 h-1.5 rounded-full" style="width: 88%"></div>
+          </div>
+          <p class="text-[10px] text-slate-500">Cross-asset divergence: 0.12 (Aligned)</p>
+        </div>
+
+        <!-- CARD 2 -->
+        <div class="p-3 bg-slate-950/60 border border-amber-500/20 rounded-lg space-y-1.5 task-item">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-amber-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-brain"></i> Head Trader
+            </span>
+            <span class="text-[10px] font-mono bg-amber-500/10 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30">DIRECTING</span>
+          </div>
+          <p class="text-[11px] text-slate-300 font-mono">Regime: <span class="text-white font-bold">Bullish Trend Exp.</span></p>
+          <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div class="bg-amber-400 h-1.5 rounded-full" style="width: 72%"></div>
+          </div>
+          <p class="text-[10px] text-slate-500">Max portfolio risk: 1.5x Multiplier</p>
+        </div>
+
+        <!-- CARD 3 -->
+        <div class="p-3 bg-slate-950/60 border border-blue-500/20 rounded-lg space-y-1.5 task-item">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-blue-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-satellite-dish"></i> Sentinel L2
+            </span>
+            <span class="text-[10px] font-mono bg-blue-500/10 text-blue-300 px-1.5 py-0.5 rounded border border-blue-500/30">STREAMING</span>
+          </div>
+          <p class="text-[11px] text-slate-300 font-mono">Kraken OFI: <span class="text-emerald-400 font-bold">+0.46 (Strong Buy)</span></p>
+          <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div class="bg-blue-400 h-1.5 rounded-full" style="width: 82%"></div>
+          </div>
+          <p class="text-[10px] text-slate-500">15m FVG: Swept @ $2,086.50</p>
+        </div>
+
+        <!-- CARD 4 -->
+        <div class="p-3 bg-slate-950/60 border border-purple-500/20 rounded-lg space-y-1.5 task-item">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-purple-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-crosshairs"></i> EIT Sniper
+            </span>
+            <span class="text-[10px] font-mono bg-purple-500/10 text-purple-300 px-1.5 py-0.5 rounded border border-purple-500/30">STALKING</span>
+          </div>
+          <p class="text-[11px] text-slate-300 font-mono">Candle Window: <span class="text-purple-300 font-bold">14m 12s / 15m</span></p>
+          <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div class="bg-purple-400 h-1.5 rounded-full" style="width: 95%"></div>
+          </div>
+          <p class="text-[10px] text-slate-500">Stalking micro-pullback discount</p>
+        </div>
+
+      </div>
+
+      <!-- Real-time Live Log Console -->
+      <div class="bg-slate-950 border border-slate-800/80 rounded-lg p-3 font-mono text-xs space-y-1.5 max-h-48 overflow-y-auto" id="terminal-feed">
+        <div class="text-slate-500 text-[11px] flex items-center justify-between border-b border-slate-800/60 pb-1">
+          <span>>_ LIVE AGENT EXECUTION STREAM</span>
+          <span class="text-emerald-400">LATENCY: 1.8ms (AVX2 Bare-Metal)</span>
+        </div>
+        <div class="text-slate-400"><span class="text-slate-600">[02:14:02]</span> <span class="text-blue-400">[SENTINEL]</span> Kraken orderbook snapshot evaluated (50 levels depth). OFI computed: +0.46.</div>
+        <div class="text-slate-400"><span class="text-slate-600">[02:14:04]</span> <span class="text-cyan-400">[COUNCIL]</span> LightGBM + XGBoost + CatBoost ensemble voting initiated...</div>
+        <div class="text-slate-400"><span class="text-slate-600">[02:14:05]</span> <span class="text-cyan-400">[COUNCIL]</span> 3 of 3 models confirm BUY. Probability 88.4%.</div>
+        <div class="text-slate-400"><span class="text-slate-600">[02:14:06]</span> <span class="text-amber-400">[DIRECTOR]</span> Cross-Asset Arbiter verified BTC/ETH synergy. Dampening multiplier: 1.0x (No divergence).</div>
+        <div class="text-slate-400"><span class="text-slate-600">[02:14:08]</span> <span class="text-purple-400">[SNIPER]</span> Strike locked. Stalking micro pullback under 42 cents on Kalshi contract...</div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- POPUP MODAL (When tapping an individual agent) -->
+  <div id="agent-detail-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-in fade-in duration-150">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <h3 id="modal-title" class="text-sm font-semibold font-mono text-white flex items-center gap-2"></h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white text-sm px-2 py-1">✕</button>
+      </div>
+      <div id="modal-badge-container">
+        <span id="modal-badge" class="text-[10px] font-mono px-2 py-0.5 rounded border"></span>
+      </div>
+      <p id="modal-desc" class="text-xs text-slate-300 leading-relaxed font-mono bg-slate-950 p-3 rounded border border-slate-800/80"></p>
+      <div class="flex justify-end pt-2">
+        <button onclick="closeModal()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-semibold">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Live simulator for demo purposes
+    let countdown = 48;
+    const tasks = [
+      "Calculated 15m FVG Sweep (1.2ms)",
+      "Kraken L2 OFI +0.46 Aggressive Buy (0.8ms)",
+      "Council Consensus Reached: 88% YES",
+      "Lead-Lag Divergence Calibrated (0.4ms)",
+      "AVX2 Model Ensemble Scored 4 Assets"
+    ];
+    let taskIdx = 0;
+
+    setInterval(() => {
+      // Countdown simulation
+      countdown = countdown > 1 ? countdown - 1 : 60;
+      document.getElementById('sniper-countdown').innerText = 'T-' + countdown + 's';
+
+      // Cycle tasks
+      taskIdx = (taskIdx + 1) % tasks.length;
+      document.getElementById('live-task-log').innerText = tasks[taskIdx];
+
+      // Add live log entry every 4 seconds
+      if (countdown % 4 === 0) {
+        addTerminalLog();
+      }
+    }, 1000);
+
+    function addTerminalLog() {
+      const feed = document.getElementById('terminal-feed');
+      const time = new Date().toTimeString().split(' ')[0];
+      const items = [
+        `<span class="text-slate-600">[${time}]</span> <span class="text-blue-400">[SENTINEL]</span> 15m candle bar tick registered. Spread: $0.25.`,
+        `<span class="text-slate-600">[${time}]</span> <span class="text-cyan-400">[COUNCIL]</span> Re-verifying ensemble variance. Confidence steady at 88%.`,
+        `<span class="text-slate-600">[${time}]</span> <span class="text-purple-400">[SNIPER]</span> Checking Kalshi limit order book depth...`
+      ];
+      const randomItem = items[Math.floor(Math.random() * items.length)];
+      const div = document.createElement('div');
+      div.className = 'text-slate-400';
+      div.innerHTML = randomItem;
+      feed.appendChild(div);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function openAgentModal(title, desc, badgeClass) {
+      document.getElementById('modal-title').innerText = title;
+      document.getElementById('modal-desc').innerText = desc;
+      const badge = document.getElementById('modal-badge');
+      badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded border ' + badgeClass;
+      badge.innerText = 'STATUS: ACTIVE TELEMETRY';
+      const modal = document.getElementById('agent-detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('agent-detail-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function toggleAllAgentsDrawer() {
+      const drawer = document.getElementById('agent-mission-control');
+      drawer.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function clearLogs() {
+      document.getElementById('terminal-feed').innerHTML = '<div class="text-slate-500 text-[11px] border-b border-slate-800/60 pb-1">>_ TERMINAL CLEARED. LISTENING FOR NEW TELEMETRY...</div>';
+    }
+  </script>
+
+</body>
+</html>

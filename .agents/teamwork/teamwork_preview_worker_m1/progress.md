@@ -1,41 +1,14 @@
-# Progress Log - teamwork_preview_worker_m1
+# Progress Tracker — Milestone M1
 
-Last visited: 2026-10-09T15:10:00Z
+Last visited: 2026-10-26T20:15:00Z
 
-- Initialized DISPATCH.md and BRIEFING.md
-- Inspected ORIGINAL_REQUEST.md, PROJECT.md, and survey reports 1, 2, 3
-- Applied all backend changes in `backend/routes/engine.py`:
-  - Relaxed `is_today` filter at line 3436 so upcoming open events across NFL, MLB, TEN, SOC, UFC, NPB/KBO are preserved
-  - Attached `ai_prediction` dictionary object at the top level and in `metadata` for both player prop and game events
-  - Extended Tennis date matching tolerance to 48 hours (`diff <= 2` days)
-  - Adjusted Tennis stale threshold to 2 days
-  - Added fallback player extraction in Tennis matching from `matchup` / `opponent`
-  - Added team aliases to `_SPORT_TEAM_MAP` for `SOC`, `NPB`, `KBO`
-  - Added `KXBUNDESLIGA` and `KXLALIGA` to `_SPORTS_SERIES_MAP["SOC"]`
-  - Refined title prefix regex to preserve team matchups before `: Spread` or `: Total Points`
-  - Normalized sport comparison in player prop matching loop using `_normalize_sport`
-  - Set `error_msg` when execution requested but trade not executed
-- Applied changes in `backend/sports_bridge/prediction_client.py`:
-  - Extended Tennis date window in `predict_for_event()` to 2 days (48 hours)
-  - Aligned simulated NPB/KBO team name with matchup names
-  - Added baseline fallback evaluation when simulation/AI engine is unreachable or returns 500
-- Applied changes in `backend/sports_bridge/executor.py`:
-  - Fixed line 126 to return 4-tuple: `None, 0.0, None, {}`
-- Applied frontend changes in `static/saas_dashboard.html`:
-  - Fixed loading pulse check to show loading pulse while `window.__sportsLoading` is true
-  - Expanded `isSportMatch()` to check event ticker prefixes and sport aliases
-  - Decoupled background auto-trading gate so `sportsEventAllowed` only restricts viewing `'ALL'` sports
-  - Fixed pull-to-refresh to call `loadSportsEvents(window.sportsFilter)`
-  - Updated `SPORT_ICONS` map with all sports and league aliases
-- Added test in `tests/test_sports_dashboard.py` verifying `ai_prediction` attachment
-- Verified test suite: `python -m pytest tests/test_sports_dashboard.py` -> 24 passed in 104.98s
-- Verified endpoint coverage across all sports:
-  - TEN: 47 events, 37 with active `ai_prediction` attached
-  - NHL: 111 events
-  - MLB: 24 events
-  - NFL: 117 events
-  - SOC: 70 events
-  - UFC: 15 events
-  - NPB/KBO: 36 events
-- Completed deliverables: `report.md` and `handoff.md`
-- Ready to send completion message to orchestrator parent.
+## Status
+- [x] Read ORIGINAL_REQUEST.md, PROJECT.md, and all 3 M1 Explorer blueprints
+- [x] Inspect existing files and current tests
+- [x] Implement Feature 1: Decoupled Asynchronous Settlement Worker
+- [x] Implement Feature 2: Sub-5-Second Settlement Resolution via CF Benchmarks TWAP
+- [x] Implement Feature 3: Order Intent Recovery & Lock Resilience
+- [x] Implement Feature 4: Every-Interval Trading Zero-Pass Guarantee
+- [x] Implement & update test suites
+- [x] Run full test suite and verify 100% pass rate (20/20 tests passing)
+- [x] Write handoff.md and report to parent orchestrator

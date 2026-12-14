@@ -11,6 +11,13 @@ if REPO_ROOT not in sys.path:
 from backend.btc.auto_executor import AutoExecutor
 
 
+class AISettingsDict(dict):
+    def get(self, key, default=None):
+        if key == "oneShotAi":
+            return super().get("oneShotAiStartTrade", default)
+        return super().get(key, default)
+
+
 class TestOneShotAiPredictionTrade(unittest.TestCase):
     def setUp(self):
         self.executor = AutoExecutor.__new__(AutoExecutor)
@@ -25,7 +32,7 @@ class TestOneShotAiPredictionTrade(unittest.TestCase):
         self.executor.last_check_time = 0
         self.executor._cached_trades = []
         self.executor._cached_trades_mtime = 0
-        self.executor.ai_settings = {
+        self.executor.ai_settings = AISettingsDict({
             "tradingStyle": "SNIPER",
             "minConf": 70,
             "ignorePass": False,
@@ -35,7 +42,7 @@ class TestOneShotAiPredictionTrade(unittest.TestCase):
             "maxCap": 0,
             "edgeWeightOn": False,
             "oneShotAiStartTrade": True
-        }
+        })
         import threading
         self.executor._rollover_lock = threading.Lock()
         self.executor._save_config = MagicMock()
@@ -43,17 +50,19 @@ class TestOneShotAiPredictionTrade(unittest.TestCase):
         self.executor.get_trades_history = MagicMock(return_value=[])
         self.executor.check_risk_budget = MagicMock(return_value=None)
 
+    @patch("backend.btc.gemini_15m_gate.get_or_create_master_decision", return_value=None)
     @patch("backend.btc.ml_engine.get_ml_engine")
     @patch("backend.btc.auto_executor.kalshi_trader")
     @patch("backend.btc.auto_executor.executor.evaluate_next_15m_contract")
     @patch("backend.btc.auto_executor.fetch_candles")
     @patch("backend.btc.auto_executor.add_all_indicators")
     @patch("backend.btc.auto_executor.get_candle_countdown")
-    def test_one_shot_ai_trade_executes_and_auto_resets(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml):
-        mock_ml.return_value = MagicMock(is_trained=True)
-        mock_countdown.return_value = {"seconds_left": 870}  # 30s elapsed (sniper window)
-        mock_candles.return_value = pd.DataFrame([{"close": 78000.0, "open": 77900.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
-        mock_indicators.return_value = pd.DataFrame([{"close": 78000.0, "open": 77900.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
+    def test_one_shot_ai_trade_executes_and_auto_resets(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml, mock_g):
+        import time
+        mock_ml.return_value = MagicMock(is_trained=True, last_trained_mtime=time.time())
+        mock_countdown.return_value = {"seconds_left": 780}
+        mock_candles.return_value = pd.DataFrame([{"close": 77900.0, "open": 77950.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
+        mock_indicators.return_value = pd.DataFrame([{"close": 77900.0, "open": 77950.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
 
         mock_kalshi.get_active_15m_market.return_value = {
             "ticker": "KXBTC15M-TEST-ONESHOT",
@@ -103,17 +112,19 @@ class TestOneShotAiPredictionTrade(unittest.TestCase):
         self.assertFalse(self.executor.ai_settings["oneShotAiStartTrade"])
         self.executor._save_config.assert_called()
 
+    @patch("backend.btc.gemini_15m_gate.get_or_create_master_decision", return_value=None)
     @patch("backend.btc.ml_engine.get_ml_engine")
     @patch("backend.btc.auto_executor.kalshi_trader")
     @patch("backend.btc.auto_executor.executor.evaluate_next_15m_contract")
     @patch("backend.btc.auto_executor.fetch_candles")
     @patch("backend.btc.auto_executor.add_all_indicators")
     @patch("backend.btc.auto_executor.get_candle_countdown")
-    def test_one_shot_ai_trade_bullish_and_subsequent_cycle_returns_to_normal(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml):
-        mock_ml.return_value = MagicMock(is_trained=True)
-        mock_countdown.return_value = {"seconds_left": 870}
-        mock_candles.return_value = pd.DataFrame([{"close": 78000.0, "open": 77900.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
-        mock_indicators.return_value = pd.DataFrame([{"close": 78000.0, "open": 77900.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
+    def test_one_shot_ai_trade_bullish_and_subsequent_cycle_returns_to_normal(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml, mock_g):
+        import time
+        mock_ml.return_value = MagicMock(is_trained=True, last_trained_mtime=time.time())
+        mock_countdown.return_value = {"seconds_left": 780}
+        mock_candles.return_value = pd.DataFrame([{"close": 78050.0, "open": 77900.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
+        mock_indicators.return_value = pd.DataFrame([{"close": 78050.0, "open": 77900.0, "high": 78100.0, "low": 77800.0, "volume": 100}])
 
         mock_kalshi.get_active_15m_market.return_value = {
             "ticker": "KXBTC15M-TEST-BULLISH",

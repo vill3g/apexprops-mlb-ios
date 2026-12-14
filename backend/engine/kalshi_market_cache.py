@@ -28,7 +28,7 @@ DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 class TokenBucket:
     """Token-bucket rate limiter to strictly cap REST requests per second."""
-    def __init__(self, capacity: float = 20.0, fill_rate: float = 18.0):
+    def __init__(self, capacity: float = 4.0, fill_rate: float = 3.0):
         self.capacity = capacity
         self.fill_rate = fill_rate
         self.tokens = capacity
@@ -50,7 +50,7 @@ class TokenBucket:
 
 
 _FINANCIAL_SERIES_PREFIXES = (
-    "KXBTC", "KXETH", "KXSOL", "KXDOGE", "KXINX", "KXNASDAQ", "KXGOLD",
+    "KXBTC", "KXINX",
     "KXEURUSD", "KXGBPUSD", "KXUSDJPY", "KXAUDUSD", "KXMVE",
 )
 _EXACT_SPORTS_SERIES = frozenset({
@@ -64,7 +64,17 @@ _EXACT_SPORTS_SERIES = frozenset({
     "KXNHL1P", "KXNHL2P", "KXNHL3P", "KXNHL1PSPREAD", "KXNHL2PSPREAD", "KXNHL3PSPREAD",
     "KXNHL1PTOTAL", "KXNHL2PTOTAL", "KXNHL3PTOTAL", "KXNHLOT",
     "KXNHLGOAL", "KXNHLAST", "KXNHLPTS", "KXNHLFIRSTGOAL", "KXNHLSAVE",
-    "KXEPLGAME", "KXMLSGAME", "KXUEFAGAME", "KXUCLGAME", "KXWC", "KXBUNDESLIGA", "KXLALIGA",
+    "KXEPLGAME", "KXEPLSPREAD", "KXMLSGAME", "KXMLSSPREAD", "KXUEFAGAME", "KXUCLGAME", "KXUCLSPREAD",
+    "KXUELGAME", "KXUELSPREAD", "KXUECLGAME", "KXUECLSPREAD", "KXWC",
+    "KXBUNDESLIGA", "KXBUNDESLIGAGAME", "KXBUNDESLIGASPREAD",
+    "KXLALIGA", "KXLALIGAGAME", "KXLALIGASPREAD",
+    "KXSERIEAGAME", "KXSERIEASPREAD", "KXLIGUE1GAME", "KXLIGUE1SPREAD",
+    "KXEREDIVISIEGAME", "KXEREDIVISIESPREAD", "KXLIGAMXGAME", "KXLIGAMXSPREAD",
+    "KXBRASILEIROGAME", "KXBRASILEIROSPREAD", "KXARGPREMDIVGAME", "KXARGPREMDIVSPREAD",
+    "KXSCOTTISHPREMGAME", "KXSCOTTISHPREMSPREAD",
+    "KXLIGAPORTUGALGAME", "KXLIGAPORTUGALSPREAD", "KXLIGAPORTUGALTOTAL",
+    "KXSUPERLIGGAME", "KXSUPERLIGSPREAD", "KXSUPERLIGTOTAL",
+    "KXSAUDIPLGAME", "KXSAUDIPLSPREAD",
     "KXMLSTOTAL", "KXUCLTOTAL", "KXEPLTOTAL", "KXLALIGATOTAL", "KXBUNDESLIGATOTAL", "KXSERIEATOTAL",
     "KXLIGUE1TOTAL", "KXLIGAMXTOTAL", "KXEFLCHAMPIONSHIPTOTAL", "KXUSLTOTAL", "KXCONMEBOLLIBTOTAL",
     "KXCONMEBOLSUDTOTAL", "KXARGPREMDIVTOTAL", "KXDIMAYORTOTAL", "KXBRASILEIROTOTAL", "KXEREDIVISIETOTAL",
@@ -159,6 +169,11 @@ class KalshiMarketCache:
         self._is_snapshotting = False
         self._ws_thread: Optional[threading.Thread] = None
 
+        # Background prefetch queue for missing tickers
+        import queue
+        self._prefetch_queue: queue.Queue = queue.Queue()
+        self._prefetch_queued: Set[str] = set()
+
         # Ensure database directory exists
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         self._init_sqlite()
@@ -172,7 +187,10 @@ class KalshiMarketCache:
     # ---------------------------------------------------------
     def _init_sqlite(self):
         try:
-            with sqlite3.connect(DB_PATH) as conn:
+            with sqlite3.connect(DB_PATH, timeout=2.0) as conn:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA synchronous=NORMAL")
+                conn.execute("PRAGMA busy_timeout=1500")
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS kalshi_markets (
                         ticker TEXT PRIMARY KEY,
@@ -200,6 +218,9 @@ class KalshiMarketCache:
                         paused INTEGER DEFAULT 0
                     )
                 """)
+                _cols = {r[1] for r in conn.execute("PRAGMA table_info(kalshi_markets)")}
+                if "market_updated_time" not in _cols:
+                    conn.execute("ALTER TABLE kalshi_markets ADD COLUMN market_updated_time TEXT")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_mkt_event ON kalshi_markets(event_ticker)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_mkt_series ON kalshi_markets(series_ticker)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_mkt_close ON kalshi_markets(close_time)")
@@ -213,7 +234,8 @@ class KalshiMarketCache:
         try:
             t0 = time.time()
             now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            with sqlite3.connect(DB_PATH, timeout=15.0) as conn:
+            with sqlite3.connect(DB_PATH, timeout=2.0) as conn:
+                conn.execute("PRAGMA busy_timeout=1500")
                 conn.row_factory = sqlite3.Row
                 rows = conn.execute(
                     "SELECT * FROM kalshi_markets WHERE status IN ('active', 'open') AND (close_time IS NULL OR close_time = '' OR close_time >= ?)",
@@ -265,14 +287,14 @@ class KalshiMarketCache:
                         ticker, event_ticker, series_ticker, title, yes_sub_title, no_sub_title,
                         floor_strike, strike_type, custom_strike, status, open_time, close_time,
                         expected_expiration_time, yes_bid, yes_ask, no_bid, no_ask, last_price,
-                        volume, volume_24h, open_interest, updated_ts, paused
+                        volume, volume_24h, open_interest, updated_ts, market_updated_time, paused
                     ) VALUES (
                         :ticker, :event_ticker, :series_ticker, :title, :yes_sub_title, :no_sub_title,
                         :floor_strike, :strike_type, :custom_strike, :status, :open_time, :close_time,
                         :expected_expiration_time, :yes_bid, :yes_ask, :no_bid, :no_ask, :last_price,
-                        :volume, :volume_24h, :open_interest, :updated_ts, :paused
+                        :volume, :volume_24h, :open_interest, :updated_ts, :market_updated_time, :paused
                     )
-                """, filtered_list)
+                """, [dict(m, market_updated_time=m.get("market_updated_time")) for m in filtered_list])
                 conn.commit()
             logger.debug(f"[MarketCache] Persisted {len(filtered_list)} markets to SQLite.")
         except Exception as e:
@@ -310,10 +332,19 @@ class KalshiMarketCache:
         if yes_ask > 0 and (no_bid == 0.0 or no_bid == 1.0):
             no_bid = round(1.0 - yes_ask, 4)
 
-        # Volumes
-        volume = to_float(m.get("volume_fp"), m.get("volume"))
-        volume_24h = to_float(m.get("volume_24h_fp"), m.get("volume_24h"))
-        open_interest = to_float(m.get("open_interest_fp"), m.get("open_interest"))
+        # Volumes (P0-18 fix: counts are whole contracts, never divide fallback by 100)
+        def to_count(val_fp, val_raw=None):
+            for v in (val_fp, val_raw):
+                if v is not None and str(v).strip() != "":
+                    try:
+                        return float(v)
+                    except (ValueError, TypeError):
+                        pass
+            return 0.0
+
+        volume = to_count(m.get("volume_fp"), m.get("volume"))
+        volume_24h = to_count(m.get("volume_24h_fp"), m.get("volume_24h"))
+        open_interest = to_count(m.get("open_interest_fp"), m.get("open_interest"))
 
         # Strike info
         floor_strike = None
@@ -327,18 +358,23 @@ class KalshiMarketCache:
         else:
             custom_strike = str(custom_strike_val) if custom_strike_val is not None else None
 
+        # updated_ts = when THESE PRICES were received (quote freshness; used to pick the
+        # freshest quote between REST, WebSocket and cache). Kalshi's own "updated_time" is
+        # when the market's settings last changed (often its creation date) and is kept
+        # separately in market_updated_time. Before Dec 14 2026 updated_ts held Kalshi's
+        # updated_time, so fresh REST prices looked days old.
         now_ts = time.time()
         updated_ts = now_ts
-        if m.get("updated_time"):
+        if m.get("ts_ms"):
             try:
-                dt = datetime.fromisoformat(m["updated_time"].replace("Z", "+00:00"))
-                updated_ts = dt.timestamp()
-            except:
-                pass
-        elif m.get("ts_ms"):
-            updated_ts = float(m["ts_ms"]) / 1000.0
+                updated_ts = float(m["ts_ms"]) / 1000.0
+            except (TypeError, ValueError):
+                updated_ts = now_ts
+        market_updated_time = str(m.get("updated_time") or "") or None
 
         status = str(m.get("status") or "active").lower()
+        result = str(m.get("result") or "").lower().strip()
+        mve_legs = m.get("mve_selected_legs") if isinstance(m.get("mve_selected_legs"), list) else []
 
         return {
             "ticker": ticker,
@@ -351,6 +387,8 @@ class KalshiMarketCache:
             "strike_type": m.get("strike_type") or "",
             "custom_strike": custom_strike,
             "status": status,
+            "result": result,
+            "mve_selected_legs": mve_legs,
             "open_time": m.get("open_time") or "",
             "close_time": m.get("close_time") or "",
             "expected_expiration_time": m.get("expected_expiration_time") or m.get("latest_expiration_time") or "",
@@ -363,6 +401,7 @@ class KalshiMarketCache:
             "volume_24h": volume_24h,
             "open_interest": open_interest,
             "updated_ts": updated_ts,
+            "market_updated_time": market_updated_time,
             "paused": False
         }
 
@@ -411,7 +450,7 @@ class KalshiMarketCache:
 
                 # Retry loop with exponential backoff on 429/5xx
                 resp = None
-                backoff = 0.5
+                backoff = 2.0
                 for attempt in range(4):
                     try:
                         headers = kalshi_trader._sign_headers("GET", path)
@@ -505,10 +544,10 @@ class KalshiMarketCache:
         """Fetches a single market by REST (e.g. upon 'created' lifecycle event)."""
         try:
             from backend.btc.kalshi_trader import kalshi_trader
-            if not kalshi_trader or not kalshi_trader.is_authenticated():
-                return None
             path = f"/trade-api/v2/markets/{ticker}"
-            headers = kalshi_trader._sign_headers("GET", path)
+            headers = {}
+            if kalshi_trader and kalshi_trader.is_authenticated():
+                headers = kalshi_trader._sign_headers("GET", path)
             r = self._session.get(f"{REST_BASE_URL}{path}", headers=headers, timeout=5.0)
             if r.status_code == 200:
                 raw = r.json().get("market")
@@ -602,84 +641,115 @@ class KalshiMarketCache:
                     await asyncio.sleep(5)
                     continue
 
-                # 1. Sign WebSocket handshake headers
-                timestamp = str(int(time.time() * 1000))
-                msg_string = timestamp + "GET" + "/trade-api/ws/v2"
-                signature = kalshi_trader._private_key_obj.sign(
-                    msg_string.encode("utf-8"),
-                    padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
-                    hashes.SHA256()
-                )
-                headers = {
-                    "KALSHI-ACCESS-KEY": kalshi_trader.key_id,
-                    "KALSHI-ACCESS-SIGNATURE": base64.b64encode(signature).decode("utf-8"),
-                    "KALSHI-ACCESS-TIMESTAMP": timestamp
-                }
+                # 1. Sign WebSocket handshake headers (server-calibrated timestamp + RSA-PSS/Ed25519 support)
+                if hasattr(kalshi_trader, "_sign_headers"):
+                    signed = kalshi_trader._sign_headers("GET", "/trade-api/ws/v2")
+                    headers = {
+                        "KALSHI-ACCESS-KEY": signed["KALSHI-ACCESS-KEY"],
+                        "KALSHI-ACCESS-SIGNATURE": signed["KALSHI-ACCESS-SIGNATURE"],
+                        "KALSHI-ACCESS-TIMESTAMP": signed["KALSHI-ACCESS-TIMESTAMP"],
+                    }
+                else:
+                    ts_ms = (
+                        kalshi_trader._get_calibrated_time_ms()
+                        if hasattr(kalshi_trader, "_get_calibrated_time_ms")
+                        else int(time.time() * 1000)
+                    )
+                    timestamp = str(ts_ms)
+                    msg_string = timestamp + "GET" + "/trade-api/ws/v2"
+                    signature = kalshi_trader._private_key_obj.sign(
+                        msg_string.encode("utf-8"),
+                        padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+                        hashes.SHA256()
+                    )
+                    headers = {
+                        "KALSHI-ACCESS-KEY": kalshi_trader.key_id,
+                        "KALSHI-ACCESS-SIGNATURE": base64.b64encode(signature).decode("utf-8"),
+                        "KALSHI-ACCESS-TIMESTAMP": timestamp
+                    }
 
                 logger.info(f"[MarketCache] Connecting to WebSocket: {WS_URL}...")
                 import inspect
-                ws_kwargs = {"ping_interval": 20, "ping_timeout": 20}
+                import queue as _ws_queue
+                ws_kwargs = {"ping_interval": 20, "ping_timeout": 40, "close_timeout": 10}
                 if "additional_headers" in inspect.signature(websockets.connect).parameters:
                     ws_kwargs["additional_headers"] = headers
                 else:
                     ws_kwargs["extra_headers"] = headers
 
-                async with websockets.connect(WS_URL, **ws_kwargs) as ws:
-                    self._active_ws = ws
-                    self._ws_loop_obj = asyncio.get_running_loop()
-                    self._ws_connected = True
-                    backoff = 1.0
-                    logger.info("[MarketCache] Connected & Authenticated to Kalshi v2 WebSocket!")
+                msg_q: _ws_queue.Queue = _ws_queue.Queue(maxsize=20000)
+                stop_consumer = threading.Event()
 
-                    # 2. Subscribe to 'ticker' and 'market_lifecycle_v2' with NO market list (receives all markets)
-                    sub_msg = {
-                        "id": int(time.time() * 1000),
-                        "cmd": "subscribe",
-                        "params": {
-                            "channels": ["ticker", "market_lifecycle_v2"]
-                        }
-                    }
-                    await ws.send(json.dumps(sub_msg))
-                    logger.info("[MarketCache] Subscribed to channels: ['ticker', 'market_lifecycle_v2'] (full market stream).")
-
-                    # 3. Message receiver loop
-                    while True:
+                def _ws_consumer(_stop=stop_consumer, _q=msg_q):
+                    while not _stop.is_set() or not _q.empty():
                         try:
-                            # 60-second inactivity check
-                            raw_msg = await asyncio.wait_for(ws.recv(), timeout=60.0)
-                        except asyncio.TimeoutError:
-                            logger.warning("[MarketCache] No WebSocket message received for 60s. Reconnecting & resyncing...")
+                            item = _q.get(timeout=0.5)
+                        except _ws_queue.Empty:
+                            continue
+                        if item is None:
                             break
+                        try:
+                            raw_payload, recv_ts = item
+                            self._handle_ws_payload(raw_payload, recv_ts)
+                        except Exception as ce:
+                            logger.debug(f"[MarketCache] WS payload worker error: {ce}")
+                        finally:
+                            _q.task_done()
 
-                        now_ts = time.time()
-                        self._last_ws_msg_time = now_ts
-                        data = json.loads(raw_msg)
-                        msg_type = data.get("type")
-                        sid = data.get("sid", 0)
-                        seq = data.get("seq")
+                consumer_thread = threading.Thread(
+                    target=_ws_consumer, daemon=True, name="MarketCacheWsConsumer"
+                )
+                consumer_thread.start()
 
-                        # Sequence gap tracking
-                        if seq is not None and sid:
-                            last_seq = self._last_seq_per_sid.get(sid)
-                            if last_seq is not None and seq > last_seq + 1:
-                                logger.warning(f"[MarketCache] Sequence gap detected on sid {sid} (got {seq}, expected {last_seq+1}). Triggering delta resync.")
-                                self._resyncs += 1
-                                threading.Thread(target=self.fetch_snapshot, daemon=True).start()
-                            self._last_seq_per_sid[sid] = seq
+                try:
+                    async with websockets.connect(WS_URL, **ws_kwargs) as ws:
+                        self._active_ws = ws
+                        self._ws_loop_obj = asyncio.get_running_loop()
+                        self._ws_connected = True
+                        backoff = 1.0
+                        logger.info("[MarketCache] Connected & Authenticated to Kalshi v2 WebSocket!")
 
-                        # Route message
-                        if msg_type == "ticker":
-                            msg = data.get("msg", {})
-                            tkr = msg.get("market_ticker")
-                            if tkr:
-                                self._on_ws_ticker_update(tkr, msg, now_ts)
-                        elif msg_type == "market_lifecycle_v2":
-                            msg = data.get("msg", {})
-                            self._on_ws_lifecycle_event(msg)
-                        elif msg_type == "subscribed":
-                            logger.debug(f"[MarketCache] Subscription acknowledged: {data}")
-                        elif msg_type == "error":
-                            logger.error(f"[MarketCache] WebSocket error received: {data}")
+                        # 2. Subscribe to 'ticker' and 'market_lifecycle_v2' with NO market list (receives all markets)
+                        sub_msg = {
+                            "id": int(time.time() * 1000),
+                            "cmd": "subscribe",
+                            "params": {
+                                "channels": ["ticker", "market_lifecycle_v2"]
+                            }
+                        }
+                        await ws.send(json.dumps(sub_msg))
+                        logger.info("[MarketCache] Subscribed to channels: ['ticker', 'market_lifecycle_v2'] (full market stream).")
+
+                        # 3. Non-blocking message receiver loop (offloads JSON/locking off event loop)
+                        while True:
+                            try:
+                                # 60-second inactivity check
+                                raw_msg = await asyncio.wait_for(ws.recv(), timeout=60.0)
+                            except asyncio.TimeoutError:
+                                logger.warning("[MarketCache] No WebSocket message received for 60s. Reconnecting & resyncing...")
+                                break
+
+                            now_ts = time.time()
+                            self._last_ws_msg_time = now_ts
+                            try:
+                                msg_q.put_nowait((raw_msg, now_ts))
+                            except _ws_queue.Full:
+                                try:
+                                    msg_q.get_nowait()
+                                    msg_q.task_done()
+                                except _ws_queue.Empty:
+                                    pass
+                                try:
+                                    msg_q.put_nowait((raw_msg, now_ts))
+                                except _ws_queue.Full:
+                                    pass
+                finally:
+                    self._ws_connected = False
+                    stop_consumer.set()
+                    try:
+                        msg_q.put_nowait(None)
+                    except _ws_queue.Full:
+                        pass
 
             except Exception as e:
                 self._ws_connected = False
@@ -689,6 +759,36 @@ class KalshiMarketCache:
                 backoff = min(30.0, backoff * 2.0)
                 # Run background snapshot to fill any gap during disconnect
                 threading.Thread(target=self.fetch_snapshot, daemon=True).start()
+
+    def _handle_ws_payload(self, raw_msg: str, now_ts: float):
+        """Parses and dispatches a single WebSocket payload off the asyncio event loop."""
+        data = json.loads(raw_msg)
+        msg_type = data.get("type")
+        sid = data.get("sid", 0)
+        seq = data.get("seq")
+
+        # Sequence gap tracking
+        if seq is not None and sid:
+            last_seq = self._last_seq_per_sid.get(sid)
+            if last_seq is not None and seq > last_seq + 1:
+                logger.warning(f"[MarketCache] Sequence gap detected on sid {sid} (got {seq}, expected {last_seq+1}). Triggering delta resync.")
+                self._resyncs += 1
+                threading.Thread(target=self.fetch_snapshot, daemon=True).start()
+            self._last_seq_per_sid[sid] = seq
+
+        # Route message
+        if msg_type == "ticker":
+            msg = data.get("msg", {})
+            tkr = msg.get("market_ticker")
+            if tkr and self._is_relevant_ticker(tkr):
+                self._on_ws_ticker_update(tkr, msg, now_ts)
+        elif msg_type == "market_lifecycle_v2":
+            msg = data.get("msg", {})
+            self._on_ws_lifecycle_event(msg)
+        elif msg_type == "subscribed":
+            logger.debug(f"[MarketCache] Subscription acknowledged: {data}")
+        elif msg_type == "error":
+            logger.error(f"[MarketCache] WebSocket error received: {data}")
 
     def _on_ws_ticker_update(self, ticker: str, msg: Dict[str, Any], now_ts: float):
         """Applies in-place ticker update and derives NO side."""
@@ -700,29 +800,66 @@ class KalshiMarketCache:
                 # If market not present in open cache, ignore or add skeleton
                 return
 
-            if "price_dollars" in msg and msg["price_dollars"] is not None:
-                try: m["last_price"] = float(msg["price_dollars"])
-                except: pass
-            if "yes_bid_dollars" in msg and msg["yes_bid_dollars"] is not None:
-                try:
-                    yb = float(msg["yes_bid_dollars"])
-                    m["yes_bid"] = yb
-                    if yb > 0:
-                        m["no_ask"] = round(1.0 - yb, 4)
-                except: pass
-            if "yes_ask_dollars" in msg and msg["yes_ask_dollars"] is not None:
-                try:
-                    ya = float(msg["yes_ask_dollars"])
-                    m["yes_ask"] = ya
-                    if ya > 0:
-                        m["no_bid"] = round(1.0 - ya, 4)
-                except: pass
-            if "volume_fp" in msg and msg["volume_fp"] is not None:
-                try: m["volume"] = float(msg["volume_fp"])
-                except: pass
-            if "open_interest_fp" in msg and msg["open_interest_fp"] is not None:
-                try: m["open_interest"] = float(msg["open_interest_fp"])
-                except: pass
+            def _parse_price_field(dollar_key: str, cents_key: str) -> Optional[float]:
+                val_d = msg.get(dollar_key)
+                if val_d is not None and str(val_d).strip() != "":
+                    try:
+                        return float(val_d)
+                    except (ValueError, TypeError):
+                        pass
+                val_c = msg.get(cents_key)
+                if val_c is not None and str(val_c).strip() != "":
+                    try:
+                        f = float(val_c)
+                        if f >= 1.0:
+                            return round(f / 100.0, 4)
+                        elif f >= 0.0:
+                            return round(f, 4)
+                    except (ValueError, TypeError):
+                        pass
+                return None
+
+            def _parse_count_field(fp_key: str, raw_key: str) -> Optional[float]:
+                for k in (fp_key, raw_key):
+                    v = msg.get(k)
+                    if v is not None and str(v).strip() != "":
+                        try:
+                            return float(v)
+                        except (ValueError, TypeError):
+                            pass
+                return None
+
+            lp = _parse_price_field("price_dollars", "price")
+            if lp is not None:
+                m["last_price"] = lp
+
+            yb = _parse_price_field("yes_bid_dollars", "yes_bid")
+            if yb is not None:
+                m["yes_bid"] = yb
+                if yb > 0:
+                    m["no_ask"] = round(1.0 - yb, 4)
+
+            ya = _parse_price_field("yes_ask_dollars", "yes_ask")
+            if ya is not None:
+                m["yes_ask"] = ya
+                if ya > 0:
+                    m["no_bid"] = round(1.0 - ya, 4)
+
+            nb = _parse_price_field("no_bid_dollars", "no_bid")
+            if nb is not None:
+                m["no_bid"] = nb
+
+            na = _parse_price_field("no_ask_dollars", "no_ask")
+            if na is not None:
+                m["no_ask"] = na
+
+            vol = _parse_count_field("volume_fp", "volume")
+            if vol is not None:
+                m["volume"] = vol
+
+            oi = _parse_count_field("open_interest_fp", "open_interest")
+            if oi is not None:
+                m["open_interest"] = oi
             m["updated_ts"] = now_ts
 
     def _on_ws_lifecycle_event(self, msg: Dict[str, Any]):
@@ -746,10 +883,13 @@ class KalshiMarketCache:
                     m["close_time"] = str(close_time)
 
         elif event_type in ("determined", "settled"):
+            res_val = str(msg.get("result") or "").lower().strip()
             with self._lock:
                 m = self._markets.get(ticker)
                 if m:
-                    m["status"] = "closed"
+                    m["status"] = event_type
+                    if res_val in ("yes", "no"):
+                        m["result"] = res_val
                     # Remove from open lists
                     et = m.get("event_ticker")
                     if et and et in self._by_event:
@@ -759,11 +899,12 @@ class KalshiMarketCache:
                         self._by_series[st] = [x for x in self._by_series[st] if x.get("ticker") != ticker]
 
             # Fire immediate asynchronous settlement pass for concluded market.
-            # Debounced: a burst of settle events (e.g. hourly crypto strikes) coalesces
-            # into a single run instead of spawning one thread per event.
+            # Micro-debounced: a burst of settle events coalesces within 50ms into a single
+            # instant trigger instead of spawning one thread per event or waiting 5.0s.
             def _trigger_instant_settlement():
-                time.sleep(5.0)  # let the burst finish
-                self._settle_pending = False
+                time.sleep(0.05)  # 50ms micro-debounce
+                with self._lock:
+                    self._settle_pending = False
                 try:
                     from backend.saas_settler import settle_saas_trades
                     settle_saas_trades(blocking=False)
@@ -775,8 +916,11 @@ class KalshiMarketCache:
                 except Exception as _spe:
                     logger.debug(f"[MarketCache] Instant Sports settlement trigger: {_spe}")
 
-            if not getattr(self, "_settle_pending", False):
-                self._settle_pending = True
+            with self._lock:
+                should_spawn = not getattr(self, "_settle_pending", False)
+                if should_spawn:
+                    self._settle_pending = True
+            if should_spawn:
                 threading.Thread(target=_trigger_instant_settlement, daemon=True, name="InstantWsSettler").start()
 
         elif event_type == "deactivated":
@@ -1106,6 +1250,35 @@ class KalshiMarketCache:
             "markets": results[:limit]
         }
 
+    def enqueue_prefetch(self, ticker: str):
+        """Asynchronously enqueue a missing ticker to be prefetched via REST."""
+        tk = str(ticker or "").strip()
+        if not tk:
+            return
+        with self._lock:
+            if tk in self._markets or tk in self._prefetch_queued:
+                return
+            self._prefetch_queued.add(tk)
+            self._prefetch_queue.put(tk)
+
+    def _run_prefetch_worker(self):
+        """Background worker consuming missing tickers from the prefetch queue."""
+        while True:
+            try:
+                tk = self._prefetch_queue.get()
+                if tk:
+                    try:
+                        self.fetch_single_market(tk)
+                    except Exception as fe:
+                        logger.debug(f"[MarketCache] Prefetch failed for {tk}: {fe}")
+                    finally:
+                        with self._lock:
+                            self._prefetch_queued.discard(tk)
+                        self._prefetch_queue.task_done()
+            except Exception as e:
+                logger.debug(f"[MarketCache] Prefetch worker error: {e}")
+            time.sleep(0.05)
+
     # ---------------------------------------------------------
     # Lifecycle Runner
     # ---------------------------------------------------------
@@ -1139,7 +1312,10 @@ class KalshiMarketCache:
         self._ws_thread = threading.Thread(target=run_ws, daemon=True, name="KalshiLiveMarketCacheWS")
         self._ws_thread.start()
 
-        # 4. Launch periodic milestones update (every 10 min)
+        # 4. Launch background prefetch worker thread
+        threading.Thread(target=self._run_prefetch_worker, daemon=True, name="KalshiPrefetchWorker").start()
+
+        # 5. Launch periodic milestones update (every 10 min)
         def run_milestone_loop():
             while True:
                 time.sleep(600)

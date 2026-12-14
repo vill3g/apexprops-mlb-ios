@@ -24,7 +24,7 @@ else:
 
 # We need a robust encryption key for Fernet. If it doesn't exist, we will create one and save it to .env
 ENCRYPTION_KEY = os.environ.get("SAAS_ENCRYPTION_KEY")
-INVITE_CODE = os.environ.get("SAAS_INVITE_CODE", "KALSHI2026") # Default invite code
+INVITE_CODE = os.environ.get("SAAS_INVITE_CODE", "").strip()
 
 # ── JWT signing secret ────────────────────────────────────────────────
 # Tokens used to be signed with a hard-coded public default, which let anyone
@@ -138,21 +138,37 @@ def create_jwt_token(user_id: int, username: str) -> str:
     payload = {
         'user_id': user_id,
         'username': username,
+        'jti': secrets.token_hex(16),
         'exp': datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=90),
         'iat': datetime.datetime.now(datetime.timezone.utc)
     }
     return jwt.encode(payload, JWT_SECRET, algorithm='HS256')
 
 def decode_jwt_token(token: str):
-    """Returns the payload, or None if invalid/expired.
+    """Returns the payload, or None if invalid/expired or revoked.
     Payloads from tokens signed with the old default secret carry "_legacy": True."""
+    if not token:
+        return None
+
+    # Check revoked tokens list in database
+    try:
+        from backend.database.models import is_jwt_token_revoked
+        tok_hash = compute_token_hash(token)
+        if is_jwt_token_revoked(tok_hash):
+            return None
+    except Exception as e:
+        logger.debug(f"[Auth] Token revocation check error: {e}")
+
     try:
         return jwt.decode(token, JWT_SECRET, algorithms=['HS256'])
     except jwt.ExpiredSignatureError:
         return None
     except jwt.InvalidTokenError:
         pass
-    if time.time() < LEGACY_JWT_ACCEPT_UNTIL:
+    # Hardened for public internet: Do NOT accept legacy hard-coded secret tokens unless explicitly enabled
+    # in .env with ALLOW_LEGACY_DEFAULT_JWT=1 (prevents forged admin sessions via known default secrets)
+    allow_legacy = os.environ.get("ALLOW_LEGACY_DEFAULT_JWT", "0").strip() in ("1", "true", "yes")
+    if allow_legacy and time.time() < LEGACY_JWT_ACCEPT_UNTIL:
         try:
             payload = jwt.decode(token, _LEGACY_JWT_SECRET, algorithms=['HS256'])
             payload["_legacy"] = True
@@ -160,3 +176,8 @@ def decode_jwt_token(token: str):
         except jwt.InvalidTokenError:
             return None
     return None
+
+def compute_token_hash(token: str) -> str:
+    """Compute SHA-256 fingerprint of JWT token for revocation blacklist check."""
+    import hashlib
+    return hashlib.sha256(str(token).strip().encode('utf-8')).hexdigest()

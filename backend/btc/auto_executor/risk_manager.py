@@ -4,6 +4,7 @@ import logging
 logger = logging.getLogger(__name__)
 import os
 import threading
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -23,6 +24,11 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 HISTORY_FILE = os.path.join(DATA_DIR, "trades_history.json")
 CONFIG_FILE = os.path.join(DATA_DIR, "trading_config.json")
 
+_DRIFT_RETRAIN_LOCK = threading.Lock()
+_DRIFT_RETRAIN_LAST_TS: Dict[str, float] = {}
+_DRIFT_RETRAIN_IN_FLIGHT: set = set()
+_DRIFT_RETRAIN_COOLDOWN_SEC = 1800.0  # 30 minutes per asset
+
 class RiskManagerMixin:
         def _compute_effective_daily_risk(self, today_trades: list) -> tuple:
             """Returns (today_net_pnl, open_collateral, effective_risk) for a list of
@@ -33,7 +39,7 @@ class RiskManagerMixin:
             # Also account for realized profits already locked in on still-open trades (partial exits, trailing TP)
             today_net_pnl += sum(float(t.get("realized_pnl", 0.0)) for t in today_trades if t.get("status") == "OPEN" and float(t.get("realized_pnl", 0.0)) != 0.0)
             open_collateral = sum(
-                float(t.get("entry_price", 0.50)) * int(t.get("count", 1))
+                float(t.get("entry_price", 0.50)) * float(t.get("count", 1.0))
                 for t in today_trades
                 if t.get("status") in ["OPEN", "PENDING"]
             )
@@ -49,10 +55,21 @@ class RiskManagerMixin:
             if trades is None:
                 trades = self.get_trades_history()
             today_str = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+
+            def _is_today_trade(trade_item: Dict[str, Any]) -> bool:
+                ts = trade_item.get("timestamp")
+                if not ts:
+                    return False
+                ep = trade_epoch(ts)
+                if ep > 0.0:
+                    dt = datetime.fromtimestamp(ep, ZoneInfo("America/New_York"))
+                    return dt.strftime("%Y-%m-%d") == today_str
+                return str(ts).startswith(today_str)
+
             today_trades = [
                 t for t in trades
                 if t.get("mode", self.mode).upper() == self.mode
-                and str(t.get("timestamp", "")).startswith(today_str)
+                and _is_today_trade(t)
             ]
             if len(today_trades) >= self.max_daily_trades:
                 return f"Max daily trades reached ({len(today_trades)}/{self.max_daily_trades})"
@@ -151,18 +168,52 @@ class RiskManagerMixin:
             min_bucket = max(3, min_samples // 15)
             drift_detected, reason = analyze_calibration_overconfidence(calibration_table, min_bucket_count=min_bucket)
     
+            retrain_triggered = False
             if drift_detected:
-                logger.warning(f"[AutoExecutor] Live calibration drift detected: {reason}. Triggering ML model retraining.")
-                try:
-                    ml_eng = get_ml_engine()
-                    threading.Thread(target=ml_eng.train, kwargs={"force": True}, daemon=True, name="MLDriftRetrainThread").start()
-                except Exception as e:
-                    logger.error(f"[AutoExecutor] Failed to launch drift retraining thread: {e}")
-    
+                _asset_key = str(getattr(self, "asset", "BTC") or "BTC").upper()
+                _now_ts = time.time()
+                _should_launch = False
+                with _DRIFT_RETRAIN_LOCK:
+                    _last_ts = _DRIFT_RETRAIN_LAST_TS.get(_asset_key, 0.0)
+                    if _asset_key not in _DRIFT_RETRAIN_IN_FLIGHT and (_now_ts - _last_ts) >= _DRIFT_RETRAIN_COOLDOWN_SEC:
+                        _DRIFT_RETRAIN_IN_FLIGHT.add(_asset_key)
+                        _DRIFT_RETRAIN_LAST_TS[_asset_key] = _now_ts
+                        _should_launch = True
+
+                if _should_launch:
+                    logger.warning(f"[AutoExecutor] Live calibration drift detected ({_asset_key}): {reason}. Triggering ML model retraining and Platt calibration refit.")
+                    def _drift_retrain_and_recalibrate(_ak=_asset_key):
+                        try:
+                            try:
+                                ml_eng = get_ml_engine()
+                                ml_eng.train(force=True)
+                            except Exception as _tr_err:
+                                logger.error(f"[AutoExecutor] Drift ML retraining failed: {_tr_err}")
+                            try:
+                                from backend.scripts.calibrate_rl import calibrate
+                                cal_res = calibrate()
+                                logger.info(f"[AutoExecutor] Automated Platt calibration refit succeeded: a={cal_res.get('a'):.4f}, b={cal_res.get('b'):.4f}")
+                            except Exception as _cal_err:
+                                logger.error(f"[AutoExecutor] Automated Platt calibration refit failed: {_cal_err}")
+                        finally:
+                            with _DRIFT_RETRAIN_LOCK:
+                                _DRIFT_RETRAIN_IN_FLIGHT.discard(_ak)
+
+                    try:
+                        threading.Thread(target=_drift_retrain_and_recalibrate, daemon=True, name=f"MLDriftRetrainThread-{_asset_key}").start()
+                        retrain_triggered = True
+                    except Exception as e:
+                        with _DRIFT_RETRAIN_LOCK:
+                            _DRIFT_RETRAIN_IN_FLIGHT.discard(_asset_key)
+                        logger.error(f"[AutoExecutor] Failed to launch drift retraining thread: {e}")
+                else:
+                    logger.info(f"[AutoExecutor] Live calibration drift detected ({_asset_key}), but retrain is throttled/in-flight.")
+
             return {
                 "status": "ok",
                 "sample_count": len(trailing),
                 "drift_detected": drift_detected,
+                "retrain_triggered": retrain_triggered,
                 "reason": reason,
                 "calibration_table": calibration_table,
             }

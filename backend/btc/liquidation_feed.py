@@ -66,11 +66,11 @@ def _classify_funding_and_basis(a_up: str, last_funding_pct: float, basis_bps: f
 
 def fetch_perp_liquidation_and_funding(asset: str) -> Dict[str, Any]:
     """
-    Fetches real-time funding rate, open interest, and basis pressure for asset (BTC, ETH, SOL, DOGE).
+    Fetches real-time funding rate, open interest, and basis pressure for asset (BTC, SOL, DOGE).
     Uses US-accessible OKX v5 Swap API as primary with Binance Futures fallback.
     """
     a_up = str(asset or "BTC").upper().strip()
-    if a_up not in ("BTC", "ETH", "SOL", "DOGE"):
+    if a_up not in ("BTC", "SOL", "DOGE"):
         a_up = "BTC"
     now = time.time()
 

@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>All Levels Listing - Design Concepts Preview</title>
+  <style>
+    :root {
+      --bg: #030712;
+      --card-bg: #0b1320;
+      --cyan: #38bdf8;
+      --emerald: #34d399;
+      --rose: #fb7185;
+      --amber: #fbbf24;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #030712;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 24px 16px 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .header-banner {
+      max-width: 520px;
+      width: 100%;
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .header-banner h1 {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+    .header-banner p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* Style Switcher Tabs */
+    .style-switcher {
+      display: flex;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.8);
+      padding: 6px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      max-width: 520px;
+      width: 100%;
+      margin-bottom: 20px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .style-switcher::-webkit-scrollbar { display: none; }
+    .style-tab {
+      flex: 1;
+      min-width: 90px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      border-radius: 9px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+    .style-tab:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .style-tab.active {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0.08) 100%);
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.4);
+      box-shadow: 0 0 14px -2px rgba(56, 189, 248, 0.3);
+    }
+
+    /* Phone Mockup Frame */
+    .preview-container {
+      max-width: 440px;
+      width: 100%;
+      background: #020617;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 28px;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Concept description badge */
+    .concept-meta {
+      padding: 12px 16px;
+      background: rgba(15, 23, 42, 0.6);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .concept-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+    }
+    .concept-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    /* Listing Area */
+    .listing-viewport {
+      padding: 14px 12px;
+      min-height: 580px;
+      background: #060a12;
+    }
+
+    /* -------------------------------------------------------------
+       CONCEPT 1: CYBER FROSTED GLASS (Matches HUD Panel)
+       ------------------------------------------------------------- */
+    .c1-levels-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 4px 12px;
+    }
+    .c1-levels-title {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #38bdf8;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+    }
+    .c1-count-pill {
+      font-size: 9.5px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.06);
+      color: #94a3b8;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+    .c1-expand-pill {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+
+    .c1-step-card {
+      margin-bottom: 12px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(14, 23, 38, 0.75) 0%, rgba(8, 13, 22, 0.9) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08), 0 8px 24px -6px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+      transition: all 0.25s ease;
+    }
+    .c1-step-card.active-step {
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: linear-gradient(180deg, rgba(16, 29, 48, 0.85) 0%, rgba(8, 14, 26, 0.95) 100%);
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.15), 0 10px 28px -6px rgba(34, 211, 238, 0.15);
+    }
+    .c1-step-card-header {
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+    .c1-step-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 900;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #94a3b8;
+    }
+    .c1-step-card.active-step .c1-step-badge {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.25) 0%, rgba(14, 165, 233, 0.15) 100%);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #38bdf8;
+      box-shadow: 0 0 12px -1px rgba(56, 189, 248, 0.5);
+    }
+    .c1-tag-curr {
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .c1-tag-overlap {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #34d399;
+    }
+    .c1-legs-tray {
+      padding: 0 10px 10px;
+    }
+    .c1-tray-inner {
+      background: rgba(5, 9, 16, 0.6);
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      overflow: hidden;
+    }
+    .c1-leg-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+    .c1-leg-item:last-child { border-bottom: none; }
+    .c1-sport-pill {
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #38bdf8;
+    }
+    .c1-side-pill {
+      font-size: 9px;
+      font-weight: 900;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+    .c1-odds-btn {
+      font-size: 11px;
+      font-weight: 900;
+      color: #fff;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 3px 8px;
+      border-radius: 7px;
+      box-shadow: 0 0 10px -2px rgba(56, 189, 248, 0.25);
+    }
+    .c1-swap-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    /* -------------------------------------------------------------
+       CONCEPT 2: NEON SPORTSBOOK PRO (High-Contrast Cyber Sports)
+       ------------------------------------------------------------- */
+    .c2-step-card {
+      margin-bottom: 14px;
+      background: #090e17;
+      border-radius: 12px;
+      border-left: 3px solid #334155;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-right: 1px solid rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      padding: 12px 14px;
+    }
+    .c2-step-card.active-step {
+      border-left: 3px solid #38bdf8;
+      background: #0c1422;
+      box-shadow: -4px 0 16px -2px rgba(56, 189, 248, 0.4);
+    }
+    .c2-leg-row {
+      display: grid;
+      grid-template-columns: 20px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .c2-odds-badge {
+      font-size: 11px;
+      font-weight: 900;
+      background: #111e33;
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    /* -------------------------------------------------------------
+       CONCEPT 3: BENTO FINTECH TILE (Floating Micro-Cards)
+       ------------------------------------------------------------- */
+    .c3-step-card {
+      margin-bottom: 12px;
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 12px;
+    }
+    .c3-step-card.active-step {
+      background: radial-gradient(circle at 10% 10%, rgba(56, 189, 248, 0.08) 0%, transparent 60%), rgba(15, 23, 42, 0.7);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .c3-leg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .c3-leg-card {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .c3-leg-card:hover {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 255, 255, 0.09);
+    }
+
+    /* -------------------------------------------------------------
+       CONCEPT 4: GAMIFIED STAGE LADDER (Level-Up Arena)
+       ------------------------------------------------------------- */
+    .c4-step-card {
+      margin-bottom: 14px;
+      background: linear-gradient(180deg, #0f172a 0%, #070c18 100%);
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      position: relative;
+      overflow: hidden;
+    }
+    .c4-step-card.active-step {
+      border-color: #38bdf8;
+    }
+    .c4-active-banner {
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      color: #030712;
+      font-size: 8.5px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 3px 12px;
+      text-align: center;
+    }
+    .c4-progress-strip {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.06);
+      width: 100%;
+    }
+    .c4-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      width: 62%;
+    }
+
+    /* -------------------------------------------------------------
+       CONCEPT 5: COMPACT TICKER TRADER (High Density)
+       ------------------------------------------------------------- */
+    .c5-step-card {
+      margin-bottom: 8px;
+      background: #090e18;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .c5-step-card.active-step {
+      border-color: rgba(56, 189, 248, 0.4);
+      background: #0c1424;
+    }
+    .c5-leg-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      font-size: 11px;
+      border-top: 1px solid rgba(255, 255, 255, 0.04);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header-banner">
+    <h1>All Levels Listing • Design Concepts</h1>
+    <p>Compare 5 fresh visual looks for the All Levels ladder listing. Click the tabs below to preview each style rendered with your live 6-leg slate.</p>
+  </div>
+
+  <div class="style-switcher">
+    <button class="style-tab active" onclick="switchConcept(1)">1. Frosted Cyber Glass</button>
+    <button class="style-tab" onclick="switchConcept(2)">2. Neon Sportsbook Pro</button>
+    <button class="style-tab" onclick="switchConcept(3)">3. Floating Bento Cards</button>
+    <button class="style-tab" onclick="switchConcept(4)">4. Level-Up Arena</button>
+    <button class="style-tab" onclick="switchConcept(5)">5. Compact Elite Trader</button>
+  </div>
+
+  <div class="preview-container">
+    <div class="concept-meta">
+      <div>
+        <div class="concept-title" id="concept-name">Concept 1: Frosted Cyber Glass</div>
+        <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;" id="concept-desc">Sleek frosted glass panels matching the spiced-up HUD card.</div>
+      </div>
+      <span class="concept-tag" id="concept-status">Recommended</span>
+    </div>
+
+    <div class="listing-viewport" id="listing-stage">
+      <!-- Injected by JavaScript -->
+    </div>
+  </div>
+
+  <script>
+    const legsDataStep1 = [
+      { ic: '⚽', sp: 'SOC', game: 'Everton @ Brentford', time: 'Nov 23 • 3:00 PM', pick: 'Over 0.5 goals scored', odds: 94, hist: 94 },
+      { ic: '⚽', sp: 'SOC', game: 'Elche @ Levante', time: 'Nov 23 • 3:00 PM', pick: 'Over 0.5 goals scored', odds: 94, hist: 95 },
+      { ic: '🎯', sp: 'BRASILEIRO', game: 'Will over 0.5 goal...', time: 'Nov 23 • 5:30 PM', pick: 'Over 0.5 goals scored', odds: 93, hist: 94 },
+      { ic: '🎯', sp: 'BRASILEIRO', game: 'Will over 0.5 goal...', time: 'Nov 23 • 6:00 PM', pick: 'Over 0.5 goals scored', odds: 93, hist: 93 },
+      { ic: '🏈', sp: 'NFL', game: 'Cincinnati Bengals @ Wa...', time: 'Nov 23 • 8:15 PM', pick: 'Over 37.5 points', odds: 90, hist: 90 },
+      { ic: '🏒', sp: 'NHL', game: 'Anaheim Ducks @ Seattl...', time: 'Nov 23 • 9:40 PM', pick: 'Over 3.5 goals scored', odds: 90, hist: 91 }
+    ];
+
+    const concepts = {
+      1: {
+        name: "Concept 1: Frosted Cyber Glass",
+        desc: "Sleek frosted glass panels matching the spiced-up HUD card.",
+        tag: "Recommended",
+        render: () => `
+          <div class="c1-levels-head">
+            <div style="display:flex;align-items:center;">
+              <span class="c1-levels-title">ALL LEVELS</span>
+              <span class="c1-count-pill">20 Steps</span>
+            </div>
+            <button class="c1-expand-pill">▸ Expand All</button>
+          </div>
+
+          <!-- Step 1 (Current Active) -->
+          <div class="c1-step-card active-step">
+            <div class="c1-step-card-header">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div class="c1-step-badge">1</div>
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:12.5px;font-weight:900;color:#fff;">Mon, Nov 23</span>
+                    <span style="font-size:11px;font-family:monospace;color:#64748b;">• 3:00 PM</span>
+                    <span class="c1-tag-curr">Current Step</span>
+                  </div>
+                  <div style="font-size:11px;color:#94a3b8;margin-top:2px;display:flex;gap:6px;">
+                    <span style="background:rgba(255,255,255,0.06);padding:1px 6px;border-radius:4px;color:#e2e8f0;font-weight:700;">6 Legs</span>
+                    <span>•</span>
+                    <span>Compounded</span>
+                  </div>
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:16px;font-weight:900;color:#fff;">$4</div>
+                <div style="font-size:10px;font-weight:900;color:#34d399;">+53%</div>
+                <div style="font-size:10px;color:#38bdf8;font-weight:700;margin-top:2px;">▲ Hide</div>
+              </div>
+            </div>
+
+            <div class="c1-legs-tray">
+              <div class="c1-tray-inner">
+                ${legsDataStep1.map(l => `
+                  <div class="c1-leg-item">
+                    <span style="font-size:14px;">${l.ic}</span>
+                    <div style="flex:1;min-width:0;">
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span class="c1-sport-pill">${l.sp}</span>
+                        <span style="font-size:12px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.game}</span>
+                        <span style="font-size:9.5px;font-family:monospace;color:#64748b;margin-left:auto;">${l.time.split('• ')[1]}</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:6px;margin-top:3px;">
+                        <span class="c1-side-pill">YES</span>
+                        <span style="font-size:11px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.pick}</span>
+                        <span style="font-size:9.5px;font-weight:800;color:#38bdf8;">⚡${l.hist}%</span>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span class="c1-odds-btn">${l.odds}%</span>
+                      <button class="c1-swap-btn" title="Swap Leg">⇄</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="c1-step-card">
+            <div class="c1-step-card-header">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div class="c1-step-badge">2</div>
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:12.5px;font-weight:800;color:#e2e8f0;">Tue, Nov 24</span>
+                    <span style="font-size:11px;font-family:monospace;color:#64748b;">• 2:45 PM</span>
+                    <span class="c1-tag-overlap">No Overlap</span>
+                  </div>
+                  <div style="font-size:11px;color:#94a3b8;margin-top:2px;">
+                    <span style="background:rgba(255,255,255,0.06);padding:1px 6px;border-radius:4px;color:#e2e8f0;font-weight:700;">6 Legs</span> • Compounded
+                  </div>
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:16px;font-weight:900;color:#fff;">$6</div>
+                <div style="font-size:10px;font-weight:900;color:#34d399;">+65%</div>
+                <div style="font-size:10px;color:#94a3b8;font-weight:700;margin-top:2px;">▼ View</div>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      2: {
+        name: "Concept 2: Neon Sportsbook Pro",
+        desc: "Bold high-contrast Kalshi/DraftKings style with cyber neon left-edge spine.",
+        tag: "High Contrast",
+        render: () => `
+          <div style="display:flex;justify-content:space-between;padding:4px 2px 12px;">
+            <span style="font-size:11px;font-weight:900;color:#f8fafc;letter-spacing:0.12em;">ALL LEVELS (20)</span>
+            <span style="font-size:11px;color:#38bdf8;font-weight:800;cursor:pointer;">Expand All</span>
+          </div>
+
+          <div class="c2-step-card active-step">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:11px;font-weight:900;background:#0284c7;color:#fff;padding:2px 8px;border-radius:4px;">STEP 1</span>
+                <span style="font-size:13px;font-weight:900;color:#fff;">Mon, Nov 23</span>
+                <span style="font-size:9px;background:rgba(56,189,248,0.2);color:#38bdf8;padding:1px 5px;border-radius:3px;font-weight:800;">ACTIVE</span>
+              </div>
+              <div style="text-align:right;">
+                <span style="font-size:15px;font-weight:900;color:#34d399;">$4.00</span>
+                <span style="font-size:10px;color:#94a3b8;margin-left:4px;">(+53%)</span>
+              </div>
+            </div>
+
+            <div>
+              ${legsDataStep1.map(l => `
+                <div class="c2-leg-row">
+                  <span style="font-size:13px;">${l.ic}</span>
+                  <div>
+                    <div style="font-size:12px;font-weight:800;color:#f8fafc;">${l.game}</div>
+                    <div style="font-size:10.5px;color:#94a3b8;display:flex;gap:6px;margin-top:2px;">
+                      <span style="color:#34d399;font-weight:900;">YES</span>
+                      <span>${l.pick}</span>
+                      <span style="color:#38bdf8;">⚡${l.hist}%</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="c2-odds-badge">${l.odds}%</span>
+                    <button class="c1-swap-btn">⇄</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="c2-step-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:11px;font-weight:900;background:#334155;color:#94a3b8;padding:2px 8px;border-radius:4px;">STEP 2</span>
+                <span style="font-size:13px;font-weight:800;color:#cbd5e1;">Tue, Nov 24</span>
+              </div>
+              <div style="text-align:right;">
+                <span style="font-size:15px;font-weight:900;color:#94a3b8;">$6.00</span>
+                <span style="font-size:10px;color:#64748b;">(+65%)</span>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      3: {
+        name: "Concept 3: Floating Bento Cards",
+        desc: "Modern fintech bento grid with individual micro-cards per leg.",
+        tag: "Fintech Sleek",
+        render: () => `
+          <div style="display:flex;justify-content:space-between;padding:4px 2px 10px;">
+            <span style="font-size:11px;font-weight:900;color:#94a3b8;letter-spacing:0.1em;">ALL LEVELS</span>
+            <span style="font-size:10.5px;color:#38bdf8;font-weight:700;">▸ Expand All</span>
+          </div>
+
+          <div class="c3-step-card active-step">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="width:22px;height:22px;border-radius:6px;background:rgba(56,189,248,0.2);color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;">1</span>
+                  <span style="font-size:13px;font-weight:900;color:#fff;">Mon, Nov 23</span>
+                </div>
+                <div style="font-size:10.5px;color:#64748b;margin-top:2px;">6 Legs • 3:00 PM Kickoff</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:16px;font-weight:900;color:#38bdf8;">$4.00</div>
+                <div style="font-size:9.5px;color:#34d399;font-weight:800;">+53% Gain</div>
+              </div>
+            </div>
+
+            <div class="c3-leg-grid">
+              ${legsDataStep1.map(l => `
+                <div class="c3-leg-card">
+                  <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                    <span style="font-size:14px;">${l.ic}</span>
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:11.5px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.game}</div>
+                      <div style="font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.pick}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:10.5px;font-weight:900;color:#38bdf8;background:rgba(56,189,248,0.1);padding:2px 7px;border-radius:6px;">${l.odds}%</span>
+                    <span style="color:#64748b;font-size:12px;cursor:pointer;">⇄</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `
+      },
+      4: {
+        name: "Concept 4: Level-Up Arena",
+        desc: "Arcade gaming stage styling with active step banner and visual progress meter.",
+        tag: "Gamified",
+        render: () => `
+          <div class="c4-step-card active-step">
+            <div class="c4-active-banner">⚡ CURRENT STAGE • LEVEL 1 OF 20</div>
+            <div class="c4-progress-strip"><div class="c4-progress-bar"></div></div>
+            <div style="padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div>
+                  <div style="font-size:13px;font-weight:900;color:#fff;">Mon, Nov 23 Slate</div>
+                  <div style="font-size:10px;color:#94a3b8;">6 Legs Compounded • All > 90%</div>
+                </div>
+                <div style="text-align:right;">
+                  <span style="font-size:18px;font-weight:900;color:#38bdf8;">$4.00</span>
+                  <div style="font-size:10px;color:#34d399;font-weight:800;">REWARD: +53%</div>
+                </div>
+              </div>
+
+              <div style="background:rgba(0,0,0,0.3);border-radius:10px;padding:4px 8px;">
+                ${legsDataStep1.map(l => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span>${l.ic}</span>
+                      <span style="font-size:11.5px;font-weight:800;color:#f8fafc;">${l.game}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span style="font-size:10px;color:#34d399;font-weight:900;">YES</span>
+                      <span style="font-size:11px;font-weight:900;color:#38bdf8;">${l.odds}%</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `
+      },
+      5: {
+        name: "Concept 5: Compact Elite Trader",
+        desc: "High-density data row format for quick scanning across all 20 steps.",
+        tag: "Data Dense",
+        render: () => `
+          <div style="display:flex;justify-content:space-between;padding:4px 2px 8px;">
+            <span style="font-size:11px;font-weight:900;color:#94a3b8;">ALL LEVELS</span>
+            <span style="font-size:10px;color:#38bdf8;font-weight:800;">TIGHT VIEW</span>
+          </div>
+
+          <div class="c5-step-card active-step">
+            <div style="display:flex;justify-content:space-between;padding:8px 10px;align-items:center;border-bottom:1px solid rgba(255,255,255,0.06);">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span style="font-size:11px;font-weight:900;color:#38bdf8;">#1</span>
+                <span style="font-size:12px;font-weight:800;color:#fff;">Mon, Nov 23 (6 Legs)</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:13px;font-weight:900;color:#34d399;">$4.00</span>
+                <span style="font-size:10px;color:#64748b;">▲</span>
+              </div>
+            </div>
+            ${legsDataStep1.map(l => `
+              <div class="c5-leg-row">
+                <span>${l.ic}</span>
+                <span style="font-size:9px;font-weight:800;color:#38bdf8;background:rgba(56,189,248,0.1);padding:0 3px;border-radius:2px;">${l.sp}</span>
+                <span style="font-size:11px;color:#f8fafc;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.game}</span>
+                <span style="font-size:10px;font-weight:800;color:#34d399;">${l.odds}%</span>
+                <span style="color:#64748b;font-size:11px;">⇄</span>
+              </div>
+            `).join('')}
+          </div>
+        `
+      }
+    };
+
+    function switchConcept(id) {
+      document.querySelectorAll('.style-tab').forEach((tab, index) => {
+        tab.classList.toggle('active', (index + 1) === id);
+      });
+      const c = concepts[id];
+      document.getElementById('concept-name').textContent = c.name;
+      document.getElementById('concept-desc').textContent = c.desc;
+      document.getElementById('concept-status').textContent = c.tag;
+      document.getElementById('listing-stage').innerHTML = c.render();
+    }
+
+    // Initial render
+    switchConcept(1);
+  </script>
+</body>
+</html>

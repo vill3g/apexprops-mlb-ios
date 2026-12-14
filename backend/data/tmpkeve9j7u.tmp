@@ -1,0 +1,335 @@
+{
+  "updated": 1796349170.2691367,
+  "results": {
+    "AUTO|AUTO": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6026,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,603.08 (7.1x depth ratio)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (67.0%) but ML model disagrees (39.7%). The ML Engine has vetoed this trade."
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    },
+    "BTC|AUTO|AUTO": {
+      "ts": 1796349012.3969502,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC032100-00",
+      "strike": 52798.34,
+      "sec_left": 546.7019112110138,
+      "effective_style": "CAPITAL_GUARD",
+      "direction": "PASS",
+      "probability_percent": 50.0,
+      "ml_prob": 0.5,
+      "conviction_grade": "PASS / CHOP DEADZONE (CAPITAL GUARD)",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "Capital Guard active: zero edge detected"
+      ],
+      "chart": {
+        "open": 52795.68,
+        "close": 52446.77,
+        "ema9": 52881.77939894689,
+        "ema21": 52957.54970605847,
+        "flow": -0.415
+      }
+    },
+    "AUTO|BLEND": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6026,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,603.08 (7.1x depth ratio)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (67.0%) but ML model disagrees (39.7%). The ML Engine has vetoed this trade."
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    },
+    "BTC|AUTO|BLEND": {
+      "ts": 1796349012.3969502,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC032100-00",
+      "strike": 52798.34,
+      "sec_left": 546.7019112110138,
+      "effective_style": "CAPITAL_GUARD",
+      "direction": "PASS",
+      "probability_percent": 50.0,
+      "ml_prob": 0.5,
+      "conviction_grade": "PASS / CHOP DEADZONE (CAPITAL GUARD)",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "Capital Guard active: zero edge detected"
+      ],
+      "chart": {
+        "open": 52795.68,
+        "close": 52446.77,
+        "ema9": 52881.77939894689,
+        "ema21": 52957.54970605847,
+        "flow": -0.415
+      }
+    },
+    "GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "NO",
+      "probability_percent": 67,
+      "ml_prob": 0.2941,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 64.0,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,603.08 (7.1x depth ratio)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (70.6%), blended confidence 64.0%",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+3 edge points)."
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    },
+    "BTC|GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1796349012.3969502,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC032100-00",
+      "strike": 52798.34,
+      "sec_left": 546.7019112110138,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.7997,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $52,435.00 (8.7x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -100%, Skew: -92%)",
+        "\ud83d\udcc9 Head & Shoulders Top: Classic 3-peak bearish reversal: Head at $53,528, Neckline at $52,494 breached by close at $52,447.",
+        "Neckline Breach: Institutional distribution aligned with 1H Bearish trend",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (78%) but ML model disagrees (20.0%). The ML Engine has vetoed this trade."
+      ],
+      "chart": {
+        "open": 52795.68,
+        "close": 52446.77,
+        "ema9": 52881.77939894689,
+        "ema21": 52957.54970605847,
+        "flow": -0.415
+      }
+    },
+    "AUTO|ML_ENSEMBLE": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6026,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 60.26,
+      "pre_gate_grade": "GRADE B SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID YES (ABOVE TARGET) (Adverse Selection: Candidate is buying directly into an institutional ASK WALL.).",
+        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 60.3%"
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    },
+    "BTC|AUTO|ML_ENSEMBLE": {
+      "ts": 1796349012.3969502,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC032100-00",
+      "strike": 52798.34,
+      "sec_left": 546.7019112110138,
+      "effective_style": "CAPITAL_GUARD",
+      "direction": "PASS",
+      "probability_percent": 50.0,
+      "ml_prob": 0.5,
+      "conviction_grade": "PASS / CHOP DEADZONE (CAPITAL GUARD)",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "Capital Guard active: zero edge detected"
+      ],
+      "chart": {
+        "open": 52795.68,
+        "close": 52446.77,
+        "ema9": 52881.77939894689,
+        "ema21": 52957.54970605847,
+        "flow": -0.415
+      }
+    },
+    "ETH|AUTO|AUTO": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6026,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,603.08 (7.1x depth ratio)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (67.0%) but ML model disagrees (39.7%). The ML Engine has vetoed this trade."
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    },
+    "ETH|AUTO|BLEND": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6026,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,603.08 (7.1x depth ratio)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (67.0%) but ML model disagrees (39.7%). The ML Engine has vetoed this trade."
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    },
+    "ETH|GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "NO",
+      "probability_percent": 67,
+      "ml_prob": 0.2941,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 64.0,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,603.08 (7.1x depth ratio)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (70.6%), blended confidence 64.0%",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+3 edge points)."
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    },
+    "ETH|AUTO|ML_ENSEMBLE": {
+      "ts": 1796349170.2691367,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26DEC032100-00",
+      "strike": 1606.31,
+      "sec_left": 386.6201796531677,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.6026,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 60.26,
+      "pre_gate_grade": "GRADE B SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID YES (ABOVE TARGET) (Adverse Selection: Candidate is buying directly into an institutional ASK WALL.).",
+        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 60.3%"
+      ],
+      "chart": {
+        "open": 1606.59,
+        "close": 1602.48,
+        "ema9": 1610.9354685561648,
+        "ema21": 1612.0827792118625,
+        "flow": -0.281
+      }
+    }
+  }
+}

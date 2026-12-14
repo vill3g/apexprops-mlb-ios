@@ -1,0 +1,40 @@
+2841: 
+2842:         or rf.get("cvd_value"),
+2843: 
+2844:         0.0,
+2845: 
+2846:     )
+2847: 
+2848:     if cvd_val == 0.0 and df_ind is not None and len(df_ind) >= 3 and "cvd" in df_ind.columns:
+2849: 
+2850:         cvd_val = safe_float(df_ind["cvd"].iloc[-1] - df_ind["cvd"].iloc[-3], 0.0)
+2851: 
+2852: 
+2853: 
+2854:     cvd_div = safe_float(inds.get("cvd_divergence") or rf.get("cvd_divergence"), 0.0)
+2855: 
+2856:     if cvd_div == 0.0 and df_ind is not None and len(df_ind) > 0 and "cvd_divergence" in df_ind.columns:
+2857: 
+2858:         cvd_div = safe_float(df_ind["cvd_divergence"].iloc[-1], 0.0)
+2859: 
+2860: 
+2861: 
+2862:     roc_15m = safe_float(inds.get("roc_15m") or rf.get("roc_15m"), 0.0)
+2863: 
+2864:     if roc_15m == 0.0 and df_ind is not None and len(df_ind) >= 2:
+2865: 
+2866:         c_now = safe_float(df_ind["close"].iloc[-1], s_val)
+2867: 
+2868:         c_prev = safe_float(df_ind["close"].iloc[-2], s_val)
+2869: 
+2870:         if c_prev > 0:
+2871: 
+2872:             roc_15m = ((c_now - c_prev) / c_prev) * 100.0
+2873: 
+2874: 
+2875: 
+2876:     rsi_val = safe_float(inds.get("rsi") or rf.get("rsi"), 50.0)
+2877: 
+2878:     bb_pct = safe_float(
+2879: 
+2880:         inds.get("bb_pct_b")

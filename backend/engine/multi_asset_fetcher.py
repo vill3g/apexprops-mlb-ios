@@ -6,14 +6,13 @@ from datetime import datetime
 import pandas as pd
 import pytz
 
-from backend.btc.data_fetcher import _HTTP_SESSION, TIMEFRAMES
+from backend.btc.data_fetcher import _HTTP_SESSION, TIMEFRAMES, select_fresh_candles
 
 logger = logging.getLogger(__name__)
 
 # Fallback mapping if asset isn't BTC
 TICKER_MAP = {
     "BTC": {"kraken": "XBTUSD", "binance": "BTCUSDT", "coinbase": "BTC-USD", "yf": "BTC-USD"},
-    "ETH": {"kraken": "ETHUSD", "binance": "ETHUSDT", "coinbase": "ETH-USD", "yf": "ETH-USD"},
     "SOL": {"kraken": "SOLUSD", "binance": "SOLUSDT", "coinbase": "SOL-USD", "yf": "SOL-USD"},
     "DOGE": {"kraken": "XDGUSD", "binance": "DOGEUSDT", "coinbase": "DOGE-USD", "yf": "DOGE-USD"},
     "GOLD": {"kraken": "PAXGUSD", "binance": None, "coinbase": None, "yf": "PAXG-USD"},
@@ -158,6 +157,53 @@ def _fetch_binance_asset(asset: str, timeframe: str = "15m", limit: int = 300) -
     return pd.DataFrame(records)
 
 
+def _fetch_exchange_cb_asset(asset: str, timeframe: str = "15m", limit: int = 300) -> pd.DataFrame:
+    """Fetches multi-asset OHLCV candles from Exchange API (SOL-USD, DOGE-USD) for BRTI parity."""
+    product_id = TICKER_MAP.get(asset, {}).get("coinbase")
+    if not product_id:
+        raise ValueError(f"Asset {asset} not supported on Exchange API")
+    if timeframe == "4h":
+        # Coinbase REST API permits only {60, 300, 900, 3600, 21600, 86400}. 14400 (4h) causes HTTP 400.
+        # Synthesize 4h candles by fetching 1h candles (granularity=3600) and aggregating into 4h bars.
+        df_1h = _fetch_exchange_cb_asset(asset, timeframe="1h", limit=min(limit * 4, 300))
+        if df_1h.empty:
+            return df_1h
+        df_1h = df_1h.copy()
+        df_1h["bucket"] = (df_1h["time"] // 14400) * 14400
+        agg_rules = {
+            "open": "first",
+            "high": "max",
+            "low": "min",
+            "close": "last",
+            "volume": "sum",
+        }
+        df_4h = df_1h.groupby("bucket", as_index=False).agg(agg_rules)
+        df_4h["time"] = df_4h["bucket"]
+        df_4h = df_4h.drop(columns=["bucket"]).sort_values("time").reset_index(drop=True)
+        return df_4h.tail(limit).reset_index(drop=True)
+
+    gran_map = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "6h": 21600, "1d": 86400}
+    gran = gran_map.get(timeframe, 900)
+    url = f"https://api.exchange.coinbase.com/products/{product_id}/candles"
+    resp = _HTTP_SESSION.get(url, params={"granularity": gran, "_": int(time.time() // 2)}, timeout=3)
+    resp.raise_for_status()
+    raw = resp.json()
+    if not isinstance(raw, list) or len(raw) == 0:
+        raise ValueError("Invalid Exchange API response")
+    records = []
+    for row in raw[:limit]:
+        records.append({
+            "time": int(row[0]),
+            "low": float(row[1]),
+            "high": float(row[2]),
+            "open": float(row[3]),
+            "close": float(row[4]),
+            "volume": float(row[5]),
+        })
+    df = pd.DataFrame(records).drop_duplicates(subset=["time"], keep="last").sort_values("time").reset_index(drop=True)
+    return df.tail(limit).reset_index(drop=True)
+
+
 def fetch_asset_candles(asset: str = "BTC", timeframe: str = "15m", limit: int = 300) -> pd.DataFrame:
     """Fetch candles for multi-assets with correct fallbacks and short TTL cache."""
     asset = asset.upper()
@@ -190,8 +236,9 @@ def fetch_asset_candles(asset: str = "BTC", timeframe: str = "15m", limit: int =
             ("Kraken", lambda: _fetch_kraken_asset(asset, tf, max(limit, 300))),
             ("Yahoo Finance", lambda: _fetch_yf_asset(asset, tf, max(limit, 300)))
         ]
-    elif asset in ["ETH", "SOL", "DOGE"]:
+    elif asset in ["SOL", "DOGE"]:
         fetchers = [
+            ("CB Exchange", lambda: _fetch_exchange_cb_asset(asset, tf, max(limit, 300))),
             ("Kraken", lambda: _fetch_kraken_asset(asset, tf, max(limit, 300))),
             ("Binance", lambda: _fetch_binance_asset(asset, tf, max(limit, 300))),
             ("Yahoo Finance", lambda: _fetch_yf_asset(asset, tf, max(limit, 300)))
@@ -199,19 +246,13 @@ def fetch_asset_candles(asset: str = "BTC", timeframe: str = "15m", limit: int =
     else:
         raise ValueError(f"Unknown asset {asset}")
 
-    last_err = None
-    for name, fetcher in fetchers:
-        try:
-            df = fetcher()
-            min_required = min(limit, 10)
-            if df is not None and len(df) >= min_required:
-                df["datetime"] = pd.to_datetime(df["time"], unit="s", utc=True)
-                with _asset_candles_lock:
-                    _asset_candles_cache[cache_key] = (now, df)
-                return df.tail(limit).copy().reset_index(drop=True)
-        except Exception as e:
-            last_err = e
-            continue
+    enforce_fresh = asset in ("SOL", "DOGE")
+    df, _provider, last_err = select_fresh_candles(fetchers, tf, limit, enforce_freshness=enforce_fresh)
+    if df is not None:
+        df["datetime"] = pd.to_datetime(df["time"], unit="s", utc=True)
+        with _asset_candles_lock:
+            _asset_candles_cache[cache_key] = (now, df)
+        return df.tail(limit).copy().reset_index(drop=True)
 
     with _asset_candles_lock:
         if cached and not cached[1].empty:
@@ -246,7 +287,58 @@ def get_asset_ticker(asset: str) -> dict:
 
     prec = 5 if asset == "DOGE" else 2
 
-    # Fast path 1: Binance.US 24hr ticker for ETH, SOL, DOGE
+    # Fast path 1 (P2-1): Kraken USD ticker FIRST (matches Kalshi CF Benchmarks USD settlement instead of Binance.US USDT)
+    kr_sym = TICKER_MAP.get(asset, {}).get("kraken")
+    if kr_sym:
+        try:
+            resp = _HTTP_SESSION.get("https://api.kraken.com/0/public/Ticker", params={"pair": kr_sym}, timeout=2.5)
+            if resp.status_code == 200:
+                r_json = (resp.json() or {}).get("result") or {}
+                pk = next(iter(r_json.keys()), None)
+                if pk:
+                    tk = r_json[pk]
+                    curr_p = float(tk["c"][0])
+                    if curr_p > 0:
+                        open_p = float(tk.get("o") or curr_p)
+                        chg = ((curr_p - open_p) / open_p * 100.0) if open_p else 0.0
+                        res = {
+                            "price": round(curr_p, prec),
+                            "change_24h": round(chg, 2),
+                            "high_24h": round(float(tk["h"][1]), prec),
+                            "low_24h": round(float(tk["l"][1]), prec),
+                            "volume_24h": round(float(tk["v"][1]), 2),
+                        }
+                        with _multi_ticker_lock:
+                            _multi_ticker_cache[asset] = {"timestamp": time.time(), "data": res}
+                        return res
+        except Exception:
+            pass
+
+    # Fast path 2: Coinbase USD ticker fallback
+    cb_sym = TICKER_MAP.get(asset, {}).get("coinbase")
+    if cb_sym:
+        try:
+            resp = _HTTP_SESSION.get(f"https://api.exchange.coinbase.com/products/{cb_sym}/stats", timeout=2.5)
+            if resp.status_code == 200:
+                d = resp.json() or {}
+                curr_p = float(d.get("last") or 0.0)
+                if curr_p > 0:
+                    open_p = float(d.get("open") or curr_p)
+                    chg = ((curr_p - open_p) / open_p * 100.0) if open_p else 0.0
+                    res = {
+                        "price": round(curr_p, prec),
+                        "change_24h": round(chg, 2),
+                        "high_24h": round(float(d.get("high") or curr_p), prec),
+                        "low_24h": round(float(d.get("low") or curr_p), prec),
+                        "volume_24h": round(float(d.get("volume") or 0.0), 2),
+                    }
+                    with _multi_ticker_lock:
+                        _multi_ticker_cache[asset] = {"timestamp": time.time(), "data": res}
+                    return res
+        except Exception:
+            pass
+
+    # Fallback 3: Binance.US 24hr ticker (USDT)
     bin_sym = TICKER_MAP.get(asset, {}).get("binance")
     if bin_sym:
         try:
@@ -267,30 +359,6 @@ def get_asset_ticker(asset: str) -> dict:
                     return res
         except Exception:
             pass
-
-    # Fast path 2: Kraken Ticker for GOLD (PAXGUSD) or crypto fallback
-    kr_sym = TICKER_MAP.get(asset, {}).get("kraken")
-    if kr_sym:
-        try:
-            resp = _HTTP_SESSION.get("https://api.kraken.com/0/public/Ticker", params={"pair": kr_sym}, timeout=2.5)
-            if resp.status_code == 200:
-                r_json = (resp.json() or {}).get("result") or {}
-                pk = next(iter(r_json.keys()), None)
-                if pk:
-                    tk = r_json[pk]
-                    curr_p = float(tk["c"][0])
-                    open_p = float(tk.get("o") or curr_p)
-                    chg = ((curr_p - open_p) / open_p * 100.0) if open_p else 0.0
-                    res = {
-                        "price": round(curr_p, prec),
-                        "change_24h": round(chg, 2),
-                        "high_24h": round(float(tk["h"][1]), prec),
-                        "low_24h": round(float(tk["l"][1]), prec),
-                        "volume_24h": round(float(tk["v"][1]), 2),
-                    }
-                    with _multi_ticker_lock:
-                        _multi_ticker_cache[asset] = {"timestamp": time.time(), "data": res}
-                    return res
         except Exception:
             pass
 
@@ -341,15 +409,24 @@ def get_asset_ticker(asset: str) -> dict:
     except Exception as e:
         logger.debug(f"[MultiAssetFetcher] Asset {asset} candles unavailable: {e}")
 
-    res = {"price": 0.50, "change_24h": 0, "high_24h": 0, "low_24h": 0, "volume_24h": 0}
     with _multi_ticker_lock:
-        _multi_ticker_cache[asset] = {"timestamp": time.time(), "data": res}
-    return res
+        cached_entry = _multi_ticker_cache.get(asset)
+        if cached_entry and isinstance(cached_entry.get("data"), dict):
+            cached_data = cached_entry["data"]
+            cached_price = float(cached_data.get("price") or 0.0)
+            if cached_price > 0.0 and cached_price != 0.50:
+                logger.warning(
+                    f"[MultiAssetFetcher] Live feeds failed for {asset}; returning last known valid cached ticker (price={cached_price})"
+                )
+                return cached_data
+
+    logger.error(f"[MultiAssetFetcher] Market data unavailable for {asset} and no prior valid cached price exists.")
+    raise RuntimeError(f"Market data unavailable for {asset}")
 
 
 def is_market_open(asset: str) -> bool:
     asset = asset.upper()
-    if asset in ["BTC", "ETH", "SOL", "DOGE"]:
+    if asset in ["BTC", "SOL", "DOGE"]:
         return True
     now = datetime.now(pytz.timezone("America/New_York"))
     if asset == "NDQ":
@@ -375,3 +452,8 @@ def is_market_open(asset: str) -> bool:
             return False
         return True
     return True
+
+
+# Alias for callers importing get_multi_asset_ticker
+get_multi_asset_ticker = get_asset_ticker
+

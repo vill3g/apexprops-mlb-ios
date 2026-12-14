@@ -1,0 +1,60 @@
+2501: 
+2502:                 b_open = float(b_curr.get("open", 0) or 0.0)
+2503: 
+2504: 
+2505: 
+2506:                 b_close = float(b_curr.get("close", 0) or 0.0)
+2507: 
+2508: 
+2509: 
+2510:                 b_imp_pct = ((b_close - b_open) / b_open * 100.0) if b_open > 0 else 0.0
+2511: 
+2512: 
+2513: 
+2514:                 # Retrieve BTC 1H Macro Trend Confluence for cross-asset gate
+2515:                 b_macro_1h = "NEUTRAL"
+2516:                 try:
+2517:                     from backend.btc.intelligence_enhancer import compute_multitimeframe_trend_vector
+2518:                     mtf_b = compute_multitimeframe_trend_vector(None, "BTC")
+2519:                     b_macro_1h = str(mtf_b.get("trend_1h_macro") or mtf_b.get("htf_alignment") or "NEUTRAL").upper()
+2520:                 except Exception:
+2521:                     pass
+2522: 
+2523:                 btc_lead = {
+2524: 
+2525: 
+2526: 
+2527:                     "applicable": True,
+2528: 
+2529: 
+2530: 
+2531:                     "btc_current_15m_open": round(b_open, 2),
+2532: 
+2533: 
+2534: 
+2535:                     "btc_current_spot": round(b_close, 2),
+2536: 
+2537: 
+2538: 
+2539:                     "btc_15m_impulse_pct": round(b_imp_pct, 4),
+2540: 
+2541:                     "btc_1h_macro_trend": b_macro_1h,
+2542: 
+2543: 
+2544: 
+2545:                     "btc_macro_regime": (
+2546: 
+2547: 
+2548: 
+2549:                         "STRONG_BTC_TAILWIND_UP"
+2550: 
+2551: 
+2552: 
+2553:                         if b_imp_pct >= 0.18
+2554: 
+2555: 
+2556: 
+2557:                         else "STRONG_BTC_HEADWIND_DOWN"
+2558: 
+2559: 
+2560: 

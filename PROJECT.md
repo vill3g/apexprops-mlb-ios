@@ -1,93 +1,74 @@
-# Project: ShadowTrader AI Trading Engine Upgrade (PPO Transformer + Voting Ensemble)
+# Project: Kalshi Sports Universe Production Hardening & Institutional Audit
 
 ## Architecture
-- **Reinforcement Learning Engine (`backend/btc/rl_agent.py`)**:
-  - Upgraded from Dueling Double DQN / LSTM to Proximal Policy Optimization (PPO) Actor-Critic.
-  - Backbone: 2-layer Pre-LN PyTorch `nn.TransformerEncoder` ($d_{\text{model}}=64$, $n_{\text{head}}=4$, SiLU) with time-series positional encoding on 25 sequence features (5 lags $\times$ 5 indicators) fused with 41 static features.
-  - Continuous Action Space ($\mathbb{R}^3$): Directional conviction ($a_{\text{dir}} \in [-1, 1]$), dynamic order sizing ($a_{\text{size}} \in [0, 1] \implies N_{\text{contracts}}$), and target limit price ($a_{\text{price}} \in [0.01, 0.99]$).
-  - Critic Head: State value estimator $V(s) \in \mathbb{R}$.
-  - Loss Function: PPO clipped surrogate objective ($L^{\text{CLIP}}$), critic MSE loss ($L^{\text{VF}}$), entropy bonus ($S[\pi]$), and GAE-$\lambda$ advantage estimation.
-  - Backward Compatibility: Adapters for `select_action(state)` $\rightarrow \{0, 1, 2\}$, `q_values(state)` pseudo-Q values, `policy_net`, `target_net`, `epsilon`, `memory`, and safe checkpoint loading migration.
-
-- **Classical ML Engine (`backend/btc/ml_ensemble.py`, `ml_engine.py`)**:
-  - Upgraded to a unified `VotingEnsemble` simultaneously training and evaluating `XGBoost`, `LightGBM`, and `CatBoost` models (with fallback shims for environment resilience).
-  - Consensus Engine: Evaluates directional agreement ratio (unanimous 3/3 = 1.0 vs majority 2/3 = 0.67) and dispersion spread across all 3 models.
-  - Kelly Criterion Position Sizing: Closed-form binary contract formula $f^* = \frac{p - C}{1.0 - C}$ where $C = P_{\text{eff}} + \text{TakerFee}$.
-  - Consensus Amplification: Unanimous agreement triggers Half-Kelly ($\lambda = 0.50$, doubling allocation vs majority at $\lambda = 0.25$), bounded by a 15% single-trade bankroll cap and daily risk limits.
-  - Backward Compatibility: `GodTierEnsemble = VotingEnsemble` alias and backward-compatible prediction methods.
-
-- **Execution & Integration Engine (`backend/worker.py`, `saas_broadcaster.py`, `executor.py`, `contract_eval.py`)**:
-  - Live and paper trading execution loops consume PPO continuous action outputs (`target_limit_price`, `dynamic_contracts`) and ML consensus Kelly sizing.
-  - 1D 66-feature tensor dimension safety across all callers (`shadow_executor.py`, `contract_eval.py`).
-  - Zero regressions to existing trading styles (SNIPER, CAPITAL_GUARD, AUTO, etc.), user configs, and manual trading routes.
-
----
+- **API & Route Layer**: `backend/routes/engine_sports.py` provides REST endpoints for sports gameboard, ladders (Standard, Speedrun, Rollover 90), alternate leg swapping, daily singles, shadow income harvest, and Kalshi execution.
+- **Engine Layer**: `backend/sports_engine/` houses core computational and arbitration engines:
+  - `gemini_sports_arbiter.py`: Dual-key rotation pool (`SPORTS_GEMINI_SHADOW_KEY`) at 20 calls/key/day = 40 total/day with Gemini 3.6 Flash, caching, rate limiting, and candidate vetting.
+  - `ladder_picker.py` & `ladder_executor.py`: Multi-step compounding parlay roadmap generation, candidate vetting, and auto-deployment.
+  - `singles_executor.py` & `daily_singles_manager.py`: Autonomous single-leg order execution and settlement.
+  - `shadow_income_ranker.py`: Risk-adjusted high-probability yield harvesting.
+  - `gameboard_service.py` & `espn_client.py`: Real-time odds, matchups, and live gameboard generation.
+- **Frontend Layer**: `static/saas_dashboard.html`, `static/js/sports-open-bar.js`, unified parlay gameboard cards, step roadmap, and alternate leg candidate swap modals with smooth scrolling containment.
+- **Data Persistence**: `sports_data.db` (SQLite WAL mode) for ladders, steps, singles, and quota persistence.
+- **Test Infrastructure**: `tests/` directory with pytest test runners.
 
 ## Feature Inventory
-| # | Feature | Description | Milestone | Source |
-|---|---------|-------------|-----------|--------|
-| 1 | PPO Actor-Critic Transformer Architecture | Replace LSTM with `nn.TransformerEncoder` ($d_{\text{model}}=64$, $n_{\text{head}}=4$, positional encodings) on sequence features fused with static features | M1 | Explorer 1 |
-| 2 | Continuous Action Space Heads | Actor heads for directional conviction ($a_{\text{dir}}$), dynamic order sizing ($a_{\text{size}}$), and target limit price ($a_{\text{price}}$) | M1 | Explorer 1 |
-| 3 | PPO Loss & GAE Rollout Buffer | Clipped surrogate policy loss, value MSE loss, entropy bonus, and Generalized Advantage Estimation (GAE) | M1 | Explorer 1 |
-| 4 | RL Backward Compatibility Layer | Adapters for `select_action`, `q_values`, `evaluate_contract`, `policy_net`, `epsilon`, `memory`, and safe checkpoint migration | M1 | Explorer 1 |
-| 5 | Environment Dependencies & Shims | Update `requirements.txt` with `lightgbm` and `catboost`, install libraries, and provide graceful import fallback shims | M2 | Explorer 2 |
-| 6 | Unified Voting Classifier Ensemble | `VotingEnsemble` training and predicting simultaneously across XGBoost, LightGBM, and CatBoost | M2 | Explorer 2 |
-| 7 | Multi-Model Consensus Engine | Calculate prediction consensus, directional agreement ratio (3/3 vs 2/3), and probability dispersion | M2 | Explorer 2 |
-| 8 | Kelly Criterion Consensus Sizing | Binary contract formula $f^* = (p - C) / (1 - C)$ with consensus amplification ($\lambda = 0.50$ on unanimity vs $\lambda = 0.25$ on majority) | M2 | Explorer 2 |
-| 9 | ML Backward Compatibility Layer | Maintain `GodTierEnsemble` alias, SHAP reasoning compatibility, and seamless integration with `MLEngine` & `DualMLEngine` | M2 | Explorer 2 |
-| 10 | Contract Evaluator Integration | Wire PPO continuous outputs and ML consensus Kelly sizing into `contract_eval.py` with 66-dim tensor shape safety | M3 | Explorer 3 |
-| 11 | Execution Paths (Live & Paper) Integration | Connect dynamic contract sizing and target limit pricing into `saas_broadcaster.py`, `executor.py`, and `shadow_executor.py` | M3 | Explorer 3 |
-| 12 | Zero-Regression & Config Safety | Ensure SQLite user configs, trading styles (AUTO, SNIPER, etc.), and manual 1-click execution remain completely unaffected | M3 | Explorer 3 |
-| 13 | E2E Opaque-Box Test Suite | Comprehensive test suite covering Tiers 1-4 (PPO Transformer, Voting Ensemble, Kelly sizing, and Paper Trading cycles) | E2E Track | Explorer 3 |
-| 14 | Adversarial Hardening & Forensic Audit | Stress testing, edge cases, zero-latency book walking, and forensic integrity verification | Final Milestone | All |
-
----
+Every feature identified during the survey phase is mapped to a milestone below:
+| # | Feature / Area | Description | Milestone | Source |
+|---|----------------|-------------|-----------|--------|
+| 1 | Gemini Key Rotation & Cache Quota | Fix quota burn before cache hit in `audit_shadow_income_harvest` (`gemini_sports_arbiter.py`) | M1 | Survey (Exp 1 & 2) |
+| 2 | Gemini Quota Persistence & 429 Failover | Persist daily call counts in SQLite and failover to key 2 on HTTP 429 quota exhaustion | M1 | Survey (Exp 2 & 3) |
+| 3 | Rollover 90 Arbiter Integration | Fix key routing bug where `is_sports_claude_available()` defaults to `"STANDARD"` in `ladder_picker.py` | M1 | Survey (Exp 2) |
+| 4 | Daily Singles Execution Status Check | Fix status string check (`res.get("status") == "success"` vs `"ok"`) in `singles_executor.py` | M1 | Survey (Exp 2) |
+| 5 | Engine Corridor Consistency | Align price corridor bounds (0.70 - 0.77 vs 0.70 - 0.75) across `ladder_executor.py` and step loaders | M1 | Survey (Exp 1 & 2) |
+| 6 | Information Leak & Auth Fallback | Remove hardcoded `uid = ... or 7` in `engine_sports.py` to prevent unauthorized account data exposure | M2 | Survey (Exp 1) |
+| 7 | Route Corridor Consistency | Align candidate endpoint filter with step loader staleness checks (`engine_sports.py:4748` vs `4119`) | M2 | Survey (Exp 1) |
+| 8 | POST Body Parameter Shadowing | Fix query param default overriding POST body `ladder_type` in start/deploy/reset/toggle routes | M2 | Survey (Exp 1) |
+| 9 | Duplicate Leg Validation in Swap | Prevent swapping in a leg whose ticker already exists in the active parlay step | M2 | Survey (Exp 1) |
+| 10 | State Mutation Method Hardening | Prevent unintended live/paper order execution via HTTP GET on predict/execute/combo routes | M2 | Survey (Exp 1) |
+| 11 | Frontend Swap Modal API & Auth | Add `API_BASE_URL`, `Authorization`, and `user_id` to `/candidates` and `/swap_leg` in `saas_dashboard.html` | M3 | Survey (Exp 1 & 3) |
+| 12 | Frontend Swap Modal State & Loading | Fix loading text reset on open, fix `loadSportsLadder` signature call, escape quotes in `esc()` | M3 | Survey (Exp 3) |
+| 13 | Frontend Shadow Income Auth | Add `Authorization: Bearer <token>` to Shadow Income toggle, execute, and daily calls | M3 | Survey (Exp 3) |
+| 14 | Frontend DOM & Preview Contract | Fix placeholder text and formula compounding badge to align with UI expectations | M3 | Survey (Exp 3) |
+| 15 | Existing Sports Test Suite Fixes | Fix `test_sports_ladder_ui_sync.py`, `test_sports_ladder_execution.py:318`, and `test_daily_singles.py` socket hang | M4 | Survey (Exp 1 & 3) |
+| 16 | Targeted E2E Sports Tests | Create comprehensive tests for Rollover 90, Leg Swap endpoints, and Dual Gemini Key Rotation | M4 | Survey (Exp 1, 2, 3) |
+| 17 | Institutional Evaluation & Report | Generate `sports_universe_grade_report.md` evaluating stability, latency, accuracy, UX, and risk controls | M5 | User Request R3 |
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M1 | PPO Transformer RL Architecture (R1) | Features 1-4: `backend/btc/rl_agent.py`, `train_rl_full.py`, `calibrate_rl.py` | None | DONE |
-| M2 | ML Voting Classifier Ensemble & Kelly Sizing (R2) | Features 5-9: `requirements.txt`, `backend/btc/ml_ensemble.py`, `ml_engine.py`, `fees.py` | None | DONE |
-| M3 | Execution Paths Integration & Regression Hardening (R3) | Features 10-12: `contract_eval.py`, `shadow_executor.py`, `saas_broadcaster.py`, `executor.py` | M1, M2 | DONE |
-| E2E | E2E Testing Suite Track | Feature 13: Test harness, Tiers 1-4 opaque-box tests, `TEST_READY.md` | Independent | DONE |
-| M4 | Final Milestone: 100% Test Pass & Adversarial Hardening | Feature 14: Tier 5 adversarial verification, forensic integrity audit | M1, M2, M3, E2E | DONE |
-
----
+| M1 | Sports Engines & Gemini Quota Hardening | Fix cache quota burn, persist quota in SQLite, implement 429 failover, fix Rollover 90 bypass & singles status | none | PLANNED |
+| M2 | Backend Routes & Security Hardening | Eliminate User 7 fallback, fix corridor bounds, fix POST body shadowing, validate duplicate legs | none | PLANNED |
+| M3 | Frontend Dashboard Integration Hardening | Fix leg swap modal fetch/auth/payload, modal loading reset, formula badges, shadow income auth | M1, M2 | PLANNED |
+| M4 | Test Suite Remediation & Targeted E2E Suite | Fix existing test failures/hangs and implement comprehensive tests for Rollover 90, Swap, and Gemini Quota | M1, M2, M3 | PLANNED |
+| M5 | Institutional Evaluation & Grade Report | Evaluate stability, latency, accuracy, UX, risk controls; generate `sports_universe_grade_report.md` | M1, M2, M3, M4 | PLANNED |
 
 ## Interface Contracts
+### `gemini_sports_arbiter` ↔ `ShadowIncomeRanker` / `LadderPicker`
+- `audit_shadow_income_harvest(candidate_picks: List[Dict]) -> List[Dict]`:
+  - Must check `_AUDIT_CACHE` BEFORE acquiring key or incrementing quota tracker.
+  - Quota tracker persists daily call counts by key hash in SQLite table `sports_gemini_quota_tracker`.
+  - Max calls per key per day: 20 calls/key/day (40 total/day for dual pool).
+  - On HTTP 429 or quota limit, must rotate to secondary key in pool before failing over to cache.
+- `is_sports_ai_available(strategy_tab: str = "STANDARD") -> bool`:
+  - Recognizes `"STANDARD"`, `"ROLLOVER_90"`, `"SHADOW_INCOME"`, and `"SPEEDRUN_3H"`.
 
-### RL Agent Contract (`backend/btc/rl_agent.py`)
-- `evaluate_contract(state, kalshi_market)`:
-  - Input: `state` (66-dim list/1D tensor), `kalshi_market` (dict).
-  - Output: `dict` containing `p_model` (float), `action` (int: 0, 1, 2), `action_name` (str), `target_limit_price` (float $\in [0.01, 0.99]$), `dynamic_sizing_factor` (float $\in [0.0, 1.0]$), `dynamic_contracts` (int $\ge 1$), `v_state` (float).
-- `select_action(state)`: Returns `int` in `{0, 1, 2}`.
-- `q_values(state)`: Returns `np.ndarray` of shape `(3,)` preserving directional calibration slope.
-
-### ML Ensemble Contract (`backend/btc/ml_ensemble.py`)
-- `predict_consensus(X)`:
-  - Input: feature vector or array of shape `(n_samples, n_features)` or `(n_features,)`.
-  - Output: `dict` containing:
-    - `p_ensemble`: float $\in [0, 1]$
-    - `individual_probs`: `{"xgb": float, "lgb": float, "cb": float}`
-    - `agreement_ratio`: float $\in [0.0, 1.0]$ (1.0 = unanimous 3/3, 0.67 = majority 2/3)
-    - `is_unanimous`: bool
-    - `consensus_direction`: str (`"YES"`, `"NO"`, or `"NEUTRAL"`)
-- `calculate_kelly_wager(p_win, ask_price, bankroll, is_unanimous)`:
-  - Input: `p_win` (float), `ask_price` (float), `bankroll` (float), `is_unanimous` (bool).
-  - Output: `dict` with `f_star` (float), `kelly_fraction` (float: 0.50 on unanimity, 0.25 on majority), `allocated_dollars` (float), `recommended_contracts` (int).
-
----
+### Frontend `saas_dashboard.html` ↔ Backend `/api/engine/sports/*`
+- `GET /api/engine/sports/ladder/candidates`:
+  - Query params: `step_number`, `ladder_type`, `current_ticker`, `user_id`.
+  - Headers: `Authorization: Bearer <token>`.
+  - Corridor filtering: Matches step loader staleness corridor `[0.70, 0.77]`.
+- `POST /api/engine/sports/ladder/swap_leg`:
+  - Body: `{"step_number": int, "old_ticker": str, "new_leg": dict, "ladder_type": str, "user_id": int}`.
+  - Headers: `Authorization: Bearer <token>`, `Content-Type: application/json`.
+  - Return: `{"status": "ok", "message": "Leg swapped successfully", "step": dict}`.
 
 ## Code Layout
-- RL Architecture: `backend/btc/rl_agent.py`, `backend/btc/train_rl_full.py`, `backend/scripts/calibrate_rl.py`
-- ML Ensemble: `backend/btc/ml_ensemble.py`, `backend/btc/ml_engine.py`, `backend/btc/fees.py`, `requirements.txt`
-- Execution & Integration:
-  - `backend/btc/analyzer/contract_eval.py`: Forecast evaluation router
-  - `backend/btc/shadow_executor.py`: RL shadow trading sandbox
-  - `backend/btc/auto_executor/saas_broadcaster.py`: Multi-tenant live/paper execution engine
-  - `backend/btc/auto_executor/executor.py`: Primary auto-executor loop
-  - `backend/worker.py`: Background worker daemon
-- Testing:
-  - `tests/test_ppo_transformer.py`: RL PPO Transformer tests (Tier 1-2)
-  - `tests/test_voting_ensemble_kelly.py`: ML Voting Classifier & Kelly tests (Tier 1-2)
-  - `tests/test_m3_m4_model_integration.py`: End-to-end integration & paper trading tests (Tier 3-4)
+- `backend/sports_engine/gemini_sports_arbiter.py`: Quota tracker, dual-key pool, model rotation, cache checking.
+- `backend/sports_engine/ladder_picker.py`: Roadmap generation, candidate selection, Rollover 90 arbiter calls.
+- `backend/sports_engine/ladder_executor.py`: Execution state machine, corridor bounds, stale leg validation.
+- `backend/sports_engine/singles_executor.py`: Single leg order routing and status verification.
+- `backend/routes/engine_sports.py`: Sports API route endpoints, parameter parsing, authorization, corridor checks.
+- `static/saas_dashboard.html`: Frontend dashboard, leg swap modals, DOM data binding, CSS styling.
+- `tests/`: Existing test files and new targeted sports universe test suites.
+- `sports_universe_grade_report.md`: Institutional grade report deliverable at project root.

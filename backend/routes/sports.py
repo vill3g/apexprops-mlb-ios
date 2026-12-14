@@ -2,7 +2,7 @@ import logging
 import os
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
@@ -338,6 +338,11 @@ def get_nba_props_endpoint():
     }
 
 @router.get("/api/nba/simulate")
-def get_nba_simulate(home_team: str, away_team: str, simulations: int = 1000):
+def get_nba_simulate(
+    home_team: str,
+    away_team: str,
+    simulations: int = Query(1000, ge=1, le=5000),
+):
+    simulations = max(1, min(int(simulations), 5000))
     res = nba_model.simulate_nba(home_team, away_team, simulations)
     return res

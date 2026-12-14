@@ -1,5 +1,5 @@
 {
-  "enabled": false,
+  "enabled": true,
   "mode": "PAPER",
   "min_conviction": "GRADE B SETUP",
   "max_contracts": 1,
@@ -7,5 +7,24 @@
   "broadcast_trades": true,
   "max_daily_risk": 25.0,
   "max_daily_trades": 10,
-  "ai_settings": {}
+  "ai_settings": {
+    "dynamicStopLoss": false,
+    "dynamic_stop_loss": false,
+    "stopLossMoveDollars": 999999,
+    "trailing_stop_enabled": false,
+    "trailingStopEnabled": false,
+    "takeProfitEnabled": false,
+    "take_profit_enabled": false,
+    "dryRun": true,
+    "ignorePass": false,
+    "stopLossMaxMinutes": 8.0,
+    "positionReversal": true,
+    "reversalMaxPriceCents": 65.0,
+    "reversalMinMinutesLeft": 6.0,
+    "reversalMinConfidence": 75.0,
+    "slippageBufferDollars": 0.04,
+    "oneShotAiStartTrade": false,
+    "useKellyCriterion": false,
+    "use_kelly_criterion": false
+  }
 }

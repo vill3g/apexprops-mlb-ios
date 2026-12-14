@@ -1,0 +1,107 @@
+{
+  "calibrator": {
+    "method": "isotonic",
+    "blocks": [
+      [
+        0.476,
+        0.0,
+        1
+      ],
+      [
+        0.5,
+        0.375,
+        8
+      ],
+      [
+        0.596,
+        0.5,
+        20
+      ],
+      [
+        0.6227,
+        0.5823,
+        79
+      ],
+      [
+        0.64,
+        0.5833,
+        24
+      ],
+      [
+        0.76,
+        0.6022,
+        93
+      ],
+      [
+        0.8748,
+        0.6579,
+        38
+      ],
+      [
+        0.9423,
+        0.8333,
+        6
+      ]
+    ],
+    "n": 269,
+    "brier_raw": 0.2525,
+    "brier_calibrated": 0.2369
+  },
+  "tier_health": {
+    "RL_DQN": {
+      "recent_n": 8,
+      "recent_win_pct": 87.5,
+      "recent_ev_c": 11.0,
+      "mute": false
+    },
+    "BLEND": {
+      "recent_n": 12,
+      "recent_win_pct": 25.0,
+      "recent_ev_c": -25.75,
+      "mute": true
+    },
+    "AUTO": {
+      "recent_n": 20,
+      "recent_win_pct": 65.0,
+      "recent_ev_c": 9.96,
+      "mute": false
+    },
+    "CHART_ONLY": {
+      "recent_n": 20,
+      "recent_win_pct": 55.0,
+      "recent_ev_c": -2.35,
+      "mute": false
+    },
+    "MANUAL": {
+      "recent_n": 11,
+      "recent_win_pct": 72.7,
+      "recent_ev_c": 10.77,
+      "mute": false
+    },
+    "GEMINI_REASONING": {
+      "recent_n": 20,
+      "recent_win_pct": 55.0,
+      "recent_ev_c": 0.6,
+      "mute": false
+    },
+    "7F_FLIP": {
+      "recent_n": 13,
+      "recent_win_pct": 61.5,
+      "recent_ev_c": 0.08,
+      "mute": false
+    },
+    "T3": {
+      "recent_n": 2,
+      "recent_win_pct": 100.0,
+      "recent_ev_c": 32.0,
+      "mute": false
+    },
+    "T4": {
+      "recent_n": 2,
+      "recent_win_pct": 50.0,
+      "recent_ev_c": -16.5,
+      "mute": false
+    }
+  },
+  "n_settled": 282
+}

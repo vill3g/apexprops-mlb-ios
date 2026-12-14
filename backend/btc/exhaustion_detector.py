@@ -11,6 +11,7 @@ Computes:
 """
 
 import logging
+import math
 from typing import Any, Dict, Optional
 import numpy as np
 
@@ -41,20 +42,30 @@ def compute_exhaustion_metrics(df_ind: Any, spot: float, strike: float) -> Dict[
         prev = df_ind.iloc[-2]
         prev2 = df_ind.iloc[-3]
 
-        c = float(curr.get("close", spot) or spot)
-        rsi_curr = float(curr.get("rsi", 50.0) or 50.0)
-        rsi_prev = float(prev.get("rsi", 50.0) or 50.0)
-        rsi_prev2 = float(prev2.get("rsi", 50.0) or 50.0)
+        def _s(val: Any, default: float = 0.0) -> float:
+            if val is None:
+                return default
+            try:
+                f = float(val)
+                return default if (math.isnan(f) or math.isinf(f)) else f
+            except (ValueError, TypeError):
+                return default
 
-        bb_b = float(curr.get("bb_pct_b", 0.5) or 0.5)
-        vwap = float(curr.get("vwap", c) or c)
-        atr = float(curr.get("atr", 0.0) or 0.0)
+        c = _s(curr.get("close", spot), spot)
+        rsi_curr = _s(curr.get("rsi", 50.0), 50.0)
+        rsi_prev = _s(prev.get("rsi", 50.0), 50.0)
+        rsi_prev2 = _s(prev2.get("rsi", 50.0), 50.0)
+
+        bb_b = _s(curr.get("bb_pct_b", 0.5), 0.5)
+        raw_vwap = _s(curr.get("vwap", c), c)
+        vwap = raw_vwap if raw_vwap > 0 else c
+        atr = _s(curr.get("atr", 0.0), 0.0)
 
         # 1. VWAP Sigma-Distance Calculation
         # Use rolling standard deviation of price or ATR as proxy for sigma
         std = 0.0
         if "close" in df_ind.columns and len(df_ind) >= 20:
-            std = float(df_ind["close"].tail(20).std() or 0.0)
+            std = _s(df_ind["close"].tail(20).std(), 0.0)
         if std <= 0.0:
             std = atr if atr > 0 else (c * 0.003)
 
@@ -63,8 +74,8 @@ def compute_exhaustion_metrics(df_ind: Any, spot: float, strike: float) -> Dict[
         is_stretched = abs(vwap_sigma) >= 2.2
 
         # 2. RSI Divergence Detection (Over last 3 bars)
-        c_prev = float(prev.get("close", c) or c)
-        c_prev2 = float(prev2.get("close", c_prev) or c_prev)
+        c_prev = _s(prev.get("close", c), c)
+        c_prev2 = _s(prev2.get("close", c_prev), c_prev)
 
         rsi_div = "NONE"
         # Bearish Divergence: Price makes higher high while RSI makes lower high
@@ -86,9 +97,9 @@ def compute_exhaustion_metrics(df_ind: Any, spot: float, strike: float) -> Dict[
             bb_status = "LOWER_BAND_EXTREME"
 
         # 4. Rejection Wick Analysis (Current & Previous 15m candle)
-        h = float(curr.get("high", c) or c)
-        l = float(curr.get("low", c) or c)
-        o = float(curr.get("open", c) or c)
+        h = _s(curr.get("high", c), c)
+        l = _s(curr.get("low", c), c)
+        o = _s(curr.get("open", c), c)
         candle_range = max(h - l, 1e-9)
         upper_wick = (h - max(o, c)) / candle_range
         lower_wick = (min(o, c) - l) / candle_range
@@ -103,9 +114,9 @@ def compute_exhaustion_metrics(df_ind: Any, spot: float, strike: float) -> Dict[
         severity = "NEUTRAL"
         actionable_guard = "CLEAR"
 
-        adx = float(curr.get("adx", 20.0) or 20.0)
-        ema9 = float(curr.get("ema_9", 0.0) or 0.0)
-        ema21 = float(curr.get("ema_21", 0.0) or 0.0)
+        adx = _s(curr.get("adx", 20.0), 20.0)
+        ema9 = _s(curr.get("ema_9", 0.0), 0.0)
+        ema21 = _s(curr.get("ema_21", 0.0), 0.0)
         has_explosive_trend = (adx >= 28.0 and ema9 > ema21)
 
         if (rsi_curr >= 70.0 and bb_b >= 0.88) or (vwap_sigma >= 2.5 and rsi_curr >= 66.0):

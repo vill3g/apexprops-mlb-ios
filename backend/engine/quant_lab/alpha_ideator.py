@@ -82,7 +82,7 @@ class AlphaIdeator:
         is_sports = self._is_sports(asset)
 
         if is_sports:
-            prompt = f"""You are a Senior Quantitative Sports Trading Strategist developing algorithmic prediction models for {asset} on Kalshi binary markets.
+            prompt = f"""You are an academic quantitative sports data researcher formulating statistical market hypothesis models for {asset}.
 Return ONLY a valid JSON object defining an innovative, robust sports trading hypothesis.
 
 CRITICAL: DO NOT repeat any of the following failed sports strategies recorded in our Strategy Graveyard:
@@ -123,9 +123,9 @@ Required JSON structure:
 """
         else:
             # Asset-specific benchmark thresholds for realistic prompt guidance
-            atr_ref = "100 to 300 on BTC, 5 to 20 on ETH, 0.10 to 0.60 on SOL, 0.0001 to 0.0005 on DOGE, 0.0002 to 0.0008 on EURUSD"
-            cvd_ref = "-50 to +50 on BTC, -500 to +500 on ETH, -5000 to +5000 on SOL, -5000000 to +5000000 on DOGE"
-            prompt = f"""You are a Senior Quantitative Researcher developing binary prediction strategies for {asset} ({target_interval} contracts).
+            atr_ref = "100 to 300 on BTC, 0.10 to 0.60 on SOL, 0.0001 to 0.0005 on DOGE, 0.0002 to 0.0008 on EURUSD"
+            cvd_ref = "-50 to +50 on BTC, -5000 to +5000 on SOL, -5000000 to +5000000 on DOGE"
+            prompt = f"""You are an academic quantitative data researcher formulating statistical hypothesis models for {asset} ({target_interval} contracts).
 Return ONLY a valid JSON object defining an innovative, robust trading hypothesis.
 
 CRITICAL: DO NOT repeat any of the following failed strategies recorded in our Strategy Graveyard:
@@ -206,7 +206,7 @@ Required JSON structure:
                         for c in conds:
                             ind = str(c.get("indicator", "")).lower()
                             thresh = c.get("threshold")
-                            if ind == "cvd" and asset.upper() in ("SOL", "DOGE", "ETH"):
+                            if ind == "cvd" and asset.upper() in ("SOL", "DOGE"):
                                 # CVD baselines drift deeply negative on altcoins; remove or soften
                                 continue
                             if ind in ("ema_fast", "ema_slow", "ema_trend") and isinstance(thresh, (int, float)):
@@ -229,8 +229,6 @@ Required JSON structure:
                                     f_t = float(thresh)
                                     if asset.upper() == "BTC" and f_t > 300.0:
                                         c["threshold"] = 150.0
-                                    elif asset.upper() == "ETH" and f_t > 30.0:
-                                        c["threshold"] = 10.0
                                     elif asset.upper() in ("SOL", "GOLD") and f_t > 2.0:
                                         c["threshold"] = 0.25
                                     elif asset.upper() in ("DOGE", "EURUSD", "GBPUSD", "AUDUSD", "USDJPY") and f_t > 0.01:
@@ -500,8 +498,6 @@ Required JSON structure:
         # Financial Universe Strategy Archetypes: calibrate scale per asset
         if asset == "BTC":
             atr_min = 25.0
-        elif asset == "ETH":
-            atr_min = 2.0
         elif asset == "SOL":
             atr_min = 0.05
         elif asset == "DOGE":

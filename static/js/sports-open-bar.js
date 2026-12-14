@@ -7,30 +7,67 @@
  * over the picks, with its TP / Close buttons, so open trades are one tap away
  * wherever you are in the list.
  *
- * It only reads what the panel already shows (count and total P&L) and toggles
- * a body class; it never renders trades itself. CSS (mobile-polish.css) hides the bar and
- * leaves the panel alone on desktop and outside the Sports universe.
+ * It reads open trades count and total live PnL directly from window.lastDashboardStats
+ * with a fallback to scanning the rendered #activePositionHud panel, ensuring live mark-to-market
+ * PnL is always reflected smoothly in real time.
  */
 (function () {
   'use strict';
 
   var bar = null;
   var scrim = null;
+  var lastToggleTs = 0;
+  var lastInSports = false;
 
-  // Read the open-trade count and total P&L straight from the rendered panel, so
-  // the bar can never disagree with it (the panel already applies the sports filter).
+  // Read the open-trade count and total P&L straight from window.lastDashboardStats or the panel
   function readPanel() {
-    var hud = document.getElementById('activePositionHud');
     var out = { count: 0, total: 0 };
+
+    // Primary source: real-time dashboard stats object
+    if (window.lastDashboardStats && Array.isArray(window.lastDashboardStats.recent_trades)) {
+      var s = window.lastDashboardStats;
+      var activeMode = String(s.sports_trading_mode || s.trading_mode || window.currentMode || 'PAPER').toUpperCase();
+      var isSportFn = window.__isSportTrade || function (t) {
+        var tk = String(t.ticker || '').toUpperCase();
+        var st = String(t.trading_style || '').toUpperCase();
+        return st.includes('SPORTS') || st.includes('COMBO') || tk.startsWith('KX') || tk.startsWith('KALSHI-');
+      };
+      var isInvFn = window.__isInvestmentTrade || function () { return false; };
+
+      var openTrades = s.recent_trades
+        .filter(function (t) { return String(t.status || '').toUpperCase() === 'OPEN'; })
+        .filter(function (t) { return String(t.mode || 'PAPER').toUpperCase() === activeMode; })
+        .filter(function (t) { return isSportFn(t) && !isInvFn(t); });
+
+      if (openTrades.length > 0) {
+        out.count = openTrades.length;
+        var sumPnl = 0;
+        openTrades.forEach(function (t) {
+          // Strictly use mark-to-market live_pnl delta, never fallback to potential payout profit
+          var p = (t.live_pnl !== undefined && t.live_pnl !== null)
+            ? Number(t.live_pnl)
+            : 0;
+          if (isNaN(p)) p = 0;
+          sumPnl += p;
+        });
+        out.total = sumPnl;
+        return out;
+      }
+    }
+
+    // Secondary fallback: scrape from the rendered #activePositionHud DOM
+    var hud = document.getElementById('activePositionHud');
     if (!hud) return out;
     out.count = hud.querySelectorAll('button[onclick*="closeTrade("]').length;
     var spans = hud.querySelectorAll('span');
     for (var i = 0; i < spans.length; i++) {
-      if (/total\s*pnl/i.test(spans[i].textContent) && spans[i].nextElementSibling) {
+      if (/total\s*pnl|net\s*pnl/i.test(spans[i].textContent) && spans[i].nextElementSibling) {
         var txt = spans[i].nextElementSibling.textContent.trim();
         var v = parseFloat(txt.replace(/[^0-9.]/g, ''));
-        if (!isNaN(v)) out.total = (txt.charAt(0) === '-' ? -1 : 1) * v;
-        break;
+        if (!isNaN(v)) {
+          out.total = (txt.charAt(0) === '-' ? -1 : 1) * v;
+          break;
+        }
       }
     }
     return out;
@@ -45,9 +82,6 @@
   }
 
   function close() {
-    // Only touch the DOM when something changes: rewriting body.class (even to the
-    // same value) fires the MutationObserver below, which calls render(), which
-    // calls close() again, and the page locks up in an endless loop.
     if (!isOpen()) return;
     document.body.classList.remove('sp-hud-open');
     if (bar) bar.setAttribute('aria-expanded', 'false');
@@ -56,11 +90,44 @@
 
   function open() {
     if (!bar || bar.dataset.count === '0') return;
-    // The dropdown is position:fixed, so anchor it to the bar's current bottom edge.
-    document.body.style.setProperty('--sp-ob-bottom', Math.round(bar.getBoundingClientRect().bottom) + 'px');
+    // Ensure the HUD panel has up-to-date Sports open trade markup before displaying it
+    if (typeof window.updateActivePositionHud === 'function' && window.lastDashboardStats) {
+      try { window.updateActivePositionHud(window.lastDashboardStats); } catch (e) {}
+    }
+    place();
+    // Anchor the fixed dropdown right under the bar's current bottom edge
+    var rect = bar.getBoundingClientRect();
+    var bottomPx = Math.max(96, Math.round(rect.bottom));
+    document.body.style.setProperty('--sp-ob-bottom', bottomPx + 'px');
     document.body.classList.add('sp-hud-open');
     bar.setAttribute('aria-expanded', 'true');
     if (scrim) scrim.hidden = false;
+  }
+
+  function handleToggle(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    var now = Date.now();
+    if (now - lastToggleTs < 260) return;
+    lastToggleTs = now;
+    if (isOpen()) {
+      close();
+    } else {
+      open();
+    }
+  }
+
+  function handleScrimClose(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    var now = Date.now();
+    if (now - lastToggleTs < 200) return;
+    lastToggleTs = now;
+    close();
   }
 
   // Keep the bar pinned directly under the (sticky) sport filter row.
@@ -73,7 +140,11 @@
 
   function render() {
     if (!bar) return;
-    if (!document.body.classList.contains('universe-sports')) { close(); return; }
+    var inSports = document.body.classList.contains('universe-sports');
+    if (!inSports) {
+      close();
+      return;
+    }
     var p = readPanel();
 
     bar.dataset.count = String(p.count);
@@ -90,6 +161,12 @@
       pnl.className = 'sp-ob-pnl ' + (p.total >= 0 ? 'sp-ob-up' : 'sp-ob-down');
     }
     place();
+    if (isOpen()) {
+      var rect = bar.getBoundingClientRect();
+      if (rect.bottom > 0) {
+        document.body.style.setProperty('--sp-ob-bottom', Math.round(rect.bottom) + 'px');
+      }
+    }
   }
 
   function build() {
@@ -107,18 +184,39 @@
       '<span class="sp-ob-label">No open positions</span>' +
       '<span class="sp-ob-pnl"></span>' +
       '<span class="sp-ob-chev" aria-hidden="true">&#9662;</span>';
-    bar.addEventListener('click', function () { isOpen() ? close() : open(); });
+
+    bar.addEventListener('pointerup', handleToggle);
+    bar.addEventListener('click', handleToggle);
     sel.insertAdjacentElement('afterend', bar);
 
     scrim = document.createElement('div');
     scrim.id = 'spOpenScrim';
     scrim.hidden = true;
-    scrim.addEventListener('click', close);
+    scrim.addEventListener('pointerup', handleScrimClose);
+    scrim.addEventListener('click', handleScrimClose);
     document.body.appendChild(scrim);
 
-    // Leaving Sports (or rotating to a wide layout) must not leave the dropdown stuck open.
-    new MutationObserver(function () { render(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    window.addEventListener('resize', function () { place(); if (isOpen()) close(); });
+    lastInSports = document.body.classList.contains('universe-sports');
+
+    // Only re-render when the universe class changes (do not self-trigger on sp-hud-open toggle)
+    new MutationObserver(function () {
+      var nowInSports = document.body.classList.contains('universe-sports');
+      if (nowInSports !== lastInSports) {
+        lastInSports = nowInSports;
+        render();
+      }
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+    // On mobile, scrolling hides/shows the browser URL bar and fires resize; only reposition
+    window.addEventListener('resize', function () {
+      place();
+      if (isOpen() && bar) {
+        var rect = bar.getBoundingClientRect();
+        if (rect.bottom > 0) {
+          document.body.style.setProperty('--sp-ob-bottom', Math.round(rect.bottom) + 'px');
+        }
+      }
+    });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
     render();
   }
@@ -136,6 +234,11 @@
     window.updateActivePositionHud = wrapped;
     return true;
   }
+
+  // Expose helpers externally
+  window.__refreshSportsOpenBar = render;
+  window.__closeSportsOpenBar = close;
+  window.__toggleSportsOpenBar = handleToggle;
 
   function init() {
     build();

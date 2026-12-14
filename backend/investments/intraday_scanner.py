@@ -87,6 +87,7 @@ class IntradayStockScanner:
         self._history_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
         self._analysis_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
         self._breadth_cache: Optional[Tuple[float, Dict[str, Any]]] = None
+        self._daily_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 
     def fetch_intraday_candles(self, symbol: str, interval: str = "5m", lookback_days: str = "5d") -> List[Dict[str, Any]]:
         """Fetches 5m / 15m intraday OHLCV bars from Yahoo Finance with 25s cache."""
@@ -153,6 +154,49 @@ class IntradayStockScanner:
         self._history_cache[cache_key] = (now_ts, bars)
         return bars
 
+    def get_daily_levels(self, symbol: str) -> Dict[str, Any]:
+        """Computes multi-timeframe Daily levels (PDH, PDL, PDC, EMA20, EMA50, SMA200, ATR%) with 30m cache."""
+        sym = symbol.strip().upper()
+        now_ts = time.time()
+        cached = self._daily_cache.get(sym)
+        if cached and (now_ts - cached[0]) < 1800.0:
+            return dict(cached[1])
+
+        empty = {"pdh": 0.0, "pdl": 0.0, "pdc": 0.0, "daily_ema20": 0.0, "daily_ema50": 0.0, "daily_sma200": 0.0, "daily_atr_pct": 0.0}
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=1y"
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+        try:
+            resp = requests.get(url, headers=headers, timeout=3.5)
+            if resp.status_code == 200:
+                res = resp.json().get("chart", {}).get("result", [{}])[0]
+                ind = res.get("indicators", {}).get("quote", [{}])[0]
+                highs, lows, closes = ind.get("high", []), ind.get("low", []), ind.get("close", [])
+                dbars = [
+                    (float(highs[i]), float(lows[i]), float(closes[i]))
+                    for i in range(len(closes))
+                    if closes[i] is not None and highs[i] is not None and lows[i] is not None
+                ]
+                if len(dbars) >= 2:
+                    prior_h, prior_l, prior_c = dbars[-2]
+                    d_closes = [b[2] for b in dbars]
+                    trs = [max(dbars[i][0] - dbars[i][1], abs(dbars[i][0] - dbars[i - 1][2]), abs(dbars[i][1] - dbars[i - 1][2])) for i in range(max(1, len(dbars) - 14), len(dbars))]
+                    d_atr_pct = round((sum(trs) / max(len(trs), 1)) / max(prior_c, 0.01) * 100.0, 2)
+                    levels = {
+                        "pdh": round(prior_h, 2),
+                        "pdl": round(prior_l, 2),
+                        "pdc": round(prior_c, 2),
+                        "daily_ema20": round(_calc_ema(d_closes, 20), 2),
+                        "daily_ema50": round(_calc_ema(d_closes, 50), 2),
+                        "daily_sma200": round(_calc_sma(d_closes, 200), 2) if len(d_closes) >= 200 else 0.0,
+                        "daily_atr_pct": d_atr_pct,
+                    }
+                    self._daily_cache[sym] = (now_ts, levels)
+                    return dict(levels)
+        except Exception as e:
+            logger.debug(f"[IntradayScanner] Daily levels error for {sym}: {e}")
+        self._daily_cache[sym] = (now_ts - 1650.0, empty)
+        return dict(empty)
+
     def analyze_symbol(self, symbol: str) -> Dict[str, Any]:
         """
         Runs comprehensive technical & microstructure analysis for a single symbol.
@@ -218,10 +262,20 @@ class IntradayStockScanner:
         # Real-time Order Flow Analytics (CVD, Flow Bias, Blocks)
         order_flow = SubSecondTapeEngine.get_order_flow_analytics(sym)
 
-        # RVOL: Current bar volume vs 20-bar SMA volume
-        avg_vol = _calc_sma(volumes[-21:-1], 20) if len(volumes) >= 21 else (sum(volumes) / len(volumes))
-        curr_vol = volumes[-1]
-        rvol = round(curr_vol / max(avg_vol, 1), 2)
+        # RVOL: Current completed 5m bar volume vs prior 20 non-zero bars
+        # (Yahoo Finance appends the live forming tick as bars[-1] with volume == 0 during RTH)
+        completed_nz = [v for v in volumes[:-1] if v > 0]
+        if volumes[-1] > 0:
+            curr_vol = volumes[-1]
+            hist_vols = completed_nz[-20:] if completed_nz else volumes[:-1]
+        elif completed_nz:
+            curr_vol = completed_nz[-1]
+            hist_vols = completed_nz[-21:-1] if len(completed_nz) > 1 else completed_nz
+        else:
+            curr_vol = 0
+            hist_vols = volumes
+        avg_vol = _calc_sma(hist_vols, 20) if hist_vols else 1.0
+        rvol = round(curr_vol / max(avg_vol, 1.0), 2)
 
         # Bollinger Bands & Keltner Squeeze detection
         sma20 = _calc_sma(closes, 20)
@@ -241,14 +295,65 @@ class IntradayStockScanner:
         orb_high = max(highs[-15:]) if len(highs) >= 15 else max(highs)
         orb_low = min(lows[-15:]) if len(lows) >= 15 else min(lows)
 
+        # Multi-timeframe daily and session levels
+        daily_levels = self.get_daily_levels(sym)
+        pdh = float(daily_levels.get("pdh") or 0.0)
+        pdl = float(daily_levels.get("pdl") or 0.0)
+        sma200 = float(daily_levels.get("daily_sma200") or 0.0)
+
+        # Extract pre-market / London session levels from bars if timestamped
+        session_high = 0.0
+        session_low = 0.0
+        try:
+            from zoneinfo import ZoneInfo
+            from datetime import datetime
+            ny_tz = ZoneInfo("America/New_York")
+            pm_bars = []
+            for b in bars:
+                bt = b.get("time")
+                if bt:
+                    bdt = datetime.fromtimestamp(bt, tz=ny_tz)
+                    if (bdt.hour >= 3 and bdt.hour < 9) or (bdt.hour == 9 and bdt.minute < 30):
+                        pm_bars.append(b)
+            if pm_bars:
+                session_high = round(max(float(b.get("high") or 0.0) for b in pm_bars), 2)
+                session_low = round(min(float(b.get("low") or 999999.0) for b in pm_bars), 2)
+        except Exception:
+            pass
+
+        # Institutional Smart Money: Session Liquidity Sweep + Fair Value Gap (FVG) detection
+        sweep_fvg = MicrostructureEngine.detect_session_sweep_fvg(
+            bars=bars,
+            curr_price=curr_price,
+            pdh=pdh,
+            pdl=pdl,
+            rvol=rvol,
+            vwap=vwap,
+            orb_high=round(orb_high, 2),
+            orb_low=round(orb_low, 2),
+            session_high=session_high,
+            session_low=session_low
+        )
+
         # Pattern Evaluation
         setup_type = "CONSOLIDATION"
         bias = "NEUTRAL"
         confidence = 50.0
         reasons = []
 
-        # 1. ORB_BREAKOUT
-        if curr_price > orb_high and rvol >= 1.25 and curr_price > vwap:
+        # 1. SESSION_SWEEP_FVG (Institutional Liquidity Sweep + Fair Value Gap Reversal)
+        if sweep_fvg and rvol >= 1.1:
+            setup_type = "SESSION_SWEEP_FVG"
+            bias = sweep_fvg["bias"]
+            confidence = sweep_fvg["confidence"]
+            reasons.append(
+                f"Institutional {sweep_fvg['sweep_type'].replace('_', ' ').title()} at {sweep_fvg['swept_level_name']} "
+                f"(${sweep_fvg['swept_level_price']:.2f}) with {bias} FVG [${sweep_fvg['fvg_low']:.2f}-${sweep_fvg['fvg_high']:.2f}], "
+                f"targeting Draw on Liquidity (${sweep_fvg['draw_on_liquidity']:.2f}) with {sweep_fvg['projected_rr']}:1 R:R"
+            )
+
+        # 2. ORB_BREAKOUT
+        elif curr_price > orb_high and rvol >= 1.25 and curr_price > vwap:
             setup_type = "ORB_BREAKOUT"
             bias = "BULLISH"
             confidence = 78.5
@@ -259,7 +364,7 @@ class IntradayStockScanner:
             confidence = 77.0
             reasons.append(f"Broken below 15m ORB Low (${orb_low:.2f}) with RVOL {rvol}x and Price < VWAP")
 
-        # 2. VWAP_RECLAIM
+        # 3. VWAP_RECLAIM
         elif (closes[-2] < vwap and curr_price > vwap and ema9 > ema21):
             setup_type = "VWAP_RECLAIM"
             bias = "BULLISH"
@@ -271,24 +376,37 @@ class IntradayStockScanner:
             confidence = 75.5
             reasons.append(f"Institutional VWAP Breakdown below ${vwap:.2f} with EMA9 < EMA21")
 
-        # 3. SQUEEZE_IGNITION
+        # 4. SQUEEZE_IGNITION
         elif not is_squeeze and (curr_price > bb_upper or curr_price < bb_lower) and rvol >= 1.2:
             setup_type = "SQUEEZE_IGNITION"
             bias = "BULLISH" if curr_price > bb_upper else "BEARISH"
             confidence = 81.0
             reasons.append(f"Bollinger/Keltner Squeeze fired expansion into {bias} with {rvol}x volume")
 
-        # 4. TREND_MOMENTUM
-        elif ema9 > ema21 and curr_price > vwap and 52 <= rsi <= 72:
-            setup_type = "TREND_MOMENTUM"
-            bias = "BULLISH"
-            confidence = 71.5
-            reasons.append(f"Bullish Trend alignment (Price > VWAP > EMA9 > EMA21, RSI {rsi})")
-        elif ema9 < ema21 and curr_price < vwap and 28 <= rsi <= 48:
-            setup_type = "TREND_MOMENTUM"
-            bias = "BEARISH"
-            confidence = 71.0
-            reasons.append(f"Bearish Trend alignment (Price < VWAP < EMA9 < EMA21, RSI {rsi})")
+        # 5. TREND_MOMENTUM (scaled dynamically by RVOL & intraday move velocity)
+        if setup_type == "CONSOLIDATION":
+            abs_chg = abs(float(quote.get("change_pct") or 0.0))
+            mom_boost = (2.5 if rvol >= 1.15 else (1.0 if rvol >= 0.85 else 0.0)) + min(abs_chg * 0.45, 4.0)
+            if ema9 > ema21 and curr_price > vwap and 50 <= rsi <= 76:
+                setup_type = "TREND_MOMENTUM"
+                bias = "BULLISH"
+                confidence = round(min(80.5, 70.5 + mom_boost), 1)
+                reasons.append(f"Bullish Trend alignment (Price > VWAP > EMA9 > EMA21, RVOL {rvol}x, RSI {rsi})")
+            elif ema9 < ema21 and curr_price < vwap and 24 <= rsi <= 50:
+                setup_type = "TREND_MOMENTUM"
+                bias = "BEARISH"
+                confidence = round(min(80.0, 70.0 + mom_boost), 1)
+                reasons.append(f"Bearish Trend alignment (Price < VWAP < EMA9 < EMA21, RVOL {rvol}x, RSI {rsi})")
+
+        # Continuous Account-Growth Opportunity Score (breaks ties cleanly among 72-81% setups
+        # by weighting RVOL expansion, intraday velocity, and clean trend structure)
+        rvol_bonus = min(max(rvol - 1.0, 0.0), 4.0) * 3.0
+        move_bonus = min(abs(float(quote.get("change_pct") or 0.0)), 12.0) * 0.95
+        vwap_align_bonus = 2.0 if ((bias == "BULLISH" and curr_price > vwap and ema9 > ema21) or (bias == "BEARISH" and curr_price < vwap and ema9 < ema21)) else 0.0
+        overhead_candidates = [lvl for lvl in (pdh, sma200) if lvl > curr_price]
+        overhead_res_pct = round(((min(overhead_candidates) - curr_price) / curr_price) * 100.0, 2) if (overhead_candidates and curr_price > 0) else None
+        pdh_break_bonus = 3.5 if (bias == "BULLISH" and pdh > 0 and curr_price > pdh) else 0.0
+        opportunity_score = round(confidence + rvol_bonus + move_bonus + vwap_align_bonus + pdh_break_bonus, 2)
 
         result = {
             "symbol": sym,
@@ -298,6 +416,7 @@ class IntradayStockScanner:
             "setup_type": setup_type,
             "bias": bias,
             "confidence": confidence,
+            "opportunity_score": opportunity_score,
             "rvol": rvol,
             "vwap": vwap,
             "ema9": ema9,
@@ -310,6 +429,17 @@ class IntradayStockScanner:
             "vwap_bands": vwap_bands,
             "order_flow": order_flow,
             "status": "READY" if confidence >= 72.0 and bias != "NEUTRAL" else "MONITORING",
+            "pdh": pdh,
+            "pdl": pdl,
+            "pdc": float(daily_levels.get("pdc") or 0.0),
+            "daily_ema20": float(daily_levels.get("daily_ema20") or 0.0),
+            "daily_ema50": float(daily_levels.get("daily_ema50") or 0.0),
+            "daily_sma200": sma200,
+            "daily_atr_pct": float(daily_levels.get("daily_atr_pct") or 0.0),
+            "overhead_res_pct": overhead_res_pct,
+            "session_sweep_fvg": sweep_fvg,
+            "session_high": session_high,
+            "session_low": session_low,
             "reasons": reasons,
             "timestamp": now_ts
         }
@@ -317,13 +447,13 @@ class IntradayStockScanner:
         return dict(result)
 
     def scan_watchlist(self, symbols: List[str]) -> List[Dict[str, Any]]:
-        """Scans a list of symbols concurrently and ranks them by signal confidence and setup quality."""
+        """Scans a list of market symbols concurrently and ranks by account-growth expectancy score & confidence."""
         results = []
         clean_syms = [s.strip().upper() for s in symbols if s and s.strip()]
         if not clean_syms:
             return results
 
-        with ThreadPoolExecutor(max_workers=min(6, len(clean_syms))) as pool:
+        with ThreadPoolExecutor(max_workers=min(12, len(clean_syms))) as pool:
             future_map = {pool.submit(self.analyze_symbol, s): s for s in clean_syms}
             for fut in as_completed(future_map):
                 sym = future_map[fut]
@@ -332,8 +462,25 @@ class IntradayStockScanner:
                 except Exception as e:
                     logger.debug(f"[IntradayScanner] Failed scanning {sym}: {e}")
 
-        # Sort by confidence descending
-        results.sort(key=lambda x: x.get("confidence", 0.0), reverse=True)
+        # Attach Relative Strength vs SPY and sort best-first
+        spy_chg = 0.0
+        for r in results:
+            if r.get("symbol") == "SPY":
+                spy_chg = float(r.get("change_pct") or 0.0)
+                break
+        else:
+            try:
+                spy_chg = float(self.get_market_breadth().get("spy_change_pct") or 0.0)
+            except Exception:
+                spy_chg = 0.0
+        for r in results:
+            rs = round(float(r.get("change_pct") or 0.0) - spy_chg, 2)
+            r["rs_vs_spy"] = rs
+            if r.get("bias") == "BULLISH" and rs > 0:
+                r["opportunity_score"] = round(float(r.get("opportunity_score") or 0.0) + min(rs, 5.0) * 1.1, 2)
+
+        # Sort strictly by opportunity_score then confidence descending (best market setups first)
+        results.sort(key=lambda x: (x.get("opportunity_score", x.get("confidence", 0.0)), x.get("confidence", 0.0)), reverse=True)
         return results
 
     def get_market_breadth(self) -> Dict[str, Any]:

@@ -1,0 +1,87 @@
+// Lines 27120 to 27206
+            <!-- SECTION 8: Audio & Sound FX -->
+
+            <div>
+
+                <div class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-1 mb-2 flex items-center justify-between">
+
+                    <span class="flex items-center gap-1.5">
+
+                        <span>🔊</span>
+
+                        <span>Sound</span>
+
+                    </span>
+
+                    <span id="settings-sound-status" class="text-[9px] font-bold text-emerald-400 uppercase tracking-widest">ACTIVE</span>
+
+                </div>
+
+                <div class="bg-[#131b2c] border border-white/[0.08] rounded-2xl shadow-sm overflow-hidden divide-y divide-white/[0.05]">
+
+                    <!-- Row 1: Audio Toggle -->
+
+                    <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors">
+
+                        <div class="flex items-start gap-2.5 min-w-0">
+
+                            <div class="w-7 h-7 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-400 flex items-center justify-center shrink-0 mt-0.5">
+
+                                <span class="text-xs">🔊</span>
+
+                            </div>
+
+                            <div class="flex flex-col">
+
+                                <span class="text-xs font-semibold text-white tracking-tight">Sound Effects</span>
+
+                                <span class="text-[10px] text-gray-400 leading-snug mt-0.5">Chimes for fills, countdowns and settlements.</span>
+
+                            </div>
+
+                        </div>
+
+                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
+
+                            <input type="checkbox" id="settings-sound-toggle" class="sr-only peer" checked onchange="soundEngine.toggle(this.checked)">
+
+                            <div class="w-11 h-6 bg-gray-700/80 rounded-full peer transition-colors peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all after:shadow-sm peer-checked:bg-[#34c759]"></div>
+
+                        </label>
+
+                    </div>
+
+                    <!-- Row 2: Test Audio Chime -->
+
+                    <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors">
+
+                        <div class="flex items-start gap-2.5 min-w-0">
+
+                            <div class="w-7 h-7 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0 mt-0.5">
+
+                                <span class="text-xs">🎵</span>
+
+                            </div>
+
+                            <div class="flex flex-col">
+
+                                <span class="text-xs font-semibold text-white tracking-tight">Test Sound</span>
+
+                                <span class="text-[10px] text-gray-400 leading-snug mt-0.5">Play a test chime.</span>
+
+                            </div>
+
+                        </div>
+
+                        <button type="button" onclick="soundEngine.init(); soundEngine.play('order_fill'); showToast('Playing audio test chime 🔔', 'info', 1500);" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer">
+
+                            <span>▶️</span> Test Chime
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+

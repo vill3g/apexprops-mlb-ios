@@ -17,8 +17,8 @@ API_HOST = os.getenv("API_HOST", "0.0.0.0")
 API_PORT = int(os.getenv("API_PORT", "8056"))
 
 # ─── Trading Defaults ────────────────────────────────────────────
-DEFAULT_TRADE_SIZE_DOLLARS = float(os.getenv("DEFAULT_TRADE_SIZE", "5.0"))
-DEFAULT_PAPER_TRADE_SIZE_DOLLARS = float(os.getenv("DEFAULT_PAPER_TRADE_SIZE", "50.0"))
+DEFAULT_TRADE_SIZE_DOLLARS = float(os.getenv("DEFAULT_TRADE_SIZE", "2.0"))
+DEFAULT_PAPER_TRADE_SIZE_DOLLARS = float(os.getenv("DEFAULT_PAPER_TRADE_SIZE", "2.0"))
 DEFAULT_PAPER_BALANCE = float(os.getenv("DEFAULT_PAPER_BALANCE", "500.0"))
 DEFAULT_STOP_LOSS_PCT = float(os.getenv("DEFAULT_STOP_LOSS_PCT", "75.0"))
 DEFAULT_TAKE_PROFIT_PCT = float(os.getenv("DEFAULT_TAKE_PROFIT_PCT", "50.0"))

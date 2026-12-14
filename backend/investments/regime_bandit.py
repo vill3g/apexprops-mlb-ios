@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 class RegimeBanditEngine:
     """Classifies Market Regimes & dynamically samples optimal strategy allocations."""
 
-    SETUPS = ["ORB_BREAKOUT", "VWAP_RECLAIM", "SQUEEZE_IGNITION"]
+    SETUPS = ["ORB_BREAKOUT", "VWAP_RECLAIM", "SQUEEZE_IGNITION", "SESSION_SWEEP_FVG"]
 
     @staticmethod
     def detect_market_regime(
@@ -32,21 +32,21 @@ class RegimeBanditEngine:
         4. HIGH_VOLATILITY_CHOP
         """
         if not bars:
-            return {"regime": "COMPRESSION_MEAN_REVERT", "allowed_setups": ["VWAP_RECLAIM"], "volatility_score": 1.0}
+            return {"regime": "COMPRESSION_MEAN_REVERT", "allowed_setups": ["VWAP_RECLAIM", "SESSION_SWEEP_FVG"], "volatility_score": 1.0}
 
         close_prices = [float(b.get("close", 0)) for b in bars if b.get("close")]
         if not close_prices:
-            return {"regime": "COMPRESSION_MEAN_REVERT", "allowed_setups": ["VWAP_RECLAIM"], "volatility_score": 1.0}
+            return {"regime": "COMPRESSION_MEAN_REVERT", "allowed_setups": ["VWAP_RECLAIM", "SESSION_SWEEP_FVG"], "volatility_score": 1.0}
 
         recent_return = (close_prices[-1] - close_prices[0]) / max(close_prices[0], 0.01)
 
         if adx >= 28.0 and recent_return > 0.005:
             regime = "TREND_EXPANSION_BULL"
-            allowed_setups = ["ORB_BREAKOUT", "VWAP_RECLAIM"]
+            allowed_setups = ["ORB_BREAKOUT", "VWAP_RECLAIM", "SESSION_SWEEP_FVG"]
             mult = 1.2
         elif adx >= 28.0 and recent_return < -0.005:
             regime = "TREND_EXPANSION_BEAR"
-            allowed_setups = ["ORB_BREAKOUT", "VWAP_RECLAIM"]
+            allowed_setups = ["ORB_BREAKOUT", "VWAP_RECLAIM", "SESSION_SWEEP_FVG"]
             mult = 1.2
         elif atr > 3.0 and adx < 20.0:
             regime = "HIGH_VOLATILITY_CHOP"
@@ -54,7 +54,7 @@ class RegimeBanditEngine:
             mult = 0.5
         else:
             regime = "COMPRESSION_MEAN_REVERT"
-            allowed_setups = ["VWAP_RECLAIM", "SQUEEZE_IGNITION"]
+            allowed_setups = ["VWAP_RECLAIM", "SQUEEZE_IGNITION", "SESSION_SWEEP_FVG"]
             mult = 1.0
 
         return {

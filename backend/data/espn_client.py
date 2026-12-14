@@ -62,7 +62,9 @@ STARTER_PROFILES = {
 
 def parse_game_datetime(iso_date: str, status_detail: str = "") -> Dict[str, str]:
     """Parse ISO date and status_detail into human-friendly date and ET time."""
-    game_date = "Today, Sep 9"
+    from zoneinfo import ZoneInfo
+    _now_ny = datetime.datetime.now(ZoneInfo("America/New_York"))
+    game_date = f"Today, {_now_ny.strftime('%b %d')}" 
     game_time = "7:05 PM ET"
     game_datetime = "Today • 7:05 PM ET"
     
@@ -70,7 +72,8 @@ def parse_game_datetime(iso_date: str, status_detail: str = "") -> Dict[str, str
         try:
             clean_iso = iso_date.replace("Z", "+00:00")
             dt_utc = datetime.datetime.fromisoformat(clean_iso)
-            edt_tz = datetime.timezone(datetime.timedelta(hours=-4))
+            from zoneinfo import ZoneInfo
+            edt_tz = ZoneInfo("America/New_York")
             dt_et = dt_utc.astimezone(edt_tz)
             
             h = dt_et.strftime("%I").lstrip("0")
@@ -145,7 +148,11 @@ class ESPNClient:
             return mlb_games
 
         # 2. Fallback to ESPN scoreboard
-        edt_tz = datetime.timezone(datetime.timedelta(hours=-4))
+        try:
+            from zoneinfo import ZoneInfo
+            edt_tz = ZoneInfo("America/New_York")
+        except Exception:
+            edt_tz = datetime.timezone(datetime.timedelta(hours=-5))
         now_et = datetime.datetime.now(edt_tz)
         today_str = now_et.strftime("%Y%m%d")
 
@@ -264,7 +271,11 @@ class ESPNClient:
         }
 
     def _fetch_mlb_stats_slate(self) -> List[Dict[str, Any]]:
-        edt_tz = datetime.timezone(datetime.timedelta(hours=-4))
+        try:
+            from zoneinfo import ZoneInfo
+            edt_tz = ZoneInfo("America/New_York")
+        except Exception:
+            edt_tz = datetime.timezone(datetime.timedelta(hours=-5))
         now_et = datetime.datetime.now(edt_tz)
         today_str = now_et.strftime("%Y-%m-%d")
         tomorrow_str = (now_et + datetime.timedelta(days=1)).strftime("%Y-%m-%d")

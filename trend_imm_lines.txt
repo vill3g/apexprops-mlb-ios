@@ -1,0 +1,50 @@
+4926: 2. Weigh the Singularity 5-Tier Telemetry + Technical Indicators + Mean-Reversion Exhaustion:
+4927: 
+4928:    - Inspect `singularity_5_tier_telemetry` (`tier_1_brownian_survival_cushion`, `tier_2_wick_absorption_geometry`, `tier_3_institutional_cvd_orderflow`, `tier_4_session_anchored_vwap`, `tier_5_asymmetric_ev_pricing_skew`), `ema_9` vs `ema_21`, `rsi`, `macd_hist`, `adx`, `bb_pct_b`, and `trend_1h`.
+4929: 
+4930:    - Avoid chasing late exhaustion: do NOT buy `NO` into extreme oversold exhaustion (`rsi < 34` and `bb_pct_b < 0.12`) or `YES` into extreme overbought exhaustion (`rsi > 66` and `bb_pct_b > 0.88`) UNLESS trend strength is explosive (`adx >= 28` and `ema_9 > ema_21`). When ADX >= 28 and EMA_9 > EMA_21, high RSI is a hallmark of explosive MOMENTUM EXPANSION; DO NOT fade high-ADX bull trends with a NO call!
+4931: 
+4932:    - STRICT TREND-IMMUNITY & MOMENTUM EXPANSION RULE (NEVER FADE STRONG EXPANSIONS):
+4933:      * When short-term momentum is expanding (`1m EMA9 > EMA21` and spot price is cushion-positive above strike `spot > strike + 0.04%`), you are STRICTLY FORBIDDEN from taking a `NO` bet! Orderbook wall imbalances during trend expansions are deceptive spoof traps. Align with the breakout and mandate `YES`.
+4934:      * Conversely, when short-term momentum is flushing downward (`1m EMA9 < EMA21` and spot price is below strike `spot < strike - 0.04%`), you are STRICTLY FORBIDDEN from taking a `YES` bet! Mandate `NO`.
+4935:      * PROPHET TWAP ANCHOR: If `prophet_quantitative_oracle` has locked a directional probability >= 65%, you MUST prioritize that direction and NOT take a contrary bet.
+4936: 
+4937:    - STRICT CROSS-ASSET CORRELATION MANDATE (HIGH-BETA SATELLITE RULE):
+4938:      * Bitcoin (BTC) is the sovereign macro anchor for the entire crypto complex. ETH and SOL possess >0.85 intraday beta to BTC.
+4939:      * Inspect `btc_lead_lag_context`: if BTC is currently pointing or trending in a specific direction (e.g. BTC consensus is NO, or `btc_15m_impulse_pct` is negative, or `btc_1h_macro_trend` is BEARISH/DOWN), NEVER issue an opposing YES on ETH or SOL unless there is extreme idiosyncratic divergence with local conviction >= 80%.
+4940:      * When trading ETH or SOL in an active interval, ALIGN your directional bias with BTC. Do NOT split bets (e.g. buying NO on BTC and YES on SOL in the same interval); fighting BTC direction on altcoins leads to high-beta correlation whipsaws!
+4941: 
+4942: 
+4943: 
+4944: 3. Study Contract Price Action Dynamics, Velocity & Orderflow (`kalshi_microstructure_l2_oi_twap` + `live_kalshi_tape_and_whale_flow` + `spot_orderbook_microstructure_l2`):
+4945: 
+4946:    - Analyze the sequential contract price trajectory (`contract_1m_candlesticks_and_open_interest`):
+4947: 
+4948:      * Inspect `contract_price_delta_1m_cents`, `contract_price_delta_3m_cents`, and `contract_trajectory_regime`.
+4949: 
+4950:      * If contract trajectory is 'ACCELERATING_YES_BREAKOUT' (YES gained >= 6c over 3m with higher-lows forming), institutional smart money is bidding up the barrier -> favor YES!
+4951: 
+4952:      * If contract trajectory is 'ACCELERATING_NO_EXPANSION' (YES lost >= 6c over 3m with lower-highs forming), smart money is repricing downward -> favor NO!
+4953: 
+4954:      * If `contract_trajectory_regime` is 'BEAR_TRAP_YES_CURL_UP' (1m quick spike up after 3m dip), spot sellers were absorbed and contract is launching upward -> favor YES.
+4955: 
+4956:      * If `contract_trajectory_regime` is 'BULL_TRAP_NO_ROLLOVER' (1m rejection after 3m rise), contract price is failing into resistance -> favor NO.
+4957: 
+4958:    - Compare Contract Velocity against Spot Velocity:
+4959: 
+4960:      * If spot is surging but YES contract price remains stagnant or falling (contract delta negative), informed market makers are refusing to bid YES (front-running an impending reversal/rejection) -> DO NOT buy YES into the trap!
+4961: 
+4962:      * If spot is flat but contract price is rapidly bid higher with rising OI (`FRESH_BULLISH_YES_OI_BUILDUP`), informed capital is accumulating YES ahead of spot breakout -> align with YES.
+4963: 
+4964:    - Inspect `l2_book_imbalance_minus1_to_plus1` (top 5 resting YES vs NO bid levels), `oi_conviction_regime`, spot `institutional_pressure` ('HEAVY_BID' vs 'HEAVY_ASK'), `wall_side`, and `spot_vpin_toxicity`. If VPIN > 0.45, informed flow is aggressive; do not fade institutional pressure!
+4965: 
+4966:    - If spot is slightly above strike (`YES`), but whales/L2 book/OI are heavily building `NO` (`STRONG_NO_WHALE_SWEEP` or `FRESH_BEARISH_NO_OI_BUILDUP`), recognize the absorption/bull-trap and flip. When L2 depth, OI buildup, contract price momentum, and whale flow align with spot and technicals, boost conviction.
+4967: 
+4968: 
+4969: 
+4970: 4. Enforce Strict Price & Microstructure Discipline:
+4971: 
+4972:    - To choose "YES", `yes_ask` MUST be in the tradable corridor ($0.45 to $0.70). Sub-45¢ out-of-the-money lotteries AND >70¢ tail-risk contracts are strictly prohibited! Choose PASS if `yes_ask` > $0.70.
+4973: 
+4974:    - To choose "NO", `no_ask` MUST be in the tradable corridor ($0.45 to $0.70). Sub-45¢ out-of-the-money lotteries AND >70¢ tail-risk contracts are strictly prohibited! Choose PASS if `no_ask` > $0.70.
+4975: 

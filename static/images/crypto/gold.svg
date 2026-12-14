@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%">
+  <circle cx="50" cy="50" r="46" fill="#EAB308" stroke="#CA8A04" stroke-width="4"/>
+  <path d="M26 68 L36 34 L64 34 L74 68 Z" fill="#FDE047" stroke="#A16207" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M36 34 L44 26 L56 26 L64 34 Z" fill="#FEF08A" stroke="#A16207" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M64 34 L74 68 L66 68 L56 34 Z" fill="#CA8A04" opacity="0.6"/>
+  <text x="50" y="55" font-family="sans-serif" font-weight="900" font-size="14" fill="#854D0E" text-anchor="middle" letter-spacing="1">GOLD</text>
+  <text x="50" y="65" font-family="sans-serif" font-weight="bold" font-size="8" fill="#A16207" text-anchor="middle">999.9</text>
+</svg>

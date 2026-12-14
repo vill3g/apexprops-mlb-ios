@@ -34,8 +34,8 @@ def client():
 # ═════════════════════════════════════════════════════════════════════════════
 
 def test_valid_trading_universes_constant():
-    """Verify VALID_TRADING_UNIVERSES set contains FINANCIAL, SPORTS, BOTH, ALL."""
-    assert {"FINANCIAL", "SPORTS", "BOTH", "ALL"}.issubset(VALID_TRADING_UNIVERSES)
+    """Verify VALID_TRADING_UNIVERSES set contains CRYPTO, SPORTS, BOTH, ALL."""
+    assert {"CRYPTO", "SPORTS", "BOTH", "ALL"}.issubset(VALID_TRADING_UNIVERSES)
 
 
 @pytest.mark.parametrize("universe_input,expected_stored", [
@@ -43,8 +43,8 @@ def test_valid_trading_universes_constant():
     ("both", "BOTH"),
     ("ALL", "ALL"),
     ("all", "ALL"),
-    ("FINANCIAL", "FINANCIAL"),
-    ("financial", "FINANCIAL"),
+    ("FINANCIAL", "CRYPTO"),
+    ("financial", "CRYPTO"),
     ("SPORTS", "SPORTS"),
     ("sports", "SPORTS"),
 ])
@@ -89,12 +89,12 @@ def test_update_user_trading_universe_db_rejection(invalid_universe):
     ("both", "BOTH"),
     ("ALL", "ALL"),
     ("all", "ALL"),
-    ("FINANCIAL", "FINANCIAL"),
+    ("FINANCIAL", "CRYPTO"),
     ("SPORTS", "SPORTS"),
     # Legacy names still work and map to FINANCIAL
-    ("CRYPTO", "FINANCIAL"),
-    ("FOREX", "FINANCIAL"),
-    ("CRYPTO/FOREX", "FINANCIAL"),
+    ("CRYPTO", "CRYPTO"),
+    ("FOREX", "CRYPTO"),
+    ("CRYPTO/FOREX", "CRYPTO"),
 ])
 def test_user_config_request_schema_validation_success(valid_val, expected):
     """Verify Pydantic UserConfigRequest accepts and normalizes valid universes."""

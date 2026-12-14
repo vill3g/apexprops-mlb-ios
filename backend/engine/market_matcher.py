@@ -136,12 +136,12 @@ def find_best_market_for_pick(markets, pick, milestone, strategy=None, sport="NH
     
     try:
         if isinstance(pick_line_raw, str):
-            m = re.search(r'[\d\.]+', pick_line_raw)
+            m = re.search(r'[+-]?\d+(?:\.\d+)?', pick_line_raw)
             pick_line = float(m.group(0)) if m else 0.0
         elif pick_line_raw:
             pick_line = float(pick_line_raw)
         else:
-            m = re.search(r'[\d\.]+', str(pred_team))
+            m = re.search(r'[+-]?\d+(?:\.\d+)?', str(pred_team))
             pick_line = float(m.group(0)) if m else 0.0
     except:
         pick_line = 0.0

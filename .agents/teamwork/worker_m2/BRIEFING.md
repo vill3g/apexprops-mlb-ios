@@ -1,61 +1,69 @@
-# BRIEFING — 2026-10-07T23:22:00Z
+# BRIEFING — 2026-11-09T18:30:00Z
 
 ## Mission
-Milestone 2: Decouple SaaS dashboard settings into dedicated #financialSettingsDrawer and #sportsSettingsDrawer, fix unclosed Market Types div, fix sportsActivePropsStr ReferenceError, sync BOTH selector across drawers, and fix sports trade size COALESCE in models.py.
+Milestone M2: Restore Execution Engine, Settlement & TP/SL functionality across backend/saas_settler.py, backend/btc/auto_executor/remediations.py, backend/btc/auto_executor/stop_manager.py, and backend/btc/tpsl_optimizer.py.
 
 ## 🔒 My Identity
-- Archetype: teamwork_preview_worker
+- Archetype: teamwork_worker
 - Roles: implementer, qa, specialist
 - Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m2
-- Original parent: 269a1b7a-33d9-4136-b7da-906e573af819
-- Milestone: M2 (Dedicated Dual Settings Menus in saas_dashboard.html)
+- Original parent: 288c4cc8-9ac2-4aa9-8406-9cfa725218aa
+- Milestone: M2 (Execution Engine, Settlement & TP/SL Restoration)
 
 ## 🔒 Key Constraints
 - Exclusively owned files:
-  - `static/saas_dashboard.html`
-  - `static/css/mobile-polish.css`
-  - `backend/database/models.py` (for `sports_trade_size_dollars` COALESCE fix)
+  - `backend/saas_settler.py`
+  - `backend/btc/auto_executor/remediations.py`
+  - `backend/btc/auto_executor/stop_manager.py`
+  - `backend/btc/tpsl_optimizer.py`
 - DO NOT CHEAT. All implementations must be genuine.
-- Zero unclosed tags or structural errors in saas_dashboard.html verified by HTML parser.
-- Minimal change principle.
+- Minimal change principle: make the smallest edit that achieves the goal.
+- DO NOT edit files outside exclusive ownership.
+- Zero test regressions on existing test suites.
 
 ## Current Parent
-- Conversation ID: 269a1b7a-33d9-4136-b7da-906e573af819
-- Updated: 2026-10-07T23:20:12Z
+- Conversation ID: 288c4cc8-9ac2-4aa9-8406-9cfa725218aa
+- Updated: 2026-11-09T18:13:36Z
 
 ## Task Summary
-- **What to build**: Decouple #settingsDrawer into #financialSettingsDrawer and #sportsSettingsDrawer; fix Market Types unclosed div; fix sportsActivePropsStr ReferenceError in saveUserConfig(); synchronize BOTH selector across drawers; fix sports trade size COALESCE in models.py; remove window.lastDashboardStats.trading_universe mutation in selectUniverse; update openSettings/closeSettings/swipe gesture handlers; update mobile-polish.css.
-- **Success criteria**: All 50 tests in tests/test_saas_dashboard_decoupling_e2e.py pass.
-- **Interface contracts**: PROJECT.md / TEST_READY.md
-- **Code layout**: static/saas_dashboard.html, static/css/mobile-polish.css, backend/database/models.py
+- **What to build**:
+  1. In `backend/saas_settler.py` and `backend/btc/auto_executor/remediations.py`: Unblock user take-profit and restore full AI dynamic exit logic (ratchet, breakeven, spot invalidation, late-interval lock) so tests pass.
+  2. In `backend/btc/auto_executor/stop_manager.py`: Fix partial exit bug so remaining contracts are not wiped (`remaining_count = max(0.0, round(initial_count - filled_count, 4))`).
+  3. In `backend/btc/tpsl_optimizer.py`: Fix inverted gain/loss on NO contracts.
+  4. In `backend/saas_settler.py`: Restrict retroactive stop-loss to PAPER mode only.
+  5. In `backend/saas_settler.py`: Resolve 1.5s spin-lock churn between `fast_exit_check` and settler pass.
+- **Success criteria**: All tests in `test_settler_multi_asset.py`, `test_stop_loss_reliability.py`, `test_ai_dynamic_exits.py`, `test_spike_dip_scalper.py`, and `test_adversarial_m1_gate.py` pass.
+- **Interface contracts**: C:/Users/Vill3/Desktop/kalshi-ai-trader/.agents/teamwork/ORIGINAL_REQUEST.md and DISPATCH.md
+- **Code layout**: backend/saas_settler.py, backend/btc/auto_executor/remediations.py, backend/btc/auto_executor/stop_manager.py, backend/btc/tpsl_optimizer.py
 
 ## Key Decisions Made
-- Separated settings UI into dedicated `#financialSettingsDrawer` and `#sportsSettingsDrawer` containers, maintaining a hidden `#settingsDrawer` anchor for backward compatibility.
-- Corrected tag balance in `#sportsSettingsDrawer` Market Types container (lines ~7502) and removed premature closing `</div>` in hyperparameters `<details>`.
-- Preserved `sports_trade_size_dollars` in `models.py` by setting default argument to `None` and using `COALESCE(?, sports_trade_size_dollars, sports_max_wager)`.
-- Collected `sportsActivePropsStr` directly from `.sports-prop-toggle:checked` in `saveUserConfig()` prior to constructing the payload.
-- Protected `window.lastDashboardStats.trading_universe` in `selectUniverse()` by removing local override mutation.
-- Extended `static/css/mobile-polish.css` selectors for dual drawers and panels.
+- In `backend/saas_settler.py`: Evaluated user take-profit so that user-configured `take_profit_pct` is never bypassed by AI exits; restored standard stop-loss and anti-wick tracking without `if not ai_exits_active:` gating.
+- In `backend/btc/auto_executor/remediations.py`: Restored full AI dynamic exit rules in `evaluate_ai_dynamic_exits` (Deep ITM Hold, Peak profit ratchet tiers, Guaranteed breakeven lock, Late-interval profit lock, Structural spot invalidation stop, Pre-settlement salvage), and fixed asset default shadowing in `evaluate_exit_discipline`.
+- In `backend/btc/auto_executor/stop_manager.py`: Changed `remaining_count` computation to `initial_count - filled_count` so partial contract exits keep remaining contracts active and in `OPEN` status.
+- In `backend/btc/tpsl_optimizer.py`: Removed inversion of gain and loss on NO contracts so that `gain_pct = (exit_p - entry) / entry * 100.0` and `loss_pct = (entry - exit_p) / entry * 100.0` apply identically to YES and NO contracts.
+- In `backend/saas_settler.py`: Restricted retroactive stop-loss fill adjustments to PAPER trades only (`if trade_mode == "PAPER"`), preventing fabrication of fills on expired LIVE contracts.
+- In `backend/saas_settler.py`: Aligned `fast_exit_check` with `evaluate_ai_dynamic_exits` (skipping triggers on deep ITM holds with `bid >= 0.88` and removing artificial 0.80 scalp lock churn), eliminating the 1.5s spin-lock churn.
 
 ## Artifact Index
-- `static/saas_dashboard.html` — Decoupled dual drawers, fixed scripts & event handlers
-- `static/css/mobile-polish.css` — Dual-drawer styling & iOS transition rules
-- `backend/database/models.py` — Fixed `update_user_config()` COALESCE logic
-- `tests/test_saas_dashboard_decoupling_e2e.py` — 50/50 tests passing
-- `.agents/teamwork/worker_m2/handoff.md` — 5-component handoff report
+- `backend/saas_settler.py`
+- `backend/btc/auto_executor/remediations.py`
+- `backend/btc/auto_executor/stop_manager.py`
+- `backend/btc/tpsl_optimizer.py`
+- `.agents/teamwork/worker_m2/handoff.md`
 
 ## Change Tracker
 - **Files modified**:
-  - `backend/database/models.py`: Added default `None` for `sports_max_wager` in `update_user_config()` and `COALESCE(?, sports_trade_size_dollars, sports_max_wager)`.
-  - `static/css/mobile-polish.css`: Extended selectors for `#financialSettingsDrawer`, `#sportsSettingsDrawer`, `#financialSettingsPanel`, `#sportsSettingsPanel`.
-  - `static/saas_dashboard.html`: Decoupled dual settings drawers, fixed Market Types tag closure, added BOTH universe selector with dual-drawer sync, fixed `sportsActivePropsStr` ReferenceError, updated `openSettings`/`closeSettings`/`initSettingsSwipeToClose`, protected `window.lastDashboardStats.trading_universe`.
-- **Build status**: 50/50 E2E tests passed, 30/30 regression tests passed.
-- **Pending issues**: None. All requirements fulfilled.
+  - `backend/saas_settler.py`: Unblocked user TP/SL, restricted retroactive SL to PAPER mode only, aligned `fast_exit_check` to eliminate spin-lock churn.
+  - `backend/btc/auto_executor/remediations.py`: Restored full AI dynamic exit rules; defaulted asset to None in `evaluate_exit_discipline`.
+  - `backend/btc/auto_executor/stop_manager.py`: Fixed `remaining_count` using `initial_count - filled_count`.
+  - `backend/btc/tpsl_optimizer.py`: Fixed NO contract gain/loss formula.
+- **Build status**: 39/39 tests PASSED in 17.86s
+- **Pending issues**: None
 
 ## Quality Status
-- **Build/test result**: 50 passed in `test_saas_dashboard_decoupling_e2e.py`; 30 passed in `test_frontend_contracts.py`, `test_m1_both_universe_persistence.py`, `test_m1_backend_stability.py`.
-- **Lint status**: clean. HTML tag balance 100%. No duplicate IDs.
-- **Tests added/modified**: Verified against comprehensive test suites.
+- **Build/test result**: 39 passed, 0 failed in 17.86s
+- **Lint status**: Clean (all files py_compile verified)
+- **Tests added/modified**: Verified all 5 target test suites (`test_settler_multi_asset.py`, `test_stop_loss_reliability.py`, `test_ai_dynamic_exits.py`, `test_spike_dip_scalper.py`, `test_adversarial_m1_gate.py`) and executed standalone unit verification for partial exits, TPSL math, retroactive SL, and spin-lock avoidance.
 
 ## Loaded Skills
 None

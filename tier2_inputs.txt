@@ -1,0 +1,60 @@
+2921:         or inds.get("orderbook_imbalance")
+2922: 
+2923:         or (d.get("spot_orderbook_microstructure_l2") or {}).get("depth_imbalance_top5")
+2924: 
+2925:         or ((d.get("external_spot_orderbook_walls") or {}).get("orderbook_imbalance_pct", 0.0) / 100.0 if isinstance(d.get("external_spot_orderbook_walls"), dict) else 0.0),
+2926: 
+2927:         0.0,
+2928: 
+2929:     )
+2930: 
+2931:     if abs(ob_imb) > 1.0:
+2932: 
+2933:         ob_imb = ob_imb / 100.0
+2934: 
+2935: 
+2936: 
+2937:     # ── TIER 1: Confirmed Brownian Survival Cushion (>= max($35, 0.60 ATR * sqrt(tau)) WITH aligned 15m ROC + 5m CVD) ──
+2938: 
+2939:     brownian = calculate_brownian_survival_buffer(s_val, k_val, elapsed, atr_val, asset=asset, drift_roc=roc_15m, cvd_momentum=cvd_val)
+2940:     delta = brownian["spot_minus_strike"]
+2941:     surv_p = brownian.get("first_passage_survival_prob", 0.50)
+2942:     if brownian["is_tier1_cushion_cleared"] and brownian["tier1_mandate"] in ("YES", "NO"):
+2943:         mandate = brownian["tier1_mandate"]
+2944:         clearance = brownian["dynamic_clearance"]
+2945:         # Prevent shorting into a bounce: If CVD has flipped positive or RSI is oversold (< 38), do NOT mandate NO!
+2946:         no_blocked_by_absorption = (mandate == "NO" and (cvd_val > 0 or rsi_val <= 38.0 or bb_pct <= 0.15))
+2947:         yes_blocked_by_exhaustion = (mandate == "YES" and (cvd_val < 0 or rsi_val >= 68.0 or bb_pct >= 0.85))
+2948: 
+2949:         impulse_confirmed = (
+2950:             (surv_p >= 0.88 and not no_blocked_by_absorption and not yes_blocked_by_exhaustion)
+2951:             or (mandate == "YES" and roc_15m >= -0.02 and cvd_val >= 0.0 and rsi_val < 72.0 and not yes_blocked_by_exhaustion)
+2952:             or (mandate == "NO" and roc_15m <= 0.02 and cvd_val <= 0.0 and not no_blocked_by_absorption)
+2953:         )
+2954:         if impulse_confirmed:
+2955:             conf = min(94.0, max(80.0, 78.0 + (surv_p * 15.0)))
+2956:             return {
+2957:                 "direction": mandate,
+2958:                 "decision": "APPROVE",
+2959:                 "confidence": round(conf, 1),
+2960:                 "tier": 1,
+2961:                 "tier_name": "Tier 1: Drift-Adjusted First-Passage Survival Cushion",
+2962:                 "reason": f"[Singularity Tier 1 EIT Physics] Spot ${s_val:,.2f} cleared strike ${k_val:,.2f} by ${delta:+.2f} (Clearance: ${clearance:.2f}, Survival P: {surv_p*100:.1f}%, ROC: {roc_15m:+.2f}%). Mandates {mandate}.",
+2963:                 "brownian": brownian,
+2964:                 "playbook": "TREND_EXPANSION" if mandate == "YES" else "DELTA_DEFENSE",
+2965:                 "model": "singularity-tier1-brownian-eit",
+2966:                 "timestamp": time.time(),
+2967:             }
+2968: 
+2969:     # TIER 2: RSI + Bollinger Extreme Exhaustion & Wick Rejection (57.1% empirical accuracy) ──
+2970: 
+2971:     lower_wick = safe_float(
+2972: 
+2973:         curr_candle.get("lower_wick_pct")
+2974: 
+2975:         or candle_sum.get("lower_wick_pct")
+2976: 
+2977:         or (d.get("singularity_5_tier_telemetry") or {}).get("tier_2_wick_absorption_geometry", {}).get("lower_wick_pct")
+2978: 
+2979:         or (safe_float(rf.get("lower_wick_ratio"), 0.0) * 100.0),
+2980: 

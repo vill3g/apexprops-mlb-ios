@@ -43,9 +43,9 @@ class TestForceTradeOnPass(unittest.TestCase):
     @patch("backend.btc.auto_executor.executor.get_candle_countdown")
     def test_force_trade_overrides_pass_with_pre_gate_bearish(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml):
         mock_ml.return_value = MagicMock(is_trained=True)
-        mock_countdown.return_value = {"seconds_left": 860}  # sec_elapsed = 40 (inside sniper window)
-        mock_candles.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
-        mock_indicators.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
+        mock_countdown.return_value = {"seconds_left": 780}  # sec_elapsed = 120 (past opening shakeout filter)
+        mock_candles.return_value = pd.DataFrame([{"close": 89900.0, "open": 89950.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
+        mock_indicators.return_value = pd.DataFrame([{"close": 89900.0, "open": 89950.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
         
         mock_kalshi.get_active_15m_market.return_value = {
             "ticker": "KXBTC15M-TEST-1",
@@ -96,9 +96,9 @@ class TestForceTradeOnPass(unittest.TestCase):
     @patch("backend.btc.auto_executor.executor.get_candle_countdown")
     def test_reverse_on_cvd_divergence(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml):
         mock_ml.return_value = MagicMock(is_trained=True)
-        mock_countdown.return_value = {"seconds_left": 860}
-        mock_candles.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
-        mock_indicators.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
+        mock_countdown.return_value = {"seconds_left": 780}
+        mock_candles.return_value = pd.DataFrame([{"close": 89900.0, "open": 89950.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
+        mock_indicators.return_value = pd.DataFrame([{"close": 89900.0, "open": 89950.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
         
         self.executor.ai_settings["ignorePass"] = False
         self.executor.ai_settings["reverseCvd"] = True
@@ -148,7 +148,7 @@ class TestForceTradeOnPass(unittest.TestCase):
     @patch("backend.btc.auto_executor.executor.get_candle_countdown")
     def test_pin_risk_still_blocks_even_with_ignore_pass(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml):
         mock_ml.return_value = MagicMock(is_trained=True)
-        mock_countdown.return_value = {"seconds_left": 860}
+        mock_countdown.return_value = {"seconds_left": 780}
         mock_candles.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
         mock_indicators.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
         
@@ -180,9 +180,9 @@ class TestForceTradeOnPass(unittest.TestCase):
     @patch("backend.btc.auto_executor.executor.get_candle_countdown")
     def test_force_trade_uses_raw_ml_prob_when_overridden_by_vwap(self, mock_countdown, mock_indicators, mock_candles, mock_eval, mock_kalshi, mock_ml):
         mock_ml.return_value = MagicMock(is_trained=True)
-        mock_countdown.return_value = {"seconds_left": 860}
-        mock_candles.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
-        mock_indicators.return_value = pd.DataFrame([{"close": 90000.0, "open": 89900.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
+        mock_countdown.return_value = {"seconds_left": 780}
+        mock_candles.return_value = pd.DataFrame([{"close": 89900.0, "open": 89950.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
+        mock_indicators.return_value = pd.DataFrame([{"close": 89900.0, "open": 89950.0, "high": 90100.0, "low": 89800.0, "volume": 100}])
         
         self.executor.ai_settings["ignorePass"] = True
         mock_kalshi.get_active_15m_market.return_value = {

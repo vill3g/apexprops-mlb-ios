@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-10-23 22:54:17 ET",
-  "timestamp_epoch": 1792810457.4834995,
-  "total_injured": 216,
+  "timestamp": "2026-10-26 21:24:19 ET",
+  "timestamp_epoch": 1793064259.6640217,
+  "total_injured": 217,
   "teams": [
     {
       "id": "29",
@@ -3019,11 +3019,11 @@
       "displayName": "Athletics",
       "injuries": [
         {
-          "id": "-228396",
-          "longComment": "Muncy's season ended prematurely due to left knee chondromalacia, and he could undergo arthroscopic surgery if the issue doesn't improve with extended rest. The 24-year-old infielder slashed .230/.296/.387 with nine home runs across 284 plate appearances during the 2026 season.",
-          "shortComment": "Muncy will be re-evaluated at some point during the offseason to determine whether he needs left knee surgery, MLB.com reports.",
+          "id": "1027999",
+          "longComment": "Muncy was also administered a PRP injection, and the expectation is that he will be a full participant during spring training. The 24-year-old concluded the 2026 season having slashed .230/.296/.387 with nine home runs over 82 contests for the Athletics. Assuming health, Muncy will compete for playing time in the Athletics' infield in 2027.",
+          "shortComment": "Muncy underwent debridement surgery Friday to repair cartilage damage under the medial patella in his left knee.",
           "status": "Out",
-          "date": "2026-10-23T20:44Z",
+          "date": "2026-10-26T19:18Z",
           "athlete": {
             "firstName": "Max",
             "lastName": "Muncy",
@@ -3581,11 +3581,11 @@
             "notes": {
               "items": [
                 {
-                  "id": "-228396",
+                  "id": "1027999",
                   "type": "news",
-                  "date": "2026-10-23T20:44Z",
-                  "headline": "Muncy will be re-evaluated at some point during the offseason to determine whether he needs left knee surgery, MLB.com reports.",
-                  "text": "Muncy's season ended prematurely due to left knee chondromalacia, and he could undergo arthroscopic surgery if the issue doesn't improve with extended rest. The 24-year-old infielder slashed .230/.296/.387 with nine home runs across 284 plate appearances during the 2026 season.",
+                  "date": "2026-10-26T19:18Z",
+                  "headline": "Muncy underwent debridement surgery Friday to repair cartilage damage under the medial patella in his left knee.",
+                  "text": "Muncy was also administered a PRP injection, and the expectation is that he will be a full participant during spring training. The 24-year-old concluded the 2026 season having slashed .230/.296/.387 with nine home runs over 82 contests for the Athletics. Assuming health, Muncy will compete for playing time in the Athletics' infield in 2027.",
                   "source": "RotoWire"
                 }
               ]
@@ -54753,6 +54753,607 @@
       "id": "18",
       "displayName": "Houston Astros",
       "injuries": [
+        {
+          "id": "1027998",
+          "longComment": "The expectation is that Loperfido will be delayed at the beginning of spring training, but it's unclear whether he will be ready to roll come Opening Day. Loperfido logged 121 plate appearances for the Astros in 2026, slashing .214/.311/.330 with just one home run. If healthy, the 27-year-old will compete for a spot on Houston's Opening Day roster.",
+          "shortComment": "Loperfido underwent arthroscopic surgery recently to repair a labral tear and impingment in his right hip, Chandler Rome of The Athletic reports.",
+          "status": "Out",
+          "date": "2026-10-26T17:12Z",
+          "athlete": {
+            "firstName": "Joey",
+            "lastName": "Loperfido",
+            "displayName": "Joey Loperfido",
+            "shortName": "J. Loperfido",
+            "links": [
+              {
+                "language": "en-US",
+                "rel": [
+                  "playercard",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/_/id/4297976",
+                "text": "Player Card",
+                "shortText": "Player Card",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "stats",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/stats/_/id/4297976/joey-loperfido",
+                "text": "Stats",
+                "shortText": "Stats",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "stats",
+                  "sportscenter",
+                  "app",
+                  "athlete"
+                ],
+                "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~a:4297976&section=stats",
+                "text": "Stats",
+                "shortText": "Stats",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "splits",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/splits/_/id/4297976/joey-loperfido",
+                "text": "Splits",
+                "shortText": "Splits",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "gamelog",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/gamelog/_/id/4297976/joey-loperfido",
+                "text": "Game Log",
+                "shortText": "Game Log",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "gamelog",
+                  "sportscenter",
+                  "app",
+                  "athlete"
+                ],
+                "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~a:4297976&section=gamelog",
+                "text": "Game Log",
+                "shortText": "Game Log",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "news",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/news/_/id/4297976/joey-loperfido",
+                "text": "News",
+                "shortText": "News",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "news",
+                  "sportscenter",
+                  "app",
+                  "athlete"
+                ],
+                "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~a:4297976&section=news",
+                "text": "News",
+                "shortText": "News",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "bio",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/bio/_/id/4297976/joey-loperfido",
+                "text": "Bio",
+                "shortText": "Bio",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "bio",
+                  "sportscenter",
+                  "app",
+                  "athlete"
+                ],
+                "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~a:4297976&section=bio",
+                "text": "Bio",
+                "shortText": "Bio",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "overview",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/_/id/4297976/joey-loperfido",
+                "text": "Overview",
+                "shortText": "Overview",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "overview",
+                  "sportscenter",
+                  "app",
+                  "athlete"
+                ],
+                "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~a:4297976",
+                "text": "Overview",
+                "shortText": "Overview",
+                "isExternal": false,
+                "isPremium": false
+              },
+              {
+                "language": "en-US",
+                "rel": [
+                  "batvspitch",
+                  "desktop",
+                  "athlete"
+                ],
+                "href": "https://www.espn.com/mlb/player/batvspitch/_/id/4297976/joey-loperfido",
+                "text": "Bat vs Pitch",
+                "shortText": "Bat vs Pitch",
+                "isExternal": false,
+                "isPremium": false
+              }
+            ],
+            "headshot": {
+              "href": "https://a.espncdn.com/i/headshots/mlb/players/full/4297976.png",
+              "alt": "Joey Loperfido"
+            },
+            "position": {
+              "id": "7",
+              "name": "Left Field",
+              "displayName": "Left Fielder",
+              "abbreviation": "LF",
+              "leaf": true
+            },
+            "team": {
+              "id": "18",
+              "uid": "s:1~l:10~t:18",
+              "slug": "houston-astros",
+              "name": "Astros",
+              "abbreviation": "HOU",
+              "displayName": "Houston Astros",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/mlb/500/hou.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-07-01T17:48Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/mlb/500-dark/hou.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "dark"
+                  ],
+                  "lastUpdated": "2024-07-01T17:49Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/hou.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "scoreboard"
+                  ],
+                  "lastUpdated": "2024-07-01T17:48Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/mlb/500-dark/scoreboard/hou.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "scoreboard",
+                    "dark"
+                  ],
+                  "lastUpdated": "2024-07-01T17:49Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/primary_logo_on_white_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "primary_logo_on_white_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/primary_logo_on_black_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "primary_logo_on_black_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/primary_logo_on_primary_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "primary_logo_on_primary_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/primary_logo_on_secondary_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "primary_logo_on_secondary_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/primary_logo_black.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "primary_logo_black"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/primary_logo_white.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "primary_logo_white"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/secondary_logo_on_white_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "secondary_logo_on_white_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/secondary_logo_on_black_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "secondary_logo_on_black_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/secondary_logo_on_primary_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "secondary_logo_on_primary_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/secondary_logo_on_secondary_color.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "secondary_logo_on_secondary_color"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/secondary_logo_black.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "secondary_logo_black"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                },
+                {
+                  "href": "https://a.espncdn.com/guid/00a3015f-09ec-1b03-52af-656f5e0a18d5/logos/secondary_logo_white.png",
+                  "width": 4096,
+                  "height": 4096,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "secondary_logo_white"
+                  ],
+                  "lastUpdated": "2026-07-22T20:07Z"
+                }
+              ],
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "clubhouse",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/_/name/hou/houston-astros",
+                  "text": "Clubhouse",
+                  "shortText": "Clubhouse",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "roster",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/roster/_/name/hou/houston-astros",
+                  "text": "Roster",
+                  "shortText": "Roster",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "roster",
+                    "sportscenter",
+                    "app",
+                    "team"
+                  ],
+                  "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~t:18&section=roster",
+                  "text": "Roster",
+                  "shortText": "Roster",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "stats",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/stats/_/name/hou/houston-astros",
+                  "text": "Statistics",
+                  "shortText": "Statistics",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "stats",
+                    "sportscenter",
+                    "app",
+                    "team"
+                  ],
+                  "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~t:18&section=stats",
+                  "text": "Statistics",
+                  "shortText": "Statistics",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "schedule",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/schedule/_/name/hou",
+                  "text": "Schedule",
+                  "shortText": "Schedule",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "schedule",
+                    "sportscenter",
+                    "app",
+                    "team"
+                  ],
+                  "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~t:18&section=scores",
+                  "text": "Schedule",
+                  "shortText": "Schedule",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "photos",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/photos/_/name/hou",
+                  "text": "photos",
+                  "shortText": "photos",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "tickets",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.vividseats.com/houston-astros-tickets--sports-mlb-baseball/performer/358?wsUser=717",
+                  "text": "Tickets",
+                  "shortText": "Tickets",
+                  "isExternal": true,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "transactions",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/transactions/_/name/hou",
+                  "text": "Transactions",
+                  "shortText": "Transactions",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "injuries",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/injuries/_/name/hou",
+                  "text": "Injuries",
+                  "shortText": "Injuries",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "depthchart",
+                    "desktop",
+                    "team"
+                  ],
+                  "href": "https://www.espn.com/mlb/team/depth/_/name/hou",
+                  "text": "Depth Chart",
+                  "shortText": "Depth Chart",
+                  "isExternal": false,
+                  "isPremium": false
+                },
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "depthchart",
+                    "sportscenter",
+                    "app",
+                    "team"
+                  ],
+                  "href": "sportscenter://x-callback-url/showClubhouse?uid=s:1~l:10~t:18&section=depthchart",
+                  "text": "Depth Chart",
+                  "shortText": "Depth Chart",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            },
+            "notes": {
+              "items": [
+                {
+                  "id": "1027998",
+                  "type": "news",
+                  "date": "2026-10-26T17:12Z",
+                  "headline": "Loperfido underwent arthroscopic surgery recently to repair a labral tear and impingment in his right hip, Chandler Rome of The Athletic reports.",
+                  "text": "The expectation is that Loperfido will be delayed at the beginning of spring training, but it's unclear whether he will be ready to roll come Opening Day. Loperfido logged 121 plate appearances for the Astros in 2026, slashing .214/.311/.330 with just one home run. If healthy, the 27-year-old will compete for a spot on Houston's Opening Day roster.",
+                  "source": "RotoWire"
+                }
+              ]
+            },
+            "status": {
+              "id": "1",
+              "name": "Active",
+              "type": "active",
+              "abbreviation": "Active"
+            }
+          },
+          "source": {
+            "id": "1",
+            "description": "basic/manual",
+            "state": "basic"
+          },
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "OUT",
+              "abbreviation": "OUT"
+            },
+            "type": "Hip",
+            "detail": "Surgery",
+            "side": "Right",
+            "returnDate": "2027-03-25"
+          }
+        },
         {
           "id": "-228326",
           "longComment": "De Los Santos gave up two runs over two innings during his appearance Friday and now appears to have picked up an injury in the process. His trip to the injured list will rule him out for the rest of the regular season, so he'll finish the campaign with a 4.79 ERA and 1.25 WHIP through 71.1 innings. Logan VanWey was recalled from Triple-A in a corresponding move.",

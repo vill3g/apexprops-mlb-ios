@@ -1,3 +1,13 @@
+function _escapeHtml(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 async function loadDashboard() {
     try {
         const token = localStorage.getItem('saas_token');
@@ -17,18 +27,18 @@ async function loadDashboard() {
                 const pnl = t.pnl_dollars || 0;
                 const pnlStr = (pnl >= 0 ? '+' : '') + '$' + pnl.toFixed(2);
                 const pnlColor = pnl >= 0 ? 'text-emerald-400' : 'text-red-400';
-                const badges = (t.badges || []).map(b => `<span class="px-1 py-0.5 rounded bg-white/5 text-[7px] text-gray-400">${b}</span>`);
+                const badges = (t.badges || []).map(b => `<span class="px-1 py-0.5 rounded bg-white/5 text-[7px] text-gray-400">${_escapeHtml(b)}</span>`);
                 htmlString += `
                     <div class="p-2 rounded-xl bg-black/40 border border-white/5">
                         <div class="flex justify-between items-center mb-1">
-                            <span class="text-[10px] font-bold text-white">${t.ticker || 'BTC'}</span>
+                            <span class="text-[10px] font-bold text-white">${_escapeHtml(t.ticker || 'BTC')}</span>
                             <div class="flex items-center gap-2">
                                 ${statusBadge}
                                 <span class="text-[11px] font-mono font-bold ${pnlColor}">${pnlStr}</span>
                             </div>
                         </div>
                         <div class="flex justify-between items-center text-[9px] text-gray-500">
-                            <span>${t.time || "Unknown Time"}</span>
+                            <span>${_escapeHtml(t.time || "Unknown Time")}</span>
                             <span>${t.count || 0} Cont. @ $${(t.entry_price || 0).toFixed(2)}</span>
                         </div>
                         <div class="flex flex-wrap gap-1 mt-0.5">
@@ -329,7 +339,7 @@ if(window.cvdGaugeInterval) clearInterval(window.cvdGaugeInterval); window.cvdGa
                 forecast.catalysts.forEach((c, idx) => {
                     const p = document.createElement("div");
                     p.className = "truncate opacity-0 transition-opacity duration-500 ease-in-out";
-                    p.innerHTML = `> <span class="text-emerald-400">SYS:</span> ${c}`;
+                    p.innerHTML = `> <span class="text-emerald-400">SYS:</span> ${_escapeHtml(c)}`;
                     consoleEl.appendChild(p);
                     setTimeout(() => { p.classList.remove("opacity-0"); p.classList.add("opacity-100"); }, 100 * idx);
                 });

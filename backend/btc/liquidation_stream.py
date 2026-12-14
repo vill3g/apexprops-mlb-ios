@@ -14,9 +14,9 @@ logger = logging.getLogger(__name__)
 _lock = threading.Lock()
 
 # Per-asset rolling tally variables: asset -> list of (timestamp, amount_usd)
-_SUPPORTED_ASSETS = ("BTC", "ETH", "SOL", "DOGE")
+_SUPPORTED_ASSETS = ("BTC",)
 # OKX SWAP contract multipliers (in coin units per contract)
-_OKX_CT_VAL = {"BTC": 0.01, "ETH": 0.1, "SOL": 1.0, "DOGE": 1000.0}
+_OKX_CT_VAL = {"BTC": 0.01, "SOL": 1.0, "DOGE": 1000.0}
 
 _long_liquidations: Dict[str, List[Tuple[float, float]]] = {a: [] for a in _SUPPORTED_ASSETS}
 _short_liquidations: Dict[str, List[Tuple[float, float]]] = {a: [] for a in _SUPPORTED_ASSETS}
@@ -72,7 +72,7 @@ def _seed_recent_okx_liquidations():
 
 
 async def _okx_liquidation_stream():
-    """Streams live perpetual swap liquidations for BTC, ETH, SOL, DOGE via OKX v5 public WebSocket."""
+    """Streams live perpetual swap liquidations for BTC, SOL, DOGE via OKX v5 public WebSocket."""
     url = "wss://ws.okx.com:8443/ws/v5/public"
     sub_msg = {
         "op": "subscribe",
@@ -82,7 +82,7 @@ async def _okx_liquidation_stream():
         try:
             async with websockets.connect(url, ping_interval=20, ping_timeout=10) as ws:
                 await ws.send(json.dumps(sub_msg))
-                logger.info("[LiquidationStream] Connected to OKX v5 multi-asset SWAP liquidations (BTC, ETH, SOL, DOGE).")
+                logger.info("[LiquidationStream] Connected to OKX v5 multi-asset SWAP liquidations (BTC, SOL, DOGE).")
                 while True:
                     msg = await ws.recv()
                     raw = json.loads(msg)

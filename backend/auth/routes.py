@@ -14,15 +14,22 @@ import uuid
 from zoneinfo import ZoneInfo
 
 import requests.exceptions
-from fastapi import APIRouter, Body, Cookie, Depends, File, Header, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Body, Cookie, Depends, File, Header, HTTPException, Query, Request, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from backend.btc.fees import kalshi_order_fee, net_pnl
-from backend.btc.kalshi_trader import filled_count as _filled_count
+from backend.btc.kalshi_trader import KalshiTrader, filled_count as _filled_count
 
 logger = logging.getLogger(__name__)
 
-from pydantic import BaseModel, field_validator
+
+def _parse_iso_epoch(val: str) -> float:
+    s = str(val).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    return datetime.datetime.fromisoformat(s).timestamp()
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class CloseTradeRequest(BaseModel):
@@ -31,15 +38,26 @@ class CloseTradeRequest(BaseModel):
 
 class TradingModeRequest(BaseModel):
     mode: str
+    universe: Optional[str] = None
 
 class ManualTradeRequest(BaseModel):
     direction: str
     amount_dollars: float
     asset: Optional[str] = None
 
+class ForceMLTradeRequest(BaseModel):
+    asset: Optional[str] = None
+    bypass_momentum: Optional[bool] = False
+
+class ReverseTradeRequest(BaseModel):
+    asset: Optional[str] = None
+
 class UserConfigRequest(BaseModel):
-    trade_size_dollars: Optional[float] = None
-    paper_trade_size_dollars: Optional[float] = None
+    trade_size_dollars: Optional[float] = Field(None, ge=1.0, le=250.0)
+    paper_trade_size_dollars: Optional[float] = Field(None, ge=1.0, le=250.0)
+    compounding_enabled: Optional[bool] = None
+    compounding_max_dollars: Optional[float] = Field(None, ge=1.0, le=500.0)
+    compounding_reset: Optional[bool] = None
     stop_loss_pct: Optional[float] = None
     stop_loss_enabled: Optional[bool] = None
     one_click_trade: Optional[bool] = None
@@ -64,6 +82,9 @@ class UserConfigRequest(BaseModel):
     xgb_estimators: Optional[int] = None
     xgb_max_depth: Optional[int] = None
     ai_enabled: Optional[bool] = None
+    crypto_ai_enabled: Optional[bool] = None
+    sports_ai_enabled: Optional[bool] = None
+    investments_ai_enabled: Optional[bool] = None
     trading_universe: Optional[str] = None
 
     @field_validator("trading_universe")
@@ -131,6 +152,12 @@ class UserConfigRequest(BaseModel):
     use_kelly_criterion: Optional[bool] = None
     atr_risk_enabled: Optional[bool] = None
     gemini_every_interval_enabled: Optional[bool] = None
+    eit_enabled_assets: Optional[str] = None
+    pure_ai_mode: Optional[bool] = None
+    execute_opposite: Optional[bool] = None
+    ai_dynamic_exits_enabled: Optional[bool] = None
+    eit_pullback_sniper_enabled: Optional[bool] = None
+    eit_sniper_max_wait_minutes: Optional[int] = None
     regime_mode: Optional[str] = None
     chop_engine_enabled: Optional[bool] = None
     chop_take_profit_cents: Optional[float] = None
@@ -176,6 +203,9 @@ class LoginRequest(BaseModel):
     username: str
     password: str
 
+class ResetPasswordRequest(BaseModel):
+    new_password: str
+
 class UpdateKeysRequest(BaseModel):
     key_id: str
     private_key: str
@@ -206,9 +236,30 @@ def get_current_user(
         raise HTTPException(status_code=403, detail="This account has been disabled.")
     return user
 
+
+def _set_auth_cookie(response: Response, token: str, request: Optional[Request] = None):
+    # Detect if connection is HTTPS (direct, forwarded, or Cloudflare visitor)
+    is_https = False
+    if request:
+        proto = request.headers.get("x-forwarded-proto", "").lower()
+        cf_visitor = request.headers.get("cf-visitor", "")
+        if request.url.scheme == "https" or proto == "https" or '"scheme":"https"' in cf_visitor:
+            is_https = True
+
+    response.set_cookie(
+        key="saas_token",
+        value=token,
+        max_age=60 * 60 * 24 * 90,  # 90 days persistent session
+        path="/",
+        samesite="lax",
+        secure=is_https,
+        httponly=True  # Protected against XSS exfiltration
+    )
+
 @router.post("/register")
-def register(req: RegisterRequest, response: Response):
-    if req.invite_code != INVITE_CODE:
+def register(req: RegisterRequest, response: Response, request: Request):
+    import hmac as _hmac
+    if not INVITE_CODE or not _hmac.compare_digest(str(req.invite_code or ""), INVITE_CODE):
         raise HTTPException(status_code=403, detail="Invalid invite code.")
 
     if not re.fullmatch(USERNAME_PATTERN, req.username or ""):
@@ -223,19 +274,11 @@ def register(req: RegisterRequest, response: Response):
         raise HTTPException(status_code=400, detail="Username already exists.")
         
     token = create_jwt_token(user_id, req.username)
-    response.set_cookie(
-        key="saas_token",
-        value=token,
-        max_age=60 * 60 * 24 * 90,  # 90 days persistent session
-        path="/",
-        samesite="lax",
-        secure=False,
-        httponly=False
-    )
+    _set_auth_cookie(response, token, request)
     return {"success": True, "token": token, "username": req.username}
 
 @router.post("/login")
-def login(req: LoginRequest, response: Response):
+def login(req: LoginRequest, response: Response, request: Request):
     user = get_user_by_username(req.username)
     if not user or not verify_password(req.password, user['password_hash']):
         raise HTTPException(status_code=401, detail="Invalid username or password.")
@@ -243,28 +286,73 @@ def login(req: LoginRequest, response: Response):
         raise HTTPException(status_code=403, detail="This account has been disabled.")
         
     token = create_jwt_token(user['id'], user['username'])
-    response.set_cookie(
-        key="saas_token",
-        value=token,
-        max_age=60 * 60 * 24 * 90,  # 90 days persistent session
-        path="/",
-        samesite="lax",
-        secure=False,
-        httponly=False
-    )
+    _set_auth_cookie(response, token, request)
     return {
         "success": True, 
         "token": token, 
         "username": user['username'],
         "role": user.get('role', 'user'),
-        "is_active": bool(user.get('is_active', 1))
+        "is_active": bool(user.get('is_active', 1)),
+        "must_reset_password": bool(user.get('must_reset_password', 0))
     }
 
 @router.post("/logout")
-def logout_endpoint(response: Response):
+def logout_endpoint(
+    response: Response,
+    authorization: Optional[str] = Header(None),
+    saas_token: Optional[str] = Cookie(None)
+):
+    tokens_to_revoke = []
+    if authorization and authorization.startswith("Bearer "):
+        parts = authorization.split(" ")
+        if len(parts) > 1:
+            t = parts[1].strip()
+            if t and t.lower() not in ("null", "undefined", "none"):
+                tokens_to_revoke.append(t)
+    if saas_token:
+        st = saas_token.strip()
+        if st and st.lower() not in ("null", "undefined", "none") and st not in tokens_to_revoke:
+            tokens_to_revoke.append(st)
+
+    for tok in tokens_to_revoke:
+        try:
+            payload = decode_jwt_token(tok)
+            if not payload or not payload.get("user_id"):
+                continue
+            from backend.auth.security import compute_token_hash
+            from backend.database.models import revoke_jwt_token
+            h = compute_token_hash(tok)
+            revoke_jwt_token(h)
+        except Exception as e:
+            logger.warning(f"[Logout] Failed to revoke token hash: {e}")
+
     response.delete_cookie(key="saas_token", path="/", samesite="lax", secure=False, httponly=False)
+    response.delete_cookie(key="saas_token", path="/", samesite="lax", secure=True, httponly=True)
     response.delete_cookie(key="saas_token", path="/", samesite="none", secure=True, httponly=True)
     return {"success": True, "message": "Logged out successfully."}
+
+@router.post("/reset-password")
+def reset_password_endpoint(
+    req: ResetPasswordRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """Allows authenticated user (including one flagged with must_reset_password) to reset their password."""
+    new_pw = req.new_password.strip()
+    if len(new_pw) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters long.")
+    
+    from backend.auth.security import hash_password
+    from backend.database.models import update_user_password
+    
+    hashed = hash_password(new_pw)
+    success = update_user_password(current_user["id"], hashed)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to update password.")
+    
+    return {
+        "success": True,
+        "message": "Password has been successfully updated. You may now continue to your dashboard."
+    }
 
 @router.get("/me")
 def get_me(current_user: dict = Depends(get_current_user)):
@@ -286,7 +374,7 @@ def get_me(current_user: dict = Depends(get_current_user)):
         "rh_mcp_url": current_user.get("rh_mcp_url") or "https://agent.robinhood.com/mcp/trading",
         "rh_auth_mode": current_user.get("rh_auth_mode") or "ROBINHOOD_MCP",
         "rh_account_type": current_user.get("rh_account_type", "CASH"),
-        "trading_universe": current_user.get("trading_universe", "FINANCIAL"),
+        "trading_universe": current_user.get("trading_universe", "CRYPTO"),
         "profile_pic": current_user.get("profile_pic")
     }
 
@@ -391,8 +479,11 @@ def get_robinhood_status(current_user: dict = Depends(get_current_user)):
 
 
 
-_live_balance_cache = {} # user_id -> (timestamp, balance_dollars)
+_live_balance_cache = {} # user_id -> (timestamp, balance_dollars, portfolio_value)
 _live_balance_lock = threading.Lock()
+_live_balance_refreshing = set()
+_kalshi_cache = {}
+_kalshi_cache_lock = threading.Lock()
 
 _live_kalshi_sync_cache = {} # user_id -> timestamp
 _live_kalshi_sync_lock = threading.Lock()
@@ -473,17 +564,39 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
                     r_epoch = float(r_ts)
                 elif isinstance(r_ts, str):
                     try:
-                        r_epoch = dateutil.parser.isoparse(r_ts).timestamp()
+                        r_epoch = _parse_iso_epoch(r_ts)
                     except Exception:
                         r_epoch = 0.0
+                r_settled = 0.0
+                try:
+                    _sv = r_meta.get("settled_at")
+                    if isinstance(_sv, (int, float)):
+                        r_settled = float(_sv)
+                    elif isinstance(_sv, str) and _sv:
+                        r_settled = _parse_iso_epoch(_sv)
+                except Exception:
+                    r_settled = 0.0
                 db_trades_list.append({
                     "id": r_id, "ticker": r_tk, "count": r_cnt, "entry_price": r_ep,
-                    "status": r_stat, "epoch": r_epoch, "raw_json": r_raw
+                    "status": r_stat, "epoch": r_epoch, "raw_json": r_raw,
+                    "side": str(r_meta.get("side") or "").upper(),
+                    "exit_reason": str(r_meta.get("exit_reason") or "").upper(),
+                    "settled_epoch": r_settled,
                 })
         finally:
             conn.close()
 
         # Pre-index SELL fills by ticker so we can compute realized PnL on closed BUY orders
+        # Keyed by (ticker, side): a sell of NO must never price the exit of a YES position.
+        def _order_side(o_):
+            ov = str(o_.get("outcome_side") or "").upper()
+            return ov if ov in ("YES", "NO") else str(o_.get("side") or "yes").upper()
+
+        def _order_price(o_, side_):
+            if side_ == "NO":
+                return float(o_.get("no_price_dollars") or 0.0) or (1.0 - float(o_.get("yes_price_dollars") or 0.5))
+            return float(o_.get("yes_price_dollars") or 0.0) or (1.0 - float(o_.get("no_price_dollars") or 0.5))
+
         sell_fills_by_tk = {}
         for o in orders:
             st = str(o.get("status") or "").lower()
@@ -493,18 +606,29 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
             if act_check == "SELL":
                 tk_s = o.get("ticker") or ""
                 c_s = float(o.get("fill_count_fp") or o.get("initial_count_fp") or 0.0)
-                p_s = float(o.get("yes_price_dollars") or o.get("no_price_dollars") or 0.0)
+                sd_s = _order_side(o)
+                p_s = _order_price(o, sd_s)
                 if tk_s and c_s > 0:
-                    sell_fills_by_tk.setdefault(tk_s, []).append((c_s, p_s))
+                    sell_fills_by_tk.setdefault((tk_s, sd_s), []).append((c_s, p_s))
 
-        def _avg_sell_price(tk_lookup: str):
-            fills = sell_fills_by_tk.get(tk_lookup) or []
+        def _avg_sell_price(tk_lookup: str, side_lookup: str = ""):
+            side_lookup = str(side_lookup or "").upper()
+            if side_lookup in ("YES", "NO"):
+                fills = sell_fills_by_tk.get((tk_lookup, side_lookup)) or []
+            else:
+                fills = [f for (k_tk, _k_sd), fl in sell_fills_by_tk.items() if k_tk == tk_lookup for f in fl]
             if not fills:
                 return None
             tot_c = sum(f[0] for f in fills)
             if tot_c <= 0:
                 return None
             return round(sum(f[0] * f[1] for f in fills) / tot_c, 4)
+
+        try:
+            from backend.database import order_intents as _oi
+            exit_ids = _oi.exit_order_ids()
+        except Exception:
+            exit_ids = set()
 
         for o in orders:
             oid = o.get("order_id")
@@ -518,12 +642,19 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
             if act == "SELL":
                 continue
 
+            # Bot exit orders (stop-loss / take-profit / manual close) are reduce-only and close a
+            # position; a NO exit is a bid on the YES book, so Kalshi reports it as a YES BUY.
+            # They must never become a new "Kalshi Manual Trade" row.
+            if o.get("reduce_only") or (cid and cid in exit_ids) or (oid and oid in exit_ids):
+                db_ids.add(oid)
+                continue
+
             # Determine order timestamp in epoch seconds
             o_created = o.get("created_time") or ""
             o_epoch = 0.0
             if o_created:
                 try:
-                    o_epoch = dateutil.parser.isoparse(o_created).timestamp()
+                    o_epoch = _parse_iso_epoch(o_created)
                 except Exception:
                     o_epoch = 0.0
 
@@ -551,7 +682,12 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
                 if tk and tk not in open_pos_map:
                     row_info = db_rows.get(matched_trade_id) or {}
                     upd_fields = {"status": "CLOSED"}
-                    sell_p = _avg_sell_price(tk)
+                    _m_side = ""
+                    try:
+                        _m_side = str(json.loads(row_info.get("raw_json") or "{}").get("side") or "").upper()
+                    except Exception:
+                        _m_side = ""
+                    sell_p = _avg_sell_price(tk, _m_side)
                     if sell_p is not None and row_info.get("entry_price") is not None:
                         ep = float(row_info["entry_price"])
                         cnt = float(row_info.get("count") or 1.0)
@@ -577,8 +713,25 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
             if count_raw <= 0.0:
                 continue
             count_val = int(count_raw) if count_raw.is_integer() else round(count_raw, 2)
-            price = float(o.get("yes_price_dollars") or o.get("no_price_dollars") or 0.5)
+            price = _order_price(o, side) or 0.5
             created = o.get("created_time") or ""
+
+            # Fallback for exit orders sent before the exit registry existed (or by a path that
+            # doesn't register): a BUY of the opposite side on the same market, within 60 seconds
+            # of one of our own trades being closed by a stop / take-profit / close, is that exit.
+            _is_bot_exit = False
+            if o_epoch > 0:
+                for db_t in db_trades_list:
+                    if (db_t["ticker"] == tk and db_t["side"] in ("YES", "NO") and db_t["side"] != side
+                            and str(db_t["status"] or "").upper() == "CLOSED"
+                            and any(k in db_t["exit_reason"] for k in ("STOP", "PROFIT", "TRAILING", "CLOSE"))
+                            and db_t["settled_epoch"] > 0 and abs(o_epoch - db_t["settled_epoch"]) <= 60.0
+                            and abs(float(db_t["count"] or 0) - float(count_val)) < 0.01):
+                        _is_bot_exit = True
+                        break
+            if _is_bot_exit:
+                db_ids.add(oid)
+                continue
 
             is_open = (tk in open_pos_map) and (act == "BUY")
             trade_status = "OPEN" if is_open else "CLOSED"
@@ -625,7 +778,7 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
                 if legs_count >= 2:
                     trade_meta["legs_count"] = legs_count
 
-            sell_p = None if is_open else _avg_sell_price(tk)
+            sell_p = None if is_open else _avg_sell_price(tk, side)
             exit_val = None if is_open else (sell_p if sell_p is not None else price)
             pnl_val = 0.0 if (is_open or exit_val is None) else round((exit_val - price) * float(count_val), 2)
 
@@ -674,6 +827,40 @@ def _daily_limit(user):
 
 _force_ml_lock = threading.Lock()
 _force_ml_last = {}   # user_id -> time of the last accepted FORCE AI request
+_user_kt_lock = threading.Lock()
+_user_kt_cache = {}   # (user_id, key_id) -> KalshiTrader
+
+
+def _resolve_crypto_mode(current_user: dict) -> str:
+    """Resolve effective CRYPTO trading mode ('LIVE' or 'PAPER') consistently across all execution endpoints."""
+    from backend.database.models import get_user_universe_mode
+    return str(get_user_universe_mode(current_user, "CRYPTO") or current_user.get("trading_mode") or "PAPER").upper()
+
+
+def _get_user_kalshi_trader(current_user: dict, err_detail: str = "Invalid kalshi keys.") -> KalshiTrader:
+    """Return a cached authenticated KalshiTrader per (user_id, key_id) when unmocked to skip repeat RSA key parsing."""
+    uid = current_user["id"]
+    key_id = current_user.get("kalshi_key_id")
+    enc_priv = current_user.get("kalshi_priv_key_encrypted", "")
+    if not key_id or not enc_priv:
+        raise HTTPException(status_code=400, detail="No Kalshi credentials linked.")
+    is_mocked = getattr(KalshiTrader, "__name__", "") != "KalshiTrader"
+    cache_key = (uid, key_id, str(enc_priv)[:16])
+    if not is_mocked:
+        with _user_kt_lock:
+            kt = _user_kt_cache.get(cache_key)
+        if kt is not None and kt.is_authenticated():
+            return kt
+    priv = decrypt_kalshi_key(enc_priv)
+    if not priv:
+        raise HTTPException(status_code=400, detail=err_detail)
+    kt = KalshiTrader(key_id=key_id, private_key_pem=priv, fail_fast=True)
+    if not kt.is_authenticated():
+        raise HTTPException(status_code=400, detail="Kalshi authentication failed.")
+    if not is_mocked:
+        with _user_kt_lock:
+            _user_kt_cache[cache_key] = kt
+    return kt
 
 
 def _signal_side(direction):
@@ -804,20 +991,55 @@ def get_strategy_stats():
     return data
 
 
+def _entry_rules_ok(ticker, price):
+    try:
+        from backend.btc.edge_model import check_entry_rules
+        return check_entry_rules(ticker, price)
+    except Exception:
+        return True, ""
+
+
 @router.get("/my_signal")
-def get_my_signal(current_user: dict = Depends(get_current_user)):
+def get_my_signal(asset: Optional[str] = Query(None), current_user: dict = Depends(get_current_user)):
     """What the auto-trader sees and will do for THIS user right now, using the same
     forecast (their style + signal source) and the same gates as the trade engine."""
 
-
+    from backend.btc.kalshi_client import get_kalshi_15m_market
+    from backend.btc.auto_executor.saas_broadcaster import SIGNAL_SNAPSHOT_PATH, _snapshot_key
 
     style = str(current_user.get("trading_style") or "AUTO").upper()
     source = str(current_user.get("signal_source") or "RL_DQN").upper()
-    out = {"success": True, "style": style, "source": source, "action": "WAIT", "status": "", "bias": "PASS",
-           "grade": "PASS", "prob_percent": None, "edge_cents": None, "ask": None, "summary": ""}
+
+    # Multi-asset resolution: support query param `?asset=` or parse comma-separated `target_asset`
+    if asset and asset.strip():
+        candidate_assets = [asset.strip().upper()]
+    else:
+        raw_target = str(current_user.get("target_asset") or "BTC").upper().strip()
+        candidate_assets = [a.strip() for a in raw_target.split(",") if a.strip()]
+        if not candidate_assets or "ALL" in candidate_assets:
+            candidate_assets = ["BTC"]
+        else:
+            candidate_assets = [a for a in candidate_assets if a not in ("SOL", "GOLD", "NDQ")] or ["BTC"]
+
+    primary_asset = candidate_assets[0] if candidate_assets else "BTC"
+
+    out = {
+        "success": True,
+        "asset": primary_asset,
+        "style": style,
+        "source": source,
+        "action": "WAIT",
+        "status": "",
+        "bias": "PASS",
+        "grade": "PASS",
+        "prob_percent": None,
+        "edge_cents": None,
+        "ask": None,
+        "summary": "",
+    }
 
     if not current_user.get("ai_enabled", 1):
-        out.update(status="Auto-trade is of", summary="Turn AUTO on to let the bot trade this signal.")
+        out.update(status="Auto-trade is off", summary="Turn AUTO on to let the bot trade this signal.")
     if source == "RL_SCALPER":
         try:
             from backend.btc.rl_scalper import scalper_live_enabled
@@ -826,20 +1048,85 @@ def get_my_signal(current_user: dict = Depends(get_current_user)):
             logger.warning(f"Error: {e}")
             enabled = False
         if not enabled:
-            out.update(action="OFF", status="RL Scalper is switched of",
+            out.update(action="OFF", status="RL Scalper is switched off",
                        summary="The scalper failed its profitability test, so it places no trades. Choose another signal source in Settings.")
             return out
 
-    market = get_kalshi_15m_market() or {}
+    # Fetch active market for the primary/target asset
+    series_ticker = f"KX{primary_asset}15M"
+    market = get_kalshi_15m_market(series_ticker=series_ticker) or {}
     ticker = market.get("ticker", "")
+    if ticker:
+        out["ticker"] = ticker
+
+    # Check Shadow AI / Live Agent Signal Override first for Shadow AI users
+    u_model_c = str(current_user.get("model_choice") or "").strip().lower()
+    is_shadow_ai_user = u_model_c in ("shadow-ai", "shadow_ai") or bool(current_user.get("pure_ai_mode"))
+    if is_shadow_ai_user:
+        try:
+            from backend.btc.gemini_15m_gate import _AGENT_OVERRIDE_PATH
+            if os.path.exists(_AGENT_OVERRIDE_PATH):
+                with open(_AGENT_OVERRIDE_PATH, "r", encoding="utf-8") as f:
+                    ao_data = json.load(f)
+
+                    # Match by exact ticker, candidate assets, or primary asset
+                    ao_entry = None
+                    matched_asset = primary_asset
+                    if ticker and ticker in ao_data:
+                        ao_entry = ao_data[ticker]
+                    else:
+                        for cand_a in candidate_assets:
+                            if cand_a in ao_data:
+                                ao_entry = ao_data[cand_a]
+                                matched_asset = cand_a
+                                break
+
+                    if ao_entry:
+                        ts_ao = float(ao_entry.get("timestamp") or 0.0)
+                        ttl_ao = float(ao_entry.get("ttl_seconds") or 840.0)
+                        if (time.time() - ts_ao) <= ttl_ao:
+                            sh_dir = str(ao_entry.get("direction", "PASS")).upper()
+                            sh_conf = float(ao_entry.get("confidence", 50.0))
+                            sh_reason = str(ao_entry.get("reason", "Shadow AI Momentum Core"))
+                            out.update(
+                                asset=matched_asset,
+                                ticker=ao_entry.get("ticker") or ticker,
+                                bias=sh_dir,
+                                grade="HIGH" if sh_dir in ("YES", "NO") else "PASS",
+                                effective_style="SHADOW_AI",
+                                prob_percent=sh_conf if sh_dir in ("YES", "NO") else None,
+                                summary=sh_reason,
+                                status=f"Shadow AI ({matched_asset}): {sh_reason}",
+                                action=("BUY_" + sh_dir) if sh_dir in ("YES", "NO") else "HOLD"
+                            )
+                            if not current_user.get("ai_enabled", 1):
+                                out.update(status="Auto-trade is off", summary="Turn AUTO on to let the bot trade this signal.")
+                            return out
+        except Exception as _ao_err:
+            logger.debug(f"[MySignal] Agent override read error: {_ao_err}")
+
     try:
         with open(SIGNAL_SNAPSHOT_PATH, "r", encoding="utf-8") as f:
-            snap = (_json.load(f).get("results") or {}).get(_snapshot_key(style, source))
+            snap_results = (_json.load(f).get("results") or {})
+            # Look up asset-prefixed key first, then candidate assets, then generic key
+            snap = snap_results.get(f"{primary_asset}|{_snapshot_key(style, source)}")
+            if not snap:
+                for cand_a in candidate_assets:
+                    cand_snap = snap_results.get(f"{cand_a}|{_snapshot_key(style, source)}")
+                    if cand_snap:
+                        snap = cand_snap
+                        primary_asset = cand_a
+                        out["asset"] = primary_asset
+                        break
+            if not snap:
+                snap = snap_results.get(_snapshot_key(style, source))
     except (OSError, ValueError):
         snap = None
-    if not snap or snap.get("ticker") != ticker or time.time() - float(snap.get("ts", 0)) > 60:
-        out.update(status="Waiting for the trading engine",
-                   summary="No fresh forecast for your settings yet (the engine refreshes every few seconds while a market is open).")
+
+    if not snap or (snap.get("ticker") and ticker and snap.get("ticker") != ticker) or (time.time() - float(snap.get("ts", 0)) > 90):
+        out.update(asset=primary_asset,
+                   status="Waiting for the trading engine",
+                   summary=f"No fresh forecast for {primary_asset} yet (the engine refreshes every few seconds while a market is open).")
         return out
 
     direction = snap.get("direction", "PASS")
@@ -894,7 +1181,7 @@ def get_my_signal(current_user: dict = Depends(get_current_user)):
     sec_left = float(snap.get("sec_left") or 900)
     reason = None
     if not current_user.get("ai_enabled", 1):
-        reason = "Auto-trade is of"
+        reason = "Auto-trade is off"
     elif sec_left < 180:
         reason = "No new entries in the last 3 minutes"
     elif any(t.get("ticker") == ticker for t in TradeStore.get_recent_trades(current_user["id"], limit=20)):
@@ -903,6 +1190,8 @@ def get_my_signal(current_user: dict = Depends(get_current_user)):
         reason = _daily_limit(current_user)
     elif ask is None or ask < 0.15 or ask > 0.85:
         reason = "Price outside the 15\u201385\u00a2 entry range"
+    elif not current_user.get("one_shot_ai") and source != "RL_SCALPER" and not _entry_rules_ok(ticker, ask)[0]:
+        reason = "Blocked by entry rules: " + _entry_rules_ok(ticker, ask)[1]
     else:
         chart = snap.get("chart") or {}
         strike = float(snap.get("strike") or 0)
@@ -947,8 +1236,9 @@ def _market_finished(ticker):
         return None
 
 
-_KNOWN_ASSETS = ("BTC", "ETH", "GOLD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "NDQ", "SOL", "DOGE")
+_KNOWN_ASSETS = ("BTC", "GOLD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "NDQ", "SOL", "DOGE")
 _SPORTS_LIST = ("NFL", "MLB", "NBA", "NHL", "NPB", "KBO", "NPB/KBO", "NPB_KBO", "SOC", "SOCCER", "UFC", "MMA", "TEN", "TENNIS", "SPORTS")
+_INVESTMENT_ASSETS = ("INVESTMENTS", "STOCK", "OPTION", "EQUITY")
 
 
 def _sport_from_ticker(ticker: str) -> Optional[str]:
@@ -968,9 +1258,11 @@ def _asset_from_ticker(ticker, stored=None) -> str:
     The ticker's series prefix is the source of truth; a stored asset is used only when the
     ticker can't be parsed; then a substring match; then 'OTHER' (never silently 'BTC')."""
     s = str(stored or "").upper().strip()
-    if s in _SPORTS_LIST or s in _KNOWN_ASSETS:
+    if s in _SPORTS_LIST or s in _KNOWN_ASSETS or s in _INVESTMENT_ASSETS:
         return s
     tk = str(ticker or "").upper()
+    if tk.startswith("RH-") or "STOCK" in tk or "OPTION" in tk or "EQUITY" in tk:
+        return "INVESTMENTS" 
     sp = _sport_from_ticker(tk)
     if sp:
         return sp
@@ -989,20 +1281,43 @@ def _asset_from_ticker(ticker, stored=None) -> str:
 
 from fastapi import Request
 @router.get("/dashboard_stats")
-def get_dashboard_stats(request: Request, response: Response, current_user: dict = Depends(get_current_user)):
+def get_dashboard_stats(request: Request, response: Response, universe: Optional[str] = Query(None), current_user: dict = Depends(get_current_user)):
     
     user_id = current_user['id']
-    try:
-        _reconcile_kalshi_orders_for_user(user_id, current_user)
-    except Exception as _re:
-        logger.warning(f"Error in Kalshi live reconciliation: {_re}")
+    from backend.database.models import get_user_universe_mode, get_user_universe_ai_enabled
+    c_mode = get_user_universe_mode(current_user, "CRYPTO")
+    s_mode = get_user_universe_mode(current_user, "SPORTS")
+    i_mode = get_user_universe_mode(current_user, "INVESTMENTS")
+    c_auto = get_user_universe_ai_enabled(current_user, "CRYPTO")
+    s_auto = get_user_universe_ai_enabled(current_user, "SPORTS")
+    i_auto = get_user_universe_ai_enabled(current_user, "INVESTMENTS")
+    active_univ = (universe or current_user.get("trading_universe") or "CRYPTO").upper().strip()
+    trading_mode = get_user_universe_mode(current_user, active_univ)
+
+    # Background non-blocking reconciliation keeps dashboard response under 10ms if any Kalshi universe is LIVE
+    if c_mode == "LIVE" or s_mode == "LIVE":
+        now_ts = time.time()
+        with _live_kalshi_sync_lock:
+            last_sync = _live_kalshi_sync_cache.get(user_id, 0.0)
+            need_sync = (now_ts - last_sync) >= 8.0
+            if need_sync:
+                _live_kalshi_sync_cache[user_id] = now_ts
+        if need_sync:
+            def _async_rec(uid, udata):
+                try:
+                    _reconcile_kalshi_orders_for_user(uid, udata)
+                except Exception as _re:
+                    logger.debug(f"Async live reconciliation notice: {_re}")
+            threading.Thread(target=_async_rec, args=(user_id, current_user), daemon=True).start()
 
     open_trades = TradeStore.get_open_trades(user_id)
     recent = TradeStore.get_recent_trades(user_id, limit=200)
-    try:
-        recent = recent + TradeStore.get_recent_sports_trades(user_id, limit=50)
-    except Exception:
-        pass
+    # S11 fix: skip scanning 5,000 rows for sports trades when viewing CRYPTO or INVESTMENTS mode
+    if active_univ not in ("CRYPTO", "INVESTMENTS"):
+        try:
+            recent = recent + TradeStore.get_recent_sports_trades(user_id, limit=50)
+        except Exception:
+            pass
     
     trades = []
     seen_ids = set()
@@ -1022,7 +1337,7 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
             ts_epoch = int(ts_val // 60)
         elif isinstance(ts_val, str):
             try:
-                ts_epoch = int(dateutil.parser.isoparse(ts_val).timestamp() // 60)
+                ts_epoch = int(_parse_iso_epoch(ts_val) // 60)
             except Exception:
                 ts_epoch = 0
         key = (tk, side, cnt, ep, ts_epoch) if (tk and ts_epoch > 0) else None
@@ -1033,19 +1348,74 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
         seen_ids.add(tid)
         trades.append(t)
     
-    trading_mode = current_user.get('trading_mode', 'PAPER')
-    
-    # Strictly filter trades to current active mode only (PAPER in PAPER mode, LIVE in LIVE mode)
-    trades_filtered = [t for t in trades if str(t.get("mode", "PAPER")).upper() == str(trading_mode).upper()]
+    from backend.engine.live_pnl import is_sports_trade as _is_sports_t
+    # Filter trades: Sports trades match sports_trading_mode, Crypto trades match crypto_trading_mode
+    trades_filtered = []
+    for t in trades:
+        t_mode = str(t.get("mode", "PAPER")).upper()
+        if _is_sports_t(t):
+            if t_mode == s_mode:
+                trades_filtered.append(t)
+        else:
+            tk_u = str(t.get("ticker") or "").upper()
+            asset_u = str(t.get("asset") or "").upper()
+            # Crypto Universe supports both BTC
+            if t_mode == c_mode:
+                trades_filtered.append(t)
             
-    # All-time stats for the active mode (not just the most recent 100 trades)
-    _mode_stats = TradeStore.get_closed_stats(user_id).get(str(trading_mode).upper(), {})
-    wins = int(_mode_stats.get("wins", 0))
-    losses = int(_mode_stats.get("losses", 0))
-    total_pnl = float(_mode_stats.get("pnl", 0.0))
+    # Segmented all-time universe closed PnLs matching their specific modes
+    u_closed_stats = TradeStore.get_universe_closed_stats(user_id)
+    crypto_closed_pnl = round(float(u_closed_stats.get(c_mode, {}).get("CRYPTO", {}).get("pnl", 0.0)), 2)
+    sports_closed_pnl = round(float(u_closed_stats.get(s_mode, {}).get("SPORTS", {}).get("pnl", 0.0)), 2)
+    investments_closed_pnl = round(float(u_closed_stats.get(i_mode, {}).get("INVESTMENTS", {}).get("pnl", 0.0)), 2)
+
+    # All-time stats for the active mode & active universe (e.g. CRYPTO BTC-only, SPORTS, etc.)
+    _univ_stats = u_closed_stats.get(str(trading_mode).upper(), {}).get(active_univ, {})
+    wins = int(_univ_stats.get("wins", 0))
+    losses = int(_univ_stats.get("losses", 0))
+    total_pnl = float(_univ_stats.get("pnl", 0.0))
 
     
     from backend.engine.live_pnl import annotate_trade_live_pnl, is_sports_trade as _is_sports_trade
+
+    # Non-blocking stale-while-revalidate cache so dashboard_stats never stalls on external HTTP calls
+    global _open_trade_pnl_cache, _open_trade_pnl_lock, _open_trade_pnl_refreshing
+    if "_open_trade_pnl_cache" not in globals():
+        _open_trade_pnl_cache = {}
+        _open_trade_pnl_lock = threading.Lock()
+        _open_trade_pnl_refreshing = set()
+
+    def _annotate_open_trade_nonblocking(trade_dict):
+        tid = trade_dict.get("id")
+        if not tid:
+            return trade_dict
+        now_t = time.time()
+        cached_val = None
+        need_bg = False
+        with _open_trade_pnl_lock:
+            entry = _open_trade_pnl_cache.get(tid)
+            if entry is not None:
+                c_ts, c_data = entry
+                cached_val = c_data
+                if (now_t - c_ts) >= 6.0 and tid not in _open_trade_pnl_refreshing:
+                    need_bg = True
+                    _open_trade_pnl_refreshing.add(tid)
+            elif tid not in _open_trade_pnl_refreshing:
+                need_bg = True
+                _open_trade_pnl_refreshing.add(tid)
+        if need_bg:
+            def _bg_ann(_t=dict(trade_dict), _tid=tid):
+                try:
+                    ann = annotate_trade_live_pnl(_t)
+                    with _open_trade_pnl_lock:
+                        _open_trade_pnl_cache[_tid] = (time.time(), ann)
+                except Exception as _ae:
+                    logger.debug(f"[DashboardStats] Background live PnL refresh notice for {_tid}: {_ae}")
+                finally:
+                    with _open_trade_pnl_lock:
+                        _open_trade_pnl_refreshing.discard(_tid)
+            threading.Thread(target=_bg_ann, daemon=True, name=f"LivePnlSync-{tid}").start()
+        return cached_val if cached_val is not None else trade_dict
 
     market_by_series = {}
     live_open_pnl = 0.0
@@ -1058,88 +1428,16 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
         t["asset"] = _asset_from_ticker(tk, t.get("asset"))
 
         if t.get("status") == "OPEN":
-            if _is_sports_trade(t):
-                annotated = annotate_trade_live_pnl(t)
-                t.update(annotated)
-                live_pnl = float(t.get("live_pnl") or 0.0)
-                exit_price = float(t.get("exit_bid") or t.get("entry_price") or 0.5)
-                count = float(t.get("count") or 1.0)
-                live_open_pnl += live_pnl
-                if t.get("mode", "PAPER") == "PAPER":
-                    open_paper_value += (count * exit_price)
-                else:
-                    open_live_value += (count * exit_price)
+            annotated = _annotate_open_trade_nonblocking(t)
+            t.update(annotated)
+            live_pnl = float(t.get("live_pnl") or 0.0)
+            exit_price = float(t.get("exit_bid") or t.get("cur_price") or t.get("entry_price") or 0.5)
+            count = float(t.get("count") or 1.0)
+            live_open_pnl += live_pnl
+            if t.get("mode", "PAPER") == "PAPER":
+                open_paper_value += (count * exit_price)
             else:
-                series = tk.split("-")[0] if "-" in tk else f"KX{t['asset']}15M"
-                if tk not in market_by_series:
-                    # Sub-millisecond (1ms) in-memory cache lookup
-                    try:
-                        from backend.engine.kalshi_market_cache import get_market_cache_instance
-                        _kmc = get_market_cache_instance()
-                        _cached_m = _kmc.get_market(tk) if _kmc else None
-                    except Exception:
-                        _cached_m = None
-
-                    if _cached_m:
-                        market_by_series[tk] = _cached_m
-                    else:
-                        m_direct = get_kalshi_market_by_ticker(tk)
-                        if m_direct:
-                            market_by_series[tk] = m_direct
-                        else:
-                            # Fallback
-                            if series not in market_by_series:
-                                market_by_series[series] = get_kalshi_15m_market(series_ticker=series)
-                            market_by_series[tk] = market_by_series.get(series)
-
-                m = market_by_series.get(tk)
-
-                side = str(t.get("side") or "YES").upper()
-                entry = float(t.get("entry_price") or 0.5)
-                count = float(t.get("count") or 1.0)
-
-                exit_price = entry
-                if m and m.get("status") in ["active", "synthetic"]:
-                    if m.get("ticker") == tk:
-                        if m.get("status") == "synthetic" and "strike" in t:
-                            spot = float(m.get("target_price", 0.0))
-                            strike = float(t.get("strike", 0.0))
-                            if spot > 0 and strike > 0:
-                                pct_move = (spot - strike) / strike
-                                sign = 1 if side == "YES" else -1
-                                edge = (pct_move * sign) * 500.0
-                                exit_price = max(0.01, min(0.99, entry + edge))
-                            else:
-                                exit_price = float(m.get("yes_bid", entry) if side == "YES" else m.get("no_bid", entry))
-                        else:
-                            bid = float(m.get("yes_bid") or 0.0) if side == "YES" else float(m.get("no_bid") or 0.0)
-                            if bid > 0:
-                                exit_price = bid
-                            else:
-                                # If no bid, estimate from ask or default to entry to avoid showing arbitrary huge losses
-                                ask = float(m.get("yes_ask") or 0.0) if side == "YES" else float(m.get("no_ask") or 0.0)
-                                if ask > 0.05:
-                                    exit_price = ask - 0.05
-                                else:
-                                    exit_price = entry
-                    else:
-                        exit_price = entry
-                else:
-                    exit_price = entry
-
-                live_pnl = round((exit_price - entry) * count, 2)
-                t["live_pnl"] = live_pnl
-                t["exit_bid"] = exit_price
-                t["cur_price"] = exit_price
-                t["current_bid"] = exit_price
-                t["current_price"] = exit_price
-                live_open_pnl += live_pnl
-
-                if t.get("mode", "PAPER") == "PAPER":
-                    open_paper_value += (count * exit_price)
-                else:
-                    open_live_value += (count * exit_price)
-        else:
+                open_live_value += (count * exit_price)
             if "live_pnl" not in t:
                 t["live_pnl"] = float(t.get("pnl_dollars") or t.get("pnl") or 0.0)
 
@@ -1156,29 +1454,58 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
     elif trading_mode == 'LIVE' and current_user.get('kalshi_key_id') and current_user.get('kalshi_priv_key_encrypted'):
         now_ts = time.time()
         cached_bal = None
+        cached_pv = None
+        last_known_bal = None
+        last_known_pv = None
+        should_fetch_bg = False
+
         with _live_balance_lock:
             if user_id in _live_balance_cache:
-                c_ts, c_bal = _live_balance_cache[user_id]
-                if (now_ts - c_ts) < 3.0 and c_bal is not None:  # 3s TTL for real-time live responsiveness
+                entry = _live_balance_cache[user_id]
+                c_ts = entry[0]
+                c_bal = entry[1]
+                c_pv = entry[2] if len(entry) > 2 else c_bal
+                last_known_bal = c_bal
+                last_known_pv = c_pv
+                if (now_ts - c_ts) < 20.0 and c_bal is not None:
                     cached_bal = c_bal
+                    cached_pv = c_pv
+                elif user_id not in _live_balance_refreshing:
+                    should_fetch_bg = True
+                    _live_balance_refreshing.add(user_id)
+            elif user_id not in _live_balance_refreshing:
+                should_fetch_bg = True
+                _live_balance_refreshing.add(user_id)
+
         if cached_bal is not None:
             balance_dollars = cached_bal
-        else:
-            try:
-                priv = decrypt_kalshi_key(current_user['kalshi_priv_key_encrypted'])
-                if priv:
-                    kt = KalshiTrader(key_id=current_user['kalshi_key_id'], private_key_pem=priv, fail_fast=True)
-                    if kt.is_authenticated():
-                        bal = kt.get_balance()
-                        if bal.get('success'):
-                            # Cash balance is available funds for trade size deduction
-                            cash_balance = round(float(bal.get('balance_dollars', 0.0)), 2)
-                            portfolio_value = round(cash_balance + float(bal.get('portfolio_value', 0.0)), 2)
-                            balance_dollars = cash_balance
-                            with _live_balance_lock:
-                                _live_balance_cache[user_id] = (now_ts, balance_dollars)
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as _e:
-                logger.warning(f"[Balance] Live balance fetch failed for user {user_id}: {_e}")
+            if cached_pv is not None:
+                portfolio_value = cached_pv
+        elif last_known_bal is not None:
+            balance_dollars = last_known_bal
+            if last_known_pv is not None:
+                portfolio_value = last_known_pv
+
+        if should_fetch_bg:
+            def _bg_fetch_bal(uid=user_id, u_info=dict(current_user)):
+                try:
+                    priv = decrypt_kalshi_key(u_info['kalshi_priv_key_encrypted'])
+                    if priv:
+                        kt = KalshiTrader(key_id=u_info['kalshi_key_id'], private_key_pem=priv, fail_fast=True)
+                        if kt.is_authenticated():
+                            bal = kt.get_balance()
+                            if bal.get('success'):
+                                cash_bal = round(float(bal.get('balance_dollars', 0.0)), 2)
+                                pv = round(cash_bal + float(bal.get('portfolio_value', 0.0)), 2)
+                                with _live_balance_lock:
+                                    _live_balance_cache[uid] = (time.time(), cash_bal, pv)
+                except Exception as _e:
+                    logger.warning(f"[Balance] Background live balance fetch failed for user {uid}: {_e}")
+                finally:
+                    with _live_balance_lock:
+                        _live_balance_refreshing.discard(uid)
+
+            threading.Thread(target=_bg_fetch_bal, daemon=True, name=f"LiveBalSync-{user_id}").start()
 
     total_pnl_pct = 0.0
     if balance_dollars is not None and balance_dollars > 0:
@@ -1193,31 +1520,69 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
             elif balance_dollars > 0:
                 total_pnl_pct = round((total_pnl / balance_dollars) * 100.0, 2)
                 
+    # S11 fix: cache trades_history.json strikes map by file mtime instead of re-parsing 3+ MB every 3s
+    global _global_strikes_mtime_cache, _global_strikes_lock
+    if "_global_strikes_mtime_cache" not in globals():
+        _global_strikes_mtime_cache = (0.0, {})
+        _global_strikes_lock = threading.Lock()
     global_ticker_strikes = {}
     try:
         hist_file = os.path.join(DATA_DIR, "trades_history.json")
         if os.path.exists(hist_file):
-            with open(hist_file, "r") as _hf:
-                _gt = json.load(_hf)
-                for _g in _gt:
-                    _gtick = _g.get("ticker")
-                    _gstr = _g.get("strike")
-                    if _gtick and _gstr:
-                        try:
-                            _gnum = float(_gstr)
-                            if not math.isnan(_gnum) and not math.isinf(_gnum) and _gnum > 0:
-                                global_ticker_strikes[_gtick] = round(_gnum, 2)
-                        except (ValueError, TypeError):
-                            pass
+            _hf_mtime = os.path.getmtime(hist_file)
+            with _global_strikes_lock:
+                if _global_strikes_mtime_cache[0] == _hf_mtime:
+                    global_ticker_strikes = _global_strikes_mtime_cache[1]
+                else:
+                    parsed_strikes = {}
+                    with open(hist_file, "r", encoding="utf-8") as _hf:
+                        _gt = json.load(_hf)
+                        for _g in _gt:
+                            _gtick = _g.get("ticker")
+                            _gstr = _g.get("strike")
+                            if _gtick and _gstr:
+                                try:
+                                    _gnum = float(_gstr)
+                                    if not math.isnan(_gnum) and not math.isinf(_gnum) and _gnum > 0:
+                                        parsed_strikes[_gtick] = round(_gnum, 2)
+                                except (ValueError, TypeError):
+                                    pass
+                    _global_strikes_mtime_cache = (_hf_mtime, parsed_strikes)
+                    global_ticker_strikes = parsed_strikes
     except Exception as _ge:
         logger.debug(f"Failed to load global strikes cache: {_ge}")
 
     formatted_trades = []
-    # Keep separate quotas per universe: high-frequency financial trades (15m BTC/ETH)
+    # Keep separate quotas per universe: high-frequency financial trades (15m BTC)
     # otherwise push every closed sports trade out of the 50-row window.
-    _sports_slice = [t for t in trades_filtered if _is_sports_trade(t)][:50]
-    _fin_slice = [t for t in trades_filtered if not _is_sports_trade(t)][:50]
+    if active_univ == "SPORTS":
+        _sports_slice = [t for t in trades_filtered if _is_sports_trade(t)][:100]
+        _fin_slice = []
+    elif active_univ in ("CRYPTO", "INVESTMENTS"):
+        _sports_slice = []
+        _fin_slice = [t for t in trades_filtered if not _is_sports_trade(t)][:100]
+    else:
+        _sports_slice = [t for t in trades_filtered if _is_sports_trade(t)][:50]
+        _fin_slice = [t for t in trades_filtered if not _is_sports_trade(t)][:50]
     _keep_ids = {id(t) for t in _sports_slice + _fin_slice}
+    _cid_step_map = {}
+    if _sports_slice:
+        try:
+            from backend.sports_engine.ladder_manager import _get_connection as _get_lad_conn
+            with _get_lad_conn() as _lconn:
+                for _sr in _lconn.execute(
+                    "SELECT ls.executed_order_id, ls.step_number, lc.ladder_type "
+                    "FROM sports_ladder_steps ls "
+                    "JOIN sports_ladder_challenge lc ON lc.challenge_id = ls.challenge_id "
+                    "WHERE lc.user_id = ? AND ls.executed_order_id IS NOT NULL",
+                    (user_id,),
+                ).fetchall():
+                    _oid = str(_sr["executed_order_id"] or "").strip()
+                    if _oid:
+                        _cid_step_map[_oid] = (int(_sr["step_number"]), str(_sr["ladder_type"] or "").strip().upper())
+        except Exception as _lerr:
+            logger.debug(f"Ladder step lookup skipped: {_lerr}")
+
     for t in [t for t in trades_filtered if id(t) in _keep_ids]:
         # Parse time
         ts = t.get("timestamp")
@@ -1289,7 +1654,7 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
                 strike = None
                 
         # Parse PNL
-        pnl = t.get("live_pnl", 0.0) if t.get("status") == "OPEN" else float(t.get("pnl", 0.0))
+        pnl = float(t.get("live_pnl") or 0.0) if t.get("status") == "OPEN" else float(t.get("pnl", 0.0))
         
         # Resolve trading style & exit reason
         style = t.get("trading_style") or ""
@@ -1414,7 +1779,40 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
             n_l = leg_st.get("legs_total") or 0
             trade_team = f"{n_l}-Leg Master Combo" if n_l >= 2 else "Master Combo Parlay"
 
+        _cid = t.get("combo_id") or ml_data.get("combo_id")
+        if not _cid and isinstance(t.get("raw_json"), str):
+            try:
+                _rj = json.loads(t.get("raw_json"))
+                _cid = _rj.get("combo_id")
+            except Exception:
+                pass
+        elif not _cid and isinstance(t.get("raw_json"), dict):
+            _cid = t.get("raw_json").get("combo_id")
+        if not _cid and reason and "combo_" in reason:
+            import re
+            m_cid = re.search(r"combo_\w+", reason)
+            if m_cid:
+                _cid = m_cid.group(0)
+
+        _lt_raw = t.get("ladder_type") or ml_data.get("ladder_type")
+        _clean_lt = _lt_raw.strip().upper() if isinstance(_lt_raw, str) and not _lt_raw.startswith("ANNOTATION=") and len(_lt_raw) <= 32 else None
+        _step_raw = t.get("step_number") or t.get("ladder_step") or ml_data.get("step_number")
+        try:
+            _step_num = int(_step_raw) if _step_raw is not None else None
+        except (TypeError, ValueError):
+            _step_num = None
+        if _cid and str(_cid) in _cid_step_map:
+            _mapped_step, _mapped_lt = _cid_step_map[str(_cid)]
+            if _step_num is None:
+                _step_num = _mapped_step
+            if not _clean_lt and _mapped_lt:
+                _clean_lt = _mapped_lt
+
         formatted_trades.append({
+            "combo_id": _cid,
+            "ladder_type": _clean_lt,
+            "step_number": _step_num,
+            "ladder_step": _step_num,
             "id": t.get("id"),
             "time": time_str,
             "timestamp": iso_str,
@@ -1453,6 +1851,7 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
             "exit_bid": t.get("exit_bid"),
             "current_bid": t.get("current_bid") or t.get("exit_bid"),
             "current_price": t.get("current_price") or t.get("exit_bid"),
+            "max_seen_bid": t.get("max_seen_bid"),
             "strike_details": t.get("strike_details"),
             "market_ticker": t.get("market_ticker"),
             "sport": trade_sport,
@@ -1464,7 +1863,10 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
             "game_time": t.get("game_time") or t.get("start_time") or ml_data.get("start_time_utc"),
             "start_time": t.get("start_time") or t.get("game_time") or ml_data.get("start_time_utc"),
             "start_label": t.get("start_label") or ml_data.get("start_label"),
-            "raw_json": t.get("raw_json") or json.dumps(t)
+            "metadata": t.get("metadata"),
+            "symbol": t.get("symbol") or (ml_data.get("symbol") if isinstance(ml_data, dict) else None) or (ticker.split("_")[0] if ticker and "RH-" in str(ticker) else None),
+            "vehicle": t.get("vehicle") or ("STOCK" if "RH-" in str(ticker) else None),
+            "raw_json": None
         })
 
 
@@ -1481,9 +1883,20 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
         "open_live_value": open_live_value,
         "open_paper_value": open_paper_value,
         "trading_mode": trading_mode,
-        "ai_enabled": bool(current_user.get("ai_enabled", 1)),
-        "trade_size_dollars": float(current_user.get("trade_size_dollars", 5.0)),
-        "paper_trade_size_dollars": float(current_user.get("paper_trade_size_dollars", 50.0)),
+        "crypto_trading_mode": c_mode,
+        "sports_trading_mode": s_mode,
+        "investments_trading_mode": i_mode,
+        "crypto_ai_enabled": c_auto,
+        "sports_ai_enabled": s_auto,
+        "investments_ai_enabled": i_auto,
+        "trading_universe": active_univ,
+        "ai_enabled": (s_auto if "SPORTS" in active_univ else (i_auto if "INVESTMENTS" in active_univ else c_auto)),
+        "trade_size_dollars": float(current_user.get("trade_size_dollars", 2.0)),
+        "paper_trade_size_dollars": float(current_user.get("paper_trade_size_dollars", 2.0)),
+        "compounding_enabled": bool(current_user.get("compounding_enabled", 0)),
+        "compounding_current_size_live": float(current_user.get("compounding_current_size_live") or current_user.get("trade_size_dollars", 2.0)),
+        "compounding_current_size_paper": float(current_user.get("compounding_current_size_paper") or current_user.get("paper_trade_size_dollars", 2.0)),
+        "compounding_max_dollars": float(current_user.get("compounding_max_dollars") or 250.0),
         "target_asset": current_user.get("target_asset", "BTC"),
         "trading_style": current_user.get("trading_style", "AUTO"),
         "signal_source": current_user.get("signal_source", "RL_DQN"),
@@ -1502,6 +1915,12 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
         "one_click_trade": bool(current_user.get("one_click_trade", 0)),
         "auto_force_trade": bool(current_user.get("auto_force_trade", 0)),
         "gemini_every_interval_enabled": bool(current_user.get("gemini_every_interval_enabled", 0)),
+        "eit_enabled_assets": str(current_user.get("eit_enabled_assets") or ""), 
+        "pure_ai_mode": bool(current_user.get("pure_ai_mode", 0)),
+        "execute_opposite": bool(current_user.get("execute_opposite", 0)),
+        "ai_dynamic_exits_enabled": bool(current_user.get("ai_dynamic_exits_enabled", 1)),
+        "eit_pullback_sniper_enabled": bool(current_user.get("eit_pullback_sniper_enabled", 0)),
+        "eit_sniper_max_wait_minutes": int(current_user.get("eit_sniper_max_wait_minutes", 0) or 0),
         "model_choice": current_user.get("model_choice", "RL_DQN"),
         "train_window": int(current_user.get("train_window", 4000)),
         "regularization_c": float(current_user.get("regularization_c", 0.5)),
@@ -1517,7 +1936,6 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
         "min_edge_cents": float(current_user.get("min_edge_cents", 0.0) or 0.0),
         "use_kelly_criterion": bool(current_user.get("use_kelly_criterion", 0)),
         "atr_risk_enabled": bool(current_user.get("atr_risk_enabled", 0)),
-        "trading_universe": current_user.get("trading_universe", "FINANCIAL"),
         "min_sports_confidence": float(current_user.get("min_sports_confidence", 70.0)),
         "min_sports_edge": float(current_user.get("min_sports_edge", 3.0)),
         "sports_max_wager": float(current_user.get("sports_trade_size_dollars") or current_user.get("sports_max_wager", 10.0)),
@@ -1550,8 +1968,8 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
         "investments_strategy": current_user.get("investments_strategy") or "ALL",
         "investments_min_confidence": float(current_user.get("investments_min_confidence") or 72.0),
         "investments_min_rvol": float(current_user.get("investments_min_rvol") or 1.3),
-        "investments_max_daily_trades": int(current_user.get("investments_max_daily_trades") or 8),
-        "investments_max_open_positions": int(current_user.get("investments_max_open_positions") or 4),
+        "investments_max_daily_trades": int(current_user.get("investments_max_daily_trades") or 50),
+        "investments_max_open_positions": int(current_user.get("investments_max_open_positions") or 5),
         "investments_max_daily_risk": float(current_user.get("investments_max_daily_risk") or 500.0),
         "investments_stock_tp_pct": float(current_user.get("investments_stock_tp_pct") or 2.5),
         "investments_stock_sl_pct": float(current_user.get("investments_stock_sl_pct") or 1.0),
@@ -1570,6 +1988,13 @@ def get_dashboard_stats(request: Request, response: Response, current_user: dict
         "total_pnl": settled_pnl,
         "settled_pnl": settled_pnl,
         "total_pnl_pct": total_pnl_pct,
+        "crypto_settled_pnl": crypto_closed_pnl,
+        "sports_settled_pnl": sports_closed_pnl,
+        "investments_settled_pnl": investments_closed_pnl,
+        "crypto_pnl": crypto_closed_pnl,
+        "sports_pnl": sports_closed_pnl,
+        "investments_pnl": investments_closed_pnl,
+        "universe_closed_stats": u_closed_stats,
         "live_open_pnl": round(live_open_pnl, 2),
         "win_rate": round((wins / (wins + losses)) * 100, 1) if (wins + losses) > 0 else 0.0,
         "wins": wins,
@@ -1604,58 +2029,94 @@ def update_trade_config(req: TradingModeRequest, current_user: dict = Depends(ge
     if mode not in ["LIVE", "PAPER"]:
         raise HTTPException(status_code=400, detail="Invalid mode.")
         
-    from backend.database.models import is_owner_account
+    from backend.database.models import is_owner_account, update_user_universe_trading_mode, get_user_universe_mode, get_user_by_id
     is_owner = is_owner_account(current_user) or current_user.get("role") == "admin"
     
+    target_universe = (req.universe or current_user.get("trading_universe") or "CRYPTO").upper().strip()
+    
     if mode == "LIVE":
-        has_keys = bool(current_user.get('kalshi_key_id') and current_user.get('kalshi_priv_key_encrypted'))
-        if not has_keys and is_owner:
-            try:
-                from backend.btc.kalshi_trader import kalshi_trader
-                if kalshi_trader and kalshi_trader.is_authenticated():
-                    has_keys = True
-            except Exception:
-                pass
-                
-        if not has_keys:
-            raise HTTPException(
-                status_code=400,
-                detail="Cannot switch to LIVE trading: No Kalshi API keys linked. Please link your Kalshi API keys in Settings first."
-            )
+        if target_universe == "INVESTMENTS":
+            u_live = get_user_by_id(current_user["id"]) or current_user
+            rh_auth = bool(u_live.get("rh_mcp_token_enc") or (u_live.get("rh_username_enc") and u_live.get("rh_password_enc")) or (u_live.get("rh_api_key_id") and u_live.get("rh_api_private_key_enc")))
+            if not rh_auth:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Cannot switch Investments to LIVE trading: No Robinhood credentials configured. Please link Robinhood in Investments Settings first."
+                )
+        else:
+            has_keys = bool(current_user.get('kalshi_key_id') and current_user.get('kalshi_priv_key_encrypted'))
+            if not has_keys and is_owner:
+                try:
+                    from backend.btc.kalshi_trader import kalshi_trader
+                    if kalshi_trader and kalshi_trader.is_authenticated():
+                        has_keys = True
+                except Exception:
+                    pass
+                    
+            if not has_keys:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Cannot switch to LIVE trading: No Kalshi API keys linked. Please link your Kalshi API keys in Settings first."
+                )
             
-    update_user_trading_mode(current_user["id"], mode)
+    update_user_universe_trading_mode(current_user["id"], target_universe, mode)
     
     # Synchronize executor in memory
     from backend.core.registry import get_auto_executor
     from backend.routes.engine import invalidate_saas_users_cache
     invalidate_saas_users_cache(current_user["id"])
     
-    if is_owner:
-        get_auto_executor("BTC").set_mode(mode)
-    else:
-        get_auto_executor("BTC", guest_id=str(current_user["id"])).set_mode(mode)
+    if target_universe == "CRYPTO":
+        if is_owner:
+            get_auto_executor("BTC").set_mode(mode)
+        else:
+            get_auto_executor("BTC", guest_id=str(current_user["id"])).set_mode(mode)
         
-    return {"success": True, "trading_mode": mode}
+    fresh_user = get_user_by_id(current_user["id"]) or current_user
+    c_mode = get_user_universe_mode(fresh_user, "CRYPTO")
+    s_mode = get_user_universe_mode(fresh_user, "SPORTS")
+    i_mode = get_user_universe_mode(fresh_user, "INVESTMENTS")
+        
+    return {
+        "success": True, 
+        "universe": target_universe,
+        "trading_mode": mode,
+        "crypto_trading_mode": c_mode,
+        "sports_trading_mode": s_mode,
+        "investments_trading_mode": i_mode,
+    }
 
 @router.post("/trade/manual")
 def manual_trade(req: ManualTradeRequest, current_user: dict = Depends(get_current_user)):
-
-    
-    amount = req.amount_dollars
-    side = req.direction.upper()
+    amount = float(req.amount_dollars or 5.0)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Trade amount must be positive.")
+    side = req.direction.upper().strip()
     asset = req.asset or current_user.get("target_asset") or "BTC"
-    # If target_asset is a comma-separated list like "BTC,ETH", extract the primary/first asset
+    # If target_asset is a comma-separated list like "BTC", extract the primary/first asset
     if "," in asset:
         asset = asset.split(",")[0].strip() or "BTC"
-    mode = current_user.get('trading_mode', 'PAPER')
+    asset = str(asset).upper().strip() or "BTC"
+    mode = _resolve_crypto_mode(current_user)
     user_id = current_user["id"]
+
+    # Auto-size manual crypto trades using the compounded stake when compounding is enabled
+    if bool(current_user.get("compounding_enabled", 0)):
+        _is_live_m = (mode == "LIVE")
+        _base_m = max(0.50, float(current_user.get("trade_size_dollars" if _is_live_m else "paper_trade_size_dollars") or amount))
+        _comp_col_m = "compounding_current_size_live" if _is_live_m else "compounding_current_size_paper"
+        _comp_sz_m = float(current_user.get(_comp_col_m) or 0.0) or _base_m
+        _raw_cap_m = float(current_user.get("compounding_max_dollars") or 250.0)
+        _cap_m = max(_base_m, _raw_cap_m) if _is_live_m else max(_base_m * 4.0, _raw_cap_m)
+        amount = round(min(_cap_m, max(0.50, _comp_sz_m)), 2)
     
     if side not in ["YES", "NO"]:
         raise HTTPException(status_code=400, detail="Direction must be YES or NO")
         
-    market = get_kalshi_15m_market(series_ticker=f"KX{asset}15M", allow_synthetic=True)
+    # min_seconds_left=20 automatically rolls to the next open contract if within 20s of expiry
+    market = get_kalshi_15m_market(series_ticker=f"KX{asset}15M", allow_synthetic=False, min_seconds_left=20)
     if not market or market.get("status") != "active":
-        raise HTTPException(status_code=400, detail="No active market right now.")
+        raise HTTPException(status_code=400, detail=f"No active KX{asset}15M market found right now.")
 
     close_time_str = market.get("close_time", "")
     if close_time_str:
@@ -1663,36 +2124,29 @@ def manual_trade(req: ManualTradeRequest, current_user: dict = Depends(get_curre
             import datetime as dt_mod
             ct = dt_mod.datetime.fromisoformat(close_time_str.replace("Z", "+00:00"))
             sec_left = (ct - dt_mod.datetime.now(dt_mod.timezone.utc)).total_seconds()
-            if sec_left < 60:
-                raise HTTPException(status_code=400, detail=f"Contract expires in {int(sec_left)}s (< 1m remaining). Manual entries blocked near expiration.")
+            if sec_left < 15:
+                raise HTTPException(status_code=400, detail=f"Contract expires in {int(sec_left)}s (< 15s remaining). Manual entries blocked near expiration.")
         except HTTPException:
             raise
         except Exception as e:
-            logger.warning(f"Error: {e}")
-            pass
+            logger.warning(f"Error checking close time: {e}")
         
     raw_price = market.get("yes_ask" if side == "YES" else "no_ask")
     price = float(raw_price) if raw_price is not None else 0.0
-    if price < 0.02 or price > 0.98:
+    if price < 0.01 or price > 0.99:
         raise HTTPException(status_code=400, detail=f"No valid executable ask price available (${price:.2f}).")
-    count = int(amount / price)
-    while count > 0 and (count * price + kalshi_order_fee(price, count)) > amount:
-        count -= 1
-    if count < 1:
-        raise HTTPException(status_code=400, detail=f"Amount (${amount:.2f}) too low to buy 1 contract at ${price:.2f}.")
-        
-    # Build trade record
-    
+
     trade_id = str(uuid.uuid4())
     now_est = datetime.datetime.now(ZoneInfo("America/New_York")).isoformat()
     
     trade_rec = {
         "id": trade_id,
         "mode": mode,
+        "asset": asset,
         "direction": side,
         "side": side,
         "entry_price": price,
-        "count": count,
+        "count": 1,
         "timestamp": now_est,
         "status": "OPEN",
         "pnl": 0.0,
@@ -1700,49 +2154,62 @@ def manual_trade(req: ManualTradeRequest, current_user: dict = Depends(get_curre
         "ticker": market.get("ticker"),
         "trading_style": "MANUAL",
         "signal_source": "MANUAL",
-        "is_manual": True
-    ,
+        "is_manual": True,
         "strike": market.get("target_price") or market.get("strike_price") or market.get("floor_strike"),
         "market_snapshot": json.dumps(market)
     }
     
     if mode == "LIVE":
         if market.get("is_synthetic") or str(market.get("ticker", "")).endswith("_SYNTH"):
-            raise HTTPException(status_code=400, detail="Cannot trade synthetic markets in LIVE mode. Switch to PAPER mode to trade ETH/GOLD.")
+            raise HTTPException(status_code=400, detail="Cannot trade synthetic markets in LIVE mode. Switch to PAPER mode to trade GOLD.")
             
-        priv = decrypt_kalshi_key(current_user['kalshi_priv_key_encrypted'])
-        if not priv: raise HTTPException(status_code=400, detail="Invalid kalshi keys.")
-        kt = KalshiTrader(key_id=current_user['kalshi_key_id'], private_key_pem=priv, fail_fast=True)
-        if not kt.is_authenticated(): raise HTTPException(status_code=400, detail="Failed to auth with Kalshi.")
+        kt = _get_user_kalshi_trader(current_user)
         
-        bal_res = kt.get_balance()
-        if bal_res.get('success'):
-            avail_bal = float(bal_res.get('balance_dollars', 0.0))
-            order_cost = count * price
-            if avail_bal < order_cost:
-                raise HTTPException(status_code=400, detail=f"Insufficient Kalshi live balance (${avail_bal:.2f}) for order cost (${order_cost:.2f}).")
+        bal_res = kt.get_balance(force_refresh=False)
+        avail_bal = float(bal_res.get('balance_dollars', 0.0)) if bal_res.get('success') else 0.0
+        
+        # If user's available balance is lower than desired amount, adaptively size to what balance allows
+        effective_budget = min(amount, avail_bal) if avail_bal > 0 else amount
+        count = int(effective_budget / price)
+        while count > 0 and (count * price + kalshi_order_fee(price, count)) > avail_bal:
+            count -= 1
+            
+        if count < 1:
+            raise HTTPException(status_code=400, detail=f"Insufficient Kalshi live balance (${avail_bal:.2f}) to buy 1 contract at ${price:.2f}.")
 
-        # Place live order
+        # Place live order with is_manual=True and passed market_snapshot/available_balance to bypass extra roundtrips
         res = kt.place_order(
             ticker=market.get("ticker"),
             side="yes" if side=="YES" else "no",
             count=count,
             limit_price_dollars=price,
-            dry_run=False
+            dry_run=False,
+            available_balance=avail_bal,
+            is_manual=True,
+            slippage_buffer_dollars=0.05,
+            market_snapshot=market,
         )
         if not res.get("success"):
             raise HTTPException(status_code=400, detail=f"Kalshi Error: {res.get('error')}")
         trade_rec["entry_price"] = float(res.get("filled_price", price))
         trade_rec["id"] = str(res.get("client_order_id", trade_id))
-        # H1: an IOC order can partially fill - record what Kalshi actually filled.
         trade_rec["count"] = _filled_count(res, count)
         trade_rec["requested_count"] = count
+        trade_rec["cost"] = round(trade_rec["count"] * trade_rec["entry_price"] + kalshi_order_fee(trade_rec["entry_price"], trade_rec["count"]), 2)
             
     else:
-        # Paper trade - Fix A: no synthetic markets; Fix D: fill against the real Kalshi book
-        # through the same simulator auto-trades use (same limit/slippage as the live order above).
+        # Paper trade
         if market.get("is_synthetic") or "_SYNTH" in str(market.get("ticker", "")).upper():
             raise HTTPException(status_code=400, detail="No live Kalshi contract for this asset right now. Paper trading mirrors live, so synthetic markets can't be traded.")
+            
+        curr_bal = float(current_user.get("paper_balance", 500.0))
+        effective_budget = min(amount, curr_bal) if curr_bal > 0 else amount
+        count = int(effective_budget / price)
+        while count > 0 and (count * price + kalshi_order_fee(price, count)) > curr_bal:
+            count -= 1
+        if count < 1:
+            raise HTTPException(status_code=400, detail=f"Insufficient paper balance (${curr_bal:.2f}) to buy 1 contract at ${price:.2f}.")
+
         from backend.btc.kalshi_trader import kalshi_trader as _sim_kt
         sim = _sim_kt.place_order(
             ticker=market.get("ticker"),
@@ -1750,179 +2217,298 @@ def manual_trade(req: ManualTradeRequest, current_user: dict = Depends(get_curre
             count=count,
             limit_price_dollars=price,
             dry_run=True,
+            available_balance=curr_bal,
+            is_manual=True
         )
         if not sim.get("success"):
             raise HTTPException(status_code=400, detail=f"Paper order not filled: {sim.get('error')}")
         fill_px = float(sim.get("filled_price", price))
-        fill_n = int(sim.get("count", count) or count)
+        fill_n = _filled_count(sim, count)
         trade_rec["entry_price"] = fill_px
         trade_rec["count"] = fill_n
         trade_rec["requested_count"] = count
         cost = fill_n * fill_px + kalshi_order_fee(fill_px, fill_n)
+        trade_rec["cost"] = round(cost, 2)
         if not deduct_user_paper_balance(user_id, cost):
-            curr_bal = current_user.get("paper_balance", 500.0)
             raise HTTPException(status_code=400, detail=f"Insufficient paper balance. Cost: ${cost:.2f}, Bal: ${curr_bal:.2f}")
         
-    # Save to JSON under user lock
+    # Save to SQLite under user lock
     TradeStore.insert_trade(user_id, trade_rec)
         
     with _live_balance_lock:
         _live_balance_cache.pop(user_id, None)
 
     return {"success": True, "trade": trade_rec}
+@router.get("/open_trades_pnl")
+def get_open_trades_pnl(current_user: dict = Depends(get_current_user)):
+    """
+    Ultra-fast (< 5ms) live PnL ticker endpoint for all active open positions (crypto and sports).
+    Enables smooth 1-second mark-to-market updates in the UI with zero delay.
+    """
+    user_id = current_user['id']
+    from backend.database.models import get_user_universe_mode
+    c_mode = get_user_universe_mode(current_user, "CRYPTO")
+    s_mode = get_user_universe_mode(current_user, "SPORTS")
+    trading_mode = c_mode
+    
+    open_trades = TradeStore.get_open_trades(user_id)
+    from backend.engine.live_pnl import is_sports_trade as _is_sports_t_pnl
+    open_filtered = []
+    for t in open_trades:
+        t_mode = str(t.get("mode", "PAPER")).upper()
+        if _is_sports_t_pnl(t):
+            if t_mode == s_mode:
+                open_filtered.append(t)
+        else:
+            if t_mode == c_mode:
+                open_filtered.append(t)
+    
+    from backend.engine.live_pnl import annotate_trade_live_pnl, is_sports_trade as _is_sports_trade
+    global _open_trade_pnl_cache, _open_trade_pnl_lock, _open_trade_pnl_refreshing
+    if "_open_trade_pnl_cache" not in globals():
+        _open_trade_pnl_cache = {}
+        _open_trade_pnl_lock = threading.Lock()
+        _open_trade_pnl_refreshing = set()
+
+    annotated_trades = []
+    live_open_pnl = 0.0
+    now_pnl_t = time.time()
+
+    for t in open_filtered:
+        tk = str(t.get("ticker") or "").upper().strip()
+        t_copy = dict(t)
+        t_copy["asset"] = _asset_from_ticker(tk, t.get("asset"))
+        tid = t_copy.get("id")
+        # S11 fix: non-blocking stale-while-revalidate for /open_trades_pnl (prevents thread-pool stalls on slow REST)
+        ann = None
+        if tid:
+            need_bg = False
+            with _open_trade_pnl_lock:
+                entry = _open_trade_pnl_cache.get(tid)
+                if entry is not None:
+                    c_ts, c_data = entry
+                    ann = dict(t_copy)
+                    ann.update(c_data)
+                    if (now_pnl_t - c_ts) >= 3.0 and tid not in _open_trade_pnl_refreshing:
+                        need_bg = True
+                        _open_trade_pnl_refreshing.add(tid)
+                elif tid not in _open_trade_pnl_refreshing:
+                    need_bg = True
+                    _open_trade_pnl_refreshing.add(tid)
+            if need_bg:
+                def _bg_open_pnl(_td=dict(t_copy), _tid=tid):
+                    try:
+                        res_a = annotate_trade_live_pnl(_td)
+                        with _open_trade_pnl_lock:
+                            _open_trade_pnl_cache[_tid] = (time.time(), res_a)
+                    except Exception as _ae:
+                        logger.debug(f"[OpenTradesPnl] Background refresh notice for {_tid}: {_ae}")
+                    finally:
+                        with _open_trade_pnl_lock:
+                            _open_trade_pnl_refreshing.discard(_tid)
+                threading.Thread(target=_bg_open_pnl, daemon=True, name=f"OpenPnlSync-{tid}").start()
+            # On very first cold miss, compute immediately for fast WS crypto trades or return unblocked fallback
+            if ann is None:
+                if not _is_sports_trade(t_copy):
+                    ann = annotate_trade_live_pnl(t_copy)
+                    with _open_trade_pnl_lock:
+                        _open_trade_pnl_cache[tid] = (time.time(), ann)
+                else:
+                    ann = t_copy
+        else:
+            ann = annotate_trade_live_pnl(t_copy)
+
+        annotated_trades.append(ann)
+        live_open_pnl += float(ann.get("live_pnl") or 0.0)
+        
+    return {
+        "success": True,
+        "open_trades": annotated_trades,
+        "live_open_pnl": round(live_open_pnl, 2),
+        "count": len(annotated_trades)
+    }
+
 
 
 
 class AIToggleRequest(BaseModel):
     enabled: bool
+    universe: Optional[str] = None
 
 @router.post("/ai_toggle")
 def toggle_ai_signals(req: AIToggleRequest, current_user: dict = Depends(get_current_user)):
-    update_user_ai_enabled(current_user["id"], req.enabled)
-    return {"success": True, "ai_enabled": req.enabled}
+    from backend.database.models import update_user_universe_ai_enabled
+    if req.universe:
+        update_user_universe_ai_enabled(current_user["id"], req.universe, req.enabled)
+    else:
+        update_user_ai_enabled(current_user["id"], req.enabled)
+    return {"success": True, "ai_enabled": req.enabled, "universe": req.universe}
+
+
+def _close_user_crypto_trades(
+    user_id: int,
+    mode: str,
+    current_user: dict,
+    *,
+    kt: Optional[KalshiTrader] = None,
+    trades: Optional[list] = None,
+) -> int:
+    """Close all OPEN trades in `mode` ('LIVE' or 'PAPER') atomically & concurrently without double-counting."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    all_open = trades if trades is not None else TradeStore.get_open_trades(user_id)
+    target_trades = [
+        t for t in all_open
+        if t.get("status") == "OPEN" and str(t.get("mode", "PAPER")).upper() == mode
+    ]
+    if not target_trades and mode != "LIVE":
+        return 0
+
+    closed_count = 0
+    if mode == "LIVE":
+        kt = kt or _get_user_kalshi_trader(current_user)
+        close_exit_prices = {}
+        pos_resp = kt.get_positions()
+        live_legs = []
+        if pos_resp and pos_resp.get("success"):
+            for p in pos_resp.get("positions", []):
+                ticker = p.get("ticker")
+                yes_pos = int(kt._extract_side_position(p, "YES"))
+                no_pos = int(kt._extract_side_position(p, "NO"))
+                if yes_pos > 0:
+                    live_legs.append((ticker, "YES", yes_pos))
+                if no_pos > 0:
+                    live_legs.append((ticker, "NO", no_pos))
+
+        def _close_live_leg(leg):
+            tkr, s_up, qty = leg
+            c_res = kt.close_position(ticker=tkr, purchased_side=s_up.lower(), count=qty, dry_run=False)
+            if c_res.get("success"):
+                return (tkr, s_up), float(c_res.get("exit_price", 0.5))
+            err_msg = str(c_res.get("error", "")).lower()
+            if "finalized" in err_msg or "not open" in err_msg or "closed" in err_msg:
+                m_res = kt.get_market_result(tkr)
+                if m_res.get("success") and m_res.get("result"):
+                    return (tkr, s_up), (1.0 if m_res.get("result").upper() == s_up else 0.0)
+            return None
+
+        if len(live_legs) == 1:
+            r = _close_live_leg(live_legs[0])
+            if r:
+                close_exit_prices[r[0]] = r[1]
+        elif len(live_legs) > 1:
+            with ThreadPoolExecutor(max_workers=min(6, len(live_legs))) as pool:
+                for r in pool.map(_close_live_leg, live_legs):
+                    if r:
+                        close_exit_prices[r[0]] = r[1]
+
+        matched_keys = set()
+        for t in target_trades:
+            entry = float(t.get("entry_price", 0.5))
+            count = max(0, int(float(t.get("count", 0) or 0)))
+            side = str(t.get("side", "YES")).upper()
+            ticker = t.get("ticker", "")
+            matched_keys.add((ticker, side))
+
+            exit_price = close_exit_prices.get((ticker, side))
+            if exit_price is None:
+                c_res = kt.close_position(ticker=ticker, purchased_side=side.lower(), count=count, dry_run=False)
+                if c_res.get("success"):
+                    exit_price = float(c_res.get("exit_price", 0.5))
+                else:
+                    m_res = kt.get_market_result(ticker)
+                    if m_res.get("success") and m_res.get("result"):
+                        exit_price = 1.0 if m_res.get("result").upper() == side else 0.0
+                    else:
+                        continue
+
+            _close = {
+                "status": "CLOSED",
+                "exit_reason": "MANUAL_CLOSE",
+                "exit_price": round(exit_price, 4),
+                "pnl": net_pnl(entry, exit_price, count),
+                "settled_at": time.time(),
+            }
+            if TradeStore.close_if_open(user_id, t, _close):
+                t.update(_close)
+                closed_count += 1
+        # Count any Kalshi-only positions closed that had no DB trade row
+        closed_count += sum(1 for k in close_exit_prices if k not in matched_keys)
+        return closed_count
+
+    # PAPER mode: fetch market quotes concurrently for active tickers
+    kt_pub = KalshiTrader(fail_fast=True)
+    cached_mkt = {}
+    asset_tickers = {(t.get("ticker", ""), _asset_from_ticker(t.get("ticker", ""), t.get("asset"))) for t in target_trades}
+    for tkr, ast in asset_tickers:
+        if tkr and tkr.startswith("KX") and "15M" in tkr:
+            m = get_kalshi_15m_market(series_ticker=f"KX{ast}15M")
+            if m and m.get("status") == "active" and m.get("ticker") == tkr:
+                cached_mkt[tkr] = m
+
+    def _resolve_paper_exit(t):
+        entry = float(t.get("entry_price", 0.5))
+        count = max(0, int(float(t.get("count", 0) or 0)))
+        side = str(t.get("side", "YES")).upper()
+        ticker = t.get("ticker", "")
+        raw_exit = None
+        m = cached_mkt.get(ticker)
+        if m:
+            raw_exit = m.get("yes_bid") if side == "YES" else m.get("no_bid")
+        else:
+            quote_data = kt_pub.get_market_quote(ticker)
+            if quote_data.get("success"):
+                raw_exit = quote_data.get("yes_bid") if side == "YES" else quote_data.get("no_bid")
+            else:
+                m_res = kt_pub.get_market_result(ticker)
+                if m_res.get("success") and m_res.get("result"):
+                    raw_exit = 1.0 if m_res.get("result").upper() == side else 0.0
+
+        if raw_exit is None or float(raw_exit) < 0:
+            exit_price = entry
+        else:
+            exit_price = float(raw_exit)
+            if 0.0 < exit_price < 1.0 and ticker not in cached_mkt:
+                try:
+                    from backend.btc.kalshi_trader import paper_exit_price
+                    exit_price = paper_exit_price(ticker, side.lower(), count, exit_price) or exit_price
+                except Exception as e:
+                    logger.debug(f"paper book close-all fallback: {e}")
+        return t, entry, count, exit_price
+
+    if len(target_trades) == 1:
+        resolved = [_resolve_paper_exit(target_trades[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=min(6, len(target_trades))) as pool:
+            resolved = list(pool.map(_resolve_paper_exit, target_trades))
+
+    total_credit = 0.0
+    for t, entry, count, exit_price in resolved:
+        _close = {
+            "exit_reason": "MANUAL_CLOSE",
+            "exit_price": round(exit_price, 4),
+            "pnl": net_pnl(entry, exit_price, count),
+            "settled_at": time.time(),
+        }
+        if not TradeStore.close_if_open(user_id, t, _close):
+            continue
+        total_credit += count * exit_price - kalshi_order_fee(exit_price, count)
+        t.update(_close)
+        t["status"] = "CLOSED"
+        closed_count += 1
+
+    if total_credit > 0:
+        credit_user_paper_balance(user_id, total_credit)
+    return closed_count
 
 
 @router.post("/trade/close_all")
 def close_all_trades(current_user: dict = Depends(get_current_user)):
-    
-    user_id = current_user['id']
-    mode = current_user.get('trading_mode', 'PAPER')
-    market = get_kalshi_15m_market()
-    closed_count = 0
-    trades = TradeStore.get_open_trades(user_id)
-            
-    # 1. LIVE Close
-    if mode == 'LIVE':
-        priv = decrypt_kalshi_key(current_user.get('kalshi_priv_key_encrypted', ''))
-        if not priv: raise HTTPException(status_code=400, detail="Invalid kalshi keys.")
-        kt = KalshiTrader(key_id=current_user.get('kalshi_key_id'), private_key_pem=priv, fail_fast=True)
-        if not kt.is_authenticated(): raise HTTPException(status_code=400, detail="Failed to auth with Kalshi.")
-        
-        # Map of (ticker, side) -> exit_price
-        close_exit_prices = {}
-        pos_resp = kt.get_positions()
-        if pos_resp and pos_resp.get('success'):
-            positions = pos_resp.get('positions', [])
-            for p in positions:
-                ticker = p.get('ticker')
-                yes_pos = int(kt._extract_side_position(p, 'YES'))
-                no_pos = int(kt._extract_side_position(p, 'NO'))
-                if yes_pos > 0:
-                    c_res = kt.close_position(ticker=ticker, purchased_side="yes", count=yes_pos, dry_run=False)
-                    if c_res.get("success"):
-                        close_exit_prices[(ticker, "YES")] = float(c_res.get("exit_price", 0.5))
-                    else:
-                        err_msg = str(c_res.get("error", "")).lower()
-                        if "finalized" in err_msg or "not open" in err_msg or "closed" in err_msg:
-                            m_res = kt.get_market_result(ticker)
-                            if m_res.get("success") and m_res.get("result"):
-                                close_exit_prices[(ticker, "YES")] = 1.0 if m_res.get("result").upper() == "YES" else 0.0
-                    closed_count += 1
-                if no_pos > 0:
-                    c_res = kt.close_position(ticker=ticker, purchased_side="no", count=no_pos, dry_run=False)
-                    if c_res.get("success"):
-                        close_exit_prices[(ticker, "NO")] = float(c_res.get("exit_price", 0.5))
-                    else:
-                        err_msg = str(c_res.get("error", "")).lower()
-                        if "finalized" in err_msg or "not open" in err_msg or "closed" in err_msg:
-                            m_res = kt.get_market_result(ticker)
-                            if m_res.get("success") and m_res.get("result"):
-                                close_exit_prices[(ticker, "NO")] = 1.0 if m_res.get("result").upper() == "NO" else 0.0
-                    closed_count += 1
-                    
-        # Update JSON statuses
-        for t in trades:
-            if t.get("status") == "OPEN" and t.get("mode") == "LIVE":
-                entry = float(t.get("entry_price", 0.5))
-                count = int(t.get("count", 0))
-                side = str(t.get("side", "YES")).upper()
-                ticker = t.get("ticker", "")
-                
-                exit_price = close_exit_prices.get((ticker, side))
-                if exit_price is None:
-                    c_res = kt.close_position(ticker=ticker, purchased_side=side.lower(), count=count, dry_run=False)
-                    if c_res.get("success"):
-                        exit_price = float(c_res.get("exit_price", 0.5))
-                    else:
-                        m_res = kt.get_market_result(ticker)
-                        if m_res.get("success") and m_res.get("result"):
-                            win = (m_res.get("result").upper() == side)
-                            exit_price = 1.0 if win else 0.0
-                        else:
-                            continue  # Cannot close on Kalshi, leave open
-
-                t["status"] = "CLOSED"
-                t["exit_reason"] = "MANUAL_CLOSE"
-                t["exit_price"] = round(exit_price, 4)
-                t["pnl"] = net_pnl(entry, exit_price, count)
-                t["settled_at"] = time.time()
-                closed_count += 1
-                
-    # 2. PAPER Close
-    else:
-        total_credit = 0.0
-        kt_pub = KalshiTrader(fail_fast=True)
-        for t in trades:
-            if t.get("status") == "OPEN" and t.get("mode", "PAPER") == "PAPER":
-                entry = float(t.get("entry_price", 0.5))
-                count = int(t.get("count", 0))
-                side = str(t.get("side", "YES")).upper()
-                ticker = t.get("ticker", "")
-                
-                raw_exit = None
-                if market and market.get("status") == "active" and market.get("ticker") == ticker:
-                    raw_exit = market.get("yes_bid") if side == "YES" else market.get("no_bid")
-                else:
-                    quote_data = kt_pub.get_market_quote(ticker)
-                    if quote_data.get("success"):
-                        raw_exit = quote_data.get("yes_bid") if side == "YES" else quote_data.get("no_bid")
-                    else:
-                        m_res = kt_pub.get_market_result(ticker)
-                        if m_res.get("success") and m_res.get("result"):
-                            win = (m_res.get("result").upper() == side)
-                            raw_exit = 1.0 if win else 0.0
-                
-                if raw_exit is None or float(raw_exit) < 0:
-                    exit_price = entry
-                else:
-                    exit_price = float(raw_exit)
-                    if 0.0 < exit_price < 1.0:  # Fix D: real-book paper exit while still trading
-                        try:
-                            from backend.btc.kalshi_trader import paper_exit_price
-                            exit_price = paper_exit_price(ticker, side.lower(), count, exit_price) or exit_price
-                        except Exception as e:
-                            logger.debug(f"paper book close-all fallback: {e}")
-
-                _close = {
-                    "exit_reason": "MANUAL_CLOSE",
-                    "exit_price": round(exit_price, 4),
-                    "pnl": net_pnl(entry, exit_price, count),
-                    "settled_at": time.time(),
-                }
-                if not TradeStore.close_if_open(user_id, t, _close):
-                    continue  # already closed elsewhere — don't credit twice
-                total_credit += count * exit_price - kalshi_order_fee(exit_price, count)
-                t.update(_close)
-                t["status"] = "CLOSED"
-                closed_count += 1
-                
-        if total_credit > 0:
-            credit_user_paper_balance(user_id, total_credit)
-            
-    # Update SQLite DB for all closed trades (PAPER ones were already closed atomically above)
-    for t in trades:
-        if t.get("status") == "CLOSED" and t.get("exit_reason") == "MANUAL_CLOSE":
-            TradeStore.close_if_open(user_id, t, {
-                "status": "CLOSED",
-                "exit_reason": "MANUAL_CLOSE",
-                "exit_price": t["exit_price"],
-                "pnl": t["pnl"],
-                "settled_at": t.get("settled_at")
-            })
-        
+    user_id = current_user["id"]
+    mode = _resolve_crypto_mode(current_user)
+    closed_count = _close_user_crypto_trades(user_id, mode, current_user)
     with _live_balance_lock:
         _live_balance_cache.pop(user_id, None)
-
     return {"success": True, "closed_count": closed_count}
 
 @router.post("/trade/close/{trade_id}")
@@ -1937,7 +2523,7 @@ def close_individual_trade(
 
     user_id = current_user['id']
     trades = TradeStore.get_open_trades(user_id)
-    target_trade = next((t for t in trades if t.get('id') == trade_id and t.get('status') == 'OPEN'), None)
+    target_trade = next((t for t in trades if str(t.get('id')) == str(trade_id) and str(t.get('status', '')).upper() == 'OPEN'), None)
     if not target_trade:
         raise HTTPException(status_code=404, detail="Open trade not found.")
     # Close according to how the trade was opened, not the account's current mode
@@ -1951,13 +2537,29 @@ def close_individual_trade(
     exit_price = entry  # Fallback
 
     if mode == 'LIVE':
-        priv = decrypt_kalshi_key(current_user.get('kalshi_priv_key_encrypted', ''))
-        if not priv: raise HTTPException(status_code=400, detail="Invalid kalshi keys.")
-        kt = KalshiTrader(key_id=current_user.get('kalshi_key_id'), private_key_pem=priv, fail_fast=True)
+        kt = _get_user_kalshi_trader(current_user)
         if not kt.is_authenticated(): raise HTTPException(status_code=400, detail="Failed to auth with Kalshi.")
         
         if count > 0:
-            close_res = kt.close_position(ticker=ticker, purchased_side=side, count=count, dry_run=False)
+            _est_bid = None
+            try:
+                _series = str(ticker or "").split("-")[0] or "KXBTC15M"
+                _m = get_kalshi_15m_market(series_ticker=_series)
+                if _m and _m.get("status") == "active" and _m.get("ticker") == ticker:
+                    _raw_b = _m.get("yes_bid") if side.upper() == "YES" else _m.get("no_bid")
+                    if _raw_b is not None and 0.0 < float(_raw_b) < 1.0:
+                        _est_bid = float(_raw_b)
+            except Exception:
+                _est_bid = None
+            close_res = kt.close_position(
+                ticker=ticker,
+                purchased_side=side,
+                count=count,
+                dry_run=False,
+                estimated_exit_price=_est_bid,
+                slippage_cushion=0.03,
+                fast_manual=True,
+            )
             if close_res.get("success"):
                 exit_price = float(close_res.get("exit_price", entry))
             else:
@@ -1973,10 +2575,18 @@ def close_individual_trade(
                     raise HTTPException(status_code=400, detail=close_res.get("error", "Live close failed."))
         
     else:
-        market = get_kalshi_15m_market()
+        # Use the asset-correct cached 15m market (kept warm by the background poller + WS overlay)
+        # so manual PAPER closes settle in < 2ms without blocking on REST /orderbook.
+        try:
+            _series = str(ticker or "").split("-")[0] or "KXBTC15M"
+            market = get_kalshi_15m_market(series_ticker=_series)
+        except Exception:
+            market = None
         raw_exit = None
+        _used_ws_cache = False
         if market and market.get("status") == "active" and market.get("ticker") == ticker:
             raw_exit = market.get("yes_bid") if side.upper() == "YES" else market.get("no_bid")
+            _used_ws_cache = True
         else:
             kt_pub = KalshiTrader(fail_fast=True)
             quote_data = kt_pub.get_market_quote(ticker)
@@ -1989,13 +2599,10 @@ def close_individual_trade(
                     raw_exit = 1.0 if win else 0.0
 
         if raw_exit is None or float(raw_exit) < 0:
-            if mode == "PAPER":
-                exit_price = entry  # Graceful cancel/refund for paper position
-            else:
-                raise HTTPException(status_code=400, detail="Cannot close: No bids available on orderbook.")
+            raise HTTPException(status_code=400, detail="Cannot close: No bids available on orderbook.")
         else:
             exit_price = float(raw_exit)
-        if 0.0 < exit_price < 1.0:  # still trading (not a $1/$0 settlement) -> Fix D book pricing
+        if 0.0 < exit_price < 1.0 and not _used_ws_cache:  # only walk REST book when WS cache wasn't available
             try:
                 from backend.btc.kalshi_trader import paper_exit_price
                 exit_price = paper_exit_price(ticker, side.lower(), count, exit_price) or exit_price
@@ -2029,85 +2636,118 @@ def close_individual_trade(
         # Credit exactly once — only the caller that actually closed the trade
         credit_user_paper_balance(user_id, count * exit_price - kalshi_order_fee(exit_price, count))
 
+    _comp_res_close = None
+    if claimed:
+        try:
+            from backend.database.models import apply_crypto_compounding_result
+            _fresh_u_close = get_user_by_id(user_id) or current_user
+            _comp_res_close = apply_crypto_compounding_result(
+                user=_fresh_u_close,
+                mode=mode,
+                ticker=ticker,
+                pnl=float(target_trade.get("pnl") or 0.0),
+                asset=str(target_trade.get("asset") or ""),
+            )
+            if _comp_res_close:
+                _c_pnl = float(target_trade.get("pnl") or 0.0)
+                _c_sign = "+" if _c_pnl >= 0 else "-"
+                _c_skim = f", skim ${_comp_res_close['skim_dollars']:.2f} (25%)" if _comp_res_close["skim_dollars"] > 0 else ""
+                logger.info(
+                    f"[Compounding] User {_fresh_u_close.get('username', user_id)} ({mode}) "
+                    f"{_comp_res_close['asset']} {resolved_exit_reason} ({_c_sign}${abs(_c_pnl):.2f}{_c_skim}) -> next stake ${_comp_res_close['next_size']:.2f}"
+                )
+        except Exception as _ce_comp:
+            logger.warning(f"[Compounding] Manual close compounding update warning for user {user_id}: {_ce_comp}")
+
     with _live_balance_lock:
         _live_balance_cache.pop(user_id, None)
 
-    reentry_trade = None
-    if is_take_profit:
-        # 1. Release order_intents for this user on this ticker so automated orders are not blocked
-        try:
-            from backend.database import order_intents
-            acc_key = order_intents.account_key_for_user(user_id)
-            order_intents.release(acc_key, ticker)
-            order_intents.release(acc_key, f"{ticker}#second_entry")
-            order_intents.release(acc_key, f"{ticker}#third_entry")
-        except Exception as _oe:
-            logger.warning(f"[Routes] Failed to release order_intents for user {user_id}: {_oe}")
+    _live_kt_for_reentry = kt if (mode == 'LIVE' and 'kt' in locals()) else None
 
-        # 2. Release in-memory interval lockout cache for this user
-        try:
-            from backend.btc.auto_executor.shared import _user_last_traded_cache, _user_last_traded_lock
-            with _user_last_traded_lock:
-                for k in [k for k in _user_last_traded_cache if k[0] == user_id]:
-                    _user_last_traded_cache.pop(k, None)
-        except Exception as _ce:
-            logger.warning(f"[Routes] Failed to release _user_last_traded_cache for user {user_id}: {_ce}")
+    def _post_close_tasks(kt=_live_kt_for_reentry):
+        reentry_trade = None
+        if is_take_profit:
+            # 1. Release order_intents for this user on this ticker so automated orders are not blocked
+            try:
+                from backend.database import order_intents
+                acc_key = order_intents.account_key_for_user(user_id)
+                order_intents.release(acc_key, ticker)
+                order_intents.release(acc_key, f"{ticker}#second_entry")
+                order_intents.release(acc_key, f"{ticker}#third_entry")
+            except Exception as _oe:
+                logger.warning(f"[Routes] Failed to release order_intents for user {user_id}: {_oe}")
 
-        # 3. Clear single-tenant auto-executor lockout if running
-        try:
-            from backend.core.registry import get_auto_executor
-            ex = get_auto_executor()
-            if ex:
-                ex.last_traded_interval = None
-        except Exception:
-            pass
+            # 2. Release in-memory interval lockout cache for this user
+            try:
+                from backend.btc.auto_executor.shared import _user_last_traded_cache, _user_last_traded_lock
+                with _user_last_traded_lock:
+                    for k in [k for k in _user_last_traded_cache if k[0] == user_id]:
+                        _user_last_traded_cache.pop(k, None)
+            except Exception as _ce:
+                logger.warning(f"[Routes] Failed to release _user_last_traded_cache for user {user_id}: {_ce}")
 
-        # 4. Immediately evaluate tactical pullback re-entry (2nd / 3rd entry DCA)
-        try:
-            from backend.saas_settler import trigger_saas_take_profit_reentry
-            reentry_trade = trigger_saas_take_profit_reentry(
-                user_id=user_id,
-                closed_trade=target_trade,
-                exit_price=exit_price,
-                is_user_initiated=True,
-                live_kt=kt if mode == 'LIVE' and 'kt' in locals() else None
-            )
-        except Exception as _re:
-            logger.error(f"[Routes] Error triggering take profit re-entry for user {user_id}: {_re}", exc_info=True)
+            # 3. Clear single-tenant auto-executor lockout if running
+            try:
+                from backend.core.registry import get_auto_executor
+                ex = get_auto_executor()
+                if ex:
+                    ex.last_traded_interval = None
+            except Exception:
+                pass
 
-    # Sync to user's trades_history.json file on disk if it exists
-    try:
-        from backend.database.models import DATA_DIR
-        hist_path = os.path.join(DATA_DIR, 'users', str(user_id), 'trades_history.json')
-        if os.path.exists(hist_path):
-            from backend.btc.io_utils import atomic_json_write
-            with open(hist_path, 'r', encoding='utf-8') as f:
-                disk_trades = json.load(f)
-            found = False
-            for dt in disk_trades:
-                if dt.get('id') == trade_id:
-                    dt['status'] = 'CLOSED'
-                    dt['exit_reason'] = resolved_exit_reason
-                    dt['exit_price'] = target_trade['exit_price']
-                    dt['pnl'] = target_trade['pnl']
-                    dt['settled_at'] = target_trade['settled_at']
-                    if is_take_profit:
-                        dt['is_manual'] = False
-                    found = True
-                    break
-            if found:
-                atomic_json_write(hist_path, disk_trades, indent=4)
-    except Exception as _he:
-        logger.warning(f"[Routes] Could not update disk trades_history.json: {_he}")
+            # 4. Immediately evaluate tactical pullback re-entry (2nd / 3rd entry DCA)
+            try:
+                from backend.saas_settler import trigger_saas_take_profit_reentry
+                reentry_trade = trigger_saas_take_profit_reentry(
+                    user_id=user_id,
+                    closed_trade=target_trade,
+                    exit_price=exit_price,
+                    is_user_initiated=True,
+                    live_kt=kt
+                )
+            except Exception as _re:
+                logger.error(f"[Routes] Error triggering take profit re-entry for user {user_id}: {_re}", exc_info=True)
+
+        # Sync to user's trades_history.json file on disk if it exists
+        try:
+            from backend.database.models import DATA_DIR
+            hist_path = os.path.join(DATA_DIR, 'users', str(user_id), 'trades_history.json')
+            if os.path.exists(hist_path):
+                from backend.btc.io_utils import atomic_json_write
+                with open(hist_path, 'r', encoding='utf-8') as f:
+                    disk_trades = json.load(f)
+                found = False
+                for dt in disk_trades:
+                    if dt.get('id') == trade_id:
+                        dt['status'] = 'CLOSED'
+                        dt['exit_reason'] = resolved_exit_reason
+                        dt['exit_price'] = target_trade['exit_price']
+                        dt['pnl'] = target_trade['pnl']
+                        dt['settled_at'] = target_trade['settled_at']
+                        if is_take_profit:
+                            dt['is_manual'] = False
+                        found = True
+                        break
+                if found:
+                    atomic_json_write(hist_path, disk_trades, indent=4)
+        except Exception as _he:
+            logger.warning(f"[Routes] Could not update disk trades_history.json: {_he}")
+
+    # Respond immediately; re-entry evaluation and history sync run in the background.
+    import threading as _pc_threading
+    _pc_threading.Thread(target=_post_close_tasks, daemon=True, name=f"PostClose-{trade_id}").start()
 
     return {
-        "success": True, 
-        "trade_id": trade_id, 
-        "exit_price": exit_price, 
+        "success": True,
+        "trade_id": trade_id,
+        "exit_price": exit_price,
         "pnl": target_trade["pnl"],
         "exit_reason": resolved_exit_reason,
-        "reentry_triggered": bool(reentry_trade),
-        "reentry_trade": reentry_trade
+        "compounding_next_stake": _comp_res_close["next_size"] if _comp_res_close else None,
+        "compounding_skim_dollars": _comp_res_close["skim_dollars"] if _comp_res_close else 0.0,
+        "reentry_triggered": False,
+        "reentry_pending": bool(is_take_profit),
+        "reentry_trade": None
     }
 
 
@@ -2126,6 +2766,27 @@ def set_user_config(req: UserConfigRequest, current_user: dict = Depends(get_cur
         )
     )
 
+    if req.crypto_ai_enabled is not None:
+        try:
+            from backend.database.models import update_user_universe_ai_enabled
+            update_user_universe_ai_enabled(current_user["id"], "CRYPTO", req.crypto_ai_enabled)
+        except Exception as e:
+            logger.warning(f"Failed to update crypto_ai_enabled in set_user_config: {e}")
+
+    if req.sports_ai_enabled is not None:
+        try:
+            from backend.database.models import update_user_universe_ai_enabled
+            update_user_universe_ai_enabled(current_user["id"], "SPORTS", req.sports_ai_enabled)
+        except Exception as e:
+            logger.warning(f"Failed to update sports_ai_enabled in set_user_config: {e}")
+
+    if req.investments_ai_enabled is not None:
+        try:
+            from backend.database.models import update_user_universe_ai_enabled
+            update_user_universe_ai_enabled(current_user["id"], "INVESTMENTS", req.investments_ai_enabled)
+        except Exception as e:
+            logger.warning(f"Failed to update investments_ai_enabled in set_user_config: {e}")
+
     if req.ai_enabled is not None:
         try:
             update_user_ai_enabled(current_user["id"], req.ai_enabled)
@@ -2139,10 +2800,43 @@ def set_user_config(req: UserConfigRequest, current_user: dict = Depends(get_cur
         except Exception as e:
             logger.warning(f"Failed to update trading_universe in set_user_config: {e}")
 
+    try:
+        from backend.database.models import update_user_compounding_config
+        _old_live_sz = float(current_user.get("trade_size_dollars", 2.0) or 2.0)
+        _old_paper_sz = float(current_user.get("paper_trade_size_dollars", 2.0) or 2.0)
+        _new_live_sz = float(req.trade_size_dollars) if req.trade_size_dollars is not None else _old_live_sz
+        _new_paper_sz = float(req.paper_trade_size_dollars) if req.paper_trade_size_dollars is not None else _old_paper_sz
+        _was_comp = bool(current_user.get("compounding_enabled", 0))
+        _reset_live = None
+        _reset_paper = None
+        if req.compounding_reset or (req.compounding_enabled is True and not _was_comp):
+            _reset_live = _new_live_sz
+            _reset_paper = _new_paper_sz
+        else:
+            if req.trade_size_dollars is not None and abs(_new_live_sz - _old_live_sz) > 1e-6:
+                _reset_live = _new_live_sz
+            if req.paper_trade_size_dollars is not None and abs(_new_paper_sz - _old_paper_sz) > 1e-6:
+                _reset_paper = _new_paper_sz
+        if (
+            req.compounding_enabled is not None
+            or req.compounding_max_dollars is not None
+            or _reset_live is not None
+            or _reset_paper is not None
+        ):
+            update_user_compounding_config(
+                current_user["id"],
+                enabled=req.compounding_enabled,
+                max_dollars=req.compounding_max_dollars,
+                reset_live_size=_reset_live,
+                reset_paper_size=_reset_paper,
+            )
+    except Exception as e:
+        logger.warning(f"Failed to update compounding config in set_user_config: {e}")
+
     update_user_config(
         current_user["id"], 
-        req.trade_size_dollars if req.trade_size_dollars is not None else float(current_user.get("trade_size_dollars", 5.0)),
-        req.paper_trade_size_dollars if req.paper_trade_size_dollars is not None else float(current_user.get("paper_trade_size_dollars", 50.0)),
+        req.trade_size_dollars if req.trade_size_dollars is not None else float(current_user.get("trade_size_dollars", 2.0)),
+        req.paper_trade_size_dollars if req.paper_trade_size_dollars is not None else float(current_user.get("paper_trade_size_dollars", 2.0)),
         req.stop_loss_pct if req.stop_loss_pct is not None else float(current_user.get("stop_loss_pct", 75.0)),
         req.stop_loss_enabled if req.stop_loss_enabled is not None else bool(current_user.get("stop_loss_enabled", 1)),
         req.one_click_trade if req.one_click_trade is not None else bool(current_user.get("one_click_trade", 0)),
@@ -2172,7 +2866,7 @@ def set_user_config(req: UserConfigRequest, current_user: dict = Depends(get_cur
         req.notify_trade_results if req.notify_trade_results is not None else bool(current_user.get("notify_trade_results", 1)),
         req.notify_market_trends if req.notify_market_trends is not None else bool(current_user.get("notify_market_trends", 1)),
         req.use_kelly_criterion if req.use_kelly_criterion is not None else bool(current_user.get("use_kelly_criterion", 0)),
-        req.trading_universe if req.trading_universe is not None else current_user.get("trading_universe", "FINANCIAL"),
+        req.trading_universe if req.trading_universe is not None else current_user.get("trading_universe", "CRYPTO"),
         req.min_sports_confidence if req.min_sports_confidence is not None else float(current_user.get("min_sports_confidence", 70.0)),
         req.min_sports_edge if req.min_sports_edge is not None else float(current_user.get("min_sports_edge", 3.0)),
         sports_wager_val,
@@ -2231,6 +2925,31 @@ def set_user_config(req: UserConfigRequest, current_user: dict = Depends(get_cur
         from backend.database.models import update_user_gemini_every_interval
         update_user_gemini_every_interval(current_user["id"], req.gemini_every_interval_enabled)
 
+    if req.eit_enabled_assets is not None:
+        from backend.database.models import update_user_eit_enabled_assets
+        update_user_eit_enabled_assets(current_user["id"], req.eit_enabled_assets)
+
+    if req.pure_ai_mode is not None:
+        from backend.database.models import update_user_pure_ai_mode
+        update_user_pure_ai_mode(current_user["id"], req.pure_ai_mode)
+
+    if req.execute_opposite is not None:
+        from backend.database.models import update_user_execute_opposite
+        update_user_execute_opposite(current_user["id"], req.execute_opposite)
+
+    if req.ai_dynamic_exits_enabled is not None:
+        from backend.database.models import get_db_connection
+        conn = get_db_connection()
+        try:
+            conn.execute("UPDATE users SET ai_dynamic_exits_enabled = ? WHERE id = ?", (1 if req.ai_dynamic_exits_enabled else 0, int(current_user["id"])))
+            conn.commit()
+        finally:
+            conn.close()
+
+    if req.eit_pullback_sniper_enabled is not None or req.eit_sniper_max_wait_minutes is not None:
+        from backend.database.models import update_user_eit_pullback_sniper
+        update_user_eit_pullback_sniper(current_user["id"], enabled=req.eit_pullback_sniper_enabled, max_wait_minutes=req.eit_sniper_max_wait_minutes)
+
     if req.regime_mode is not None:
         from backend.database.models import get_db_connection
         conn = get_db_connection()
@@ -2274,8 +2993,8 @@ def set_user_config(req: UserConfigRequest, current_user: dict = Depends(get_cur
     # Immediately apply to current live engine memory
     ex = get_auto_executor("BTC", guest_id=current_user["id"])
     new_settings = ex.ai_settings.copy() if hasattr(ex, 'ai_settings') else {}
-    new_settings["trade_size_dollars"] = float(u_fresh.get("trade_size_dollars", 5.0))
-    new_settings["paper_trade_size_dollars"] = float(u_fresh.get("paper_trade_size_dollars", 50.0))
+    new_settings["trade_size_dollars"] = float(u_fresh.get("trade_size_dollars", 2.0))
+    new_settings["paper_trade_size_dollars"] = float(u_fresh.get("paper_trade_size_dollars", 2.0))
     new_settings["stop_loss_pct"] = float(u_fresh.get("stop_loss_pct", 75.0))
     new_settings["stopLossPercent"] = float(u_fresh.get("stop_loss_pct", 75.0))
     new_settings["stop_loss_enabled"] = bool(u_fresh.get("stop_loss_enabled", 1))
@@ -2283,6 +3002,12 @@ def set_user_config(req: UserConfigRequest, current_user: dict = Depends(get_cur
     new_settings["one_click_trade"] = bool(u_fresh.get("one_click_trade", 0))
     new_settings["auto_force_trade"] = bool(u_fresh.get("auto_force_trade", 0))
     new_settings["gemini_every_interval_enabled"] = bool(u_fresh.get("gemini_every_interval_enabled", 0))
+    new_settings["eit_enabled_assets"] = str(u_fresh.get("eit_enabled_assets") or "")
+    new_settings["pure_ai_mode"] = bool(u_fresh.get("pure_ai_mode", 0))
+    new_settings["execute_opposite"] = bool(u_fresh.get("execute_opposite", 0))
+    new_settings["ai_dynamic_exits_enabled"] = bool(u_fresh.get("ai_dynamic_exits_enabled", 1))
+    new_settings["eit_pullback_sniper_enabled"] = bool(u_fresh.get("eit_pullback_sniper_enabled", 0))
+    new_settings["eit_sniper_max_wait_minutes"] = int(u_fresh.get("eit_sniper_max_wait_minutes", 0) or 0)
     new_settings["regime_mode"] = u_fresh.get("regime_mode", "AUTO_ADAPTIVE")
     new_settings["chop_engine_enabled"] = bool(u_fresh.get("chop_engine_enabled", 1))
     new_settings["chop_take_profit_cents"] = float(u_fresh.get("chop_take_profit_cents", 12.0) or 12.0)
@@ -2331,51 +3056,85 @@ def set_user_config(req: UserConfigRequest, current_user: dict = Depends(get_cur
     return {"success": True}
 
 @router.post("/trade/force_ml")
-def force_ml_trade(current_user: dict = Depends(get_current_user)):
-    # 1. Get ML Analysis
-    try:
-        _, analysis = get_cached_btc_analysis(asset="BTC", timeframe="15m")
-    except (json.JSONDecodeError, FileNotFoundError, OSError, ValueError, KeyError) as e:
-        logger.error(f"Failed to fetch ML analysis: {e}")
-        raise HTTPException(status_code=500, detail="Failed to fetch ML analysis")
-        
-    forecast = analysis.get("target_benchmark", {}).get("next_contract_forecast", {})
-    forecast_dir = str(forecast.get("direction", "")).upper().strip()
-    
-    if forecast_dir in ["ABOVE", "UP", "YES"]:
-        direction = "YES"
-    elif forecast_dir in ["BELOW", "DOWN", "NO"]:
-        direction = "NO"
+def force_ml_trade(
+    req: Optional[ForceMLTradeRequest] = Body(default=None),
+    current_user: dict = Depends(get_current_user),
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    asset = (req.asset if req and req.asset else None) or current_user.get("target_asset") or "BTC"
+    if "," in asset:
+        asset = asset.split(",")[0].strip() or "BTC"
+    asset = str(asset).upper().strip() or "BTC"
+
+    # 1 & 2. Fetch ML Analysis and active 15m market concurrently
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_analysis = pool.submit(get_cached_btc_analysis, asset=asset, timeframe="15m")
+        f_market = pool.submit(get_kalshi_15m_market, series_ticker=f"KX{asset}15M", min_seconds_left=45)
+        try:
+            _, analysis = f_analysis.result()
+        except (json.JSONDecodeError, FileNotFoundError, OSError, ValueError, KeyError) as e:
+            logger.error(f"Failed to fetch ML analysis for {asset}: {e}")
+            raise HTTPException(status_code=500, detail="Failed to fetch ML analysis")
+        market = f_market.result()
+
+    signals_path = os.path.join(os.path.dirname(__file__), "..", "data", "signals.json")
+    active_sig = {}
+    if os.path.exists(signals_path):
+        try:
+            with open(signals_path, "r", encoding="utf-8") as sf:
+                all_sigs = json.load(sf)
+                active_sig = all_sigs.get(asset, {})
+        except Exception:
+            pass
+
+    sig_dir = str(active_sig.get("recommended_direction", "")).upper().strip()
+    if sig_dir in ["YES", "NO"]:
+        direction = sig_dir
+    elif sig_dir == "PASS":
+        reason = active_sig.get("reason", "Safety veto active")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Force AI blocked: Shadow AI is standing down on {asset} ({reason}). Forcing entry violates active risk vetoes."
+        )
     else:
-        # Fallback to general bias if forecast is PASS or missing
-        bias = str(analysis.get("direction", "")).upper().strip()
-        if "UP" in bias or "BULLISH" in bias:
+        forecast = analysis.get("target_benchmark", {}).get("next_contract_forecast", {})
+        forecast_dir = str(forecast.get("direction", "")).upper().strip()
+        
+        if forecast_dir in ["ABOVE", "UP", "YES"]:
             direction = "YES"
-        elif "DOWN" in bias or "BEARISH" in bias:
+        elif forecast_dir in ["BELOW", "DOWN", "NO"]:
             direction = "NO"
+        elif forecast_dir == "PASS":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Force AI blocked: Model verdict for {asset} is PASS. Market conditions are not favorable for entry."
+            )
         else:
-            # Check pre-gate direction or probability if both forecast and bias are neutral
-            pre_dir = str(forecast.get("pre_gate_direction", "")).upper().strip()
-            if pre_dir in ["ABOVE", "UP", "YES"]:
+            bias = str(analysis.get("direction", "")).upper().strip()
+            if "UP" in bias or "BULLISH" in bias:
                 direction = "YES"
-            elif pre_dir in ["BELOW", "DOWN", "NO"]:
+            elif "DOWN" in bias or "BEARISH" in bias:
                 direction = "NO"
             else:
-                ml_p = float(forecast.get("predicted_probability") or forecast.get("ml_prob") or 0.5)
-                if ml_p > 0.50:
+                pre_dir = str(forecast.get("pre_gate_direction", "")).upper().strip()
+                if pre_dir in ["ABOVE", "UP", "YES"]:
                     direction = "YES"
-                elif ml_p < 0.50:
+                elif pre_dir in ["BELOW", "DOWN", "NO"]:
                     direction = "NO"
                 else:
-                    conf = float(analysis.get("confluence_score", 50.0))
-                    direction = "YES" if conf >= 50.0 else "NO"
-    # 2. Get Market
-    market = get_kalshi_15m_market()
-    if not market or market.get("status") != "active":
-        raise HTTPException(status_code=400, detail="No active market found.")
+                    ml_p = float(forecast.get("predicted_probability") or forecast.get("ml_prob") or 0.5)
+                    if ml_p > 0.50:
+                        direction = "YES"
+                    elif ml_p < 0.50:
+                        direction = "NO"
+                    else:
+                        conf = float(analysis.get("confluence_score", 50.0))
+                        direction = "YES" if conf >= 50.0 else "NO"
 
-    # A double tap used to place the same trade twice (seen 27 Sep: two identical trades
-    # in the same second). Accept one FORCE AI request per user per 10 s and per market.
+    if not market or market.get("status") != "active":
+        raise HTTPException(status_code=400, detail=f"No active KX{asset}15M market found.")
+
     uid = current_user["id"]
     with _force_ml_lock:
         now_t = time.time()
@@ -2386,86 +3145,74 @@ def force_ml_trade(current_user: dict = Depends(get_current_user)):
             raise HTTPException(status_code=400, detail="You already have an open Force AI trade on this market.")
         _force_ml_last[uid] = now_t
 
-    close_time_str = market.get("close_time", "")
-    if close_time_str:
-        try:
+    try:
+        close_time_str = market.get("close_time", "")
+        if close_time_str:
             import datetime as dt_mod
             ct = dt_mod.datetime.fromisoformat(close_time_str.replace("Z", "+00:00"))
             sec_left = (ct - dt_mod.datetime.now(dt_mod.timezone.utc)).total_seconds()
             if sec_left < 45:
                 raise HTTPException(status_code=400, detail=f"Contract expires in {int(sec_left)}s (< 45s remaining). New entries blocked for expiration safety.")
-        except HTTPException:
-            raise
-        except Exception as e:
-            logger.warning(f"Error checking close time: {e}")
 
-    raw_price = market.get("yes_ask" if direction == "YES" else "no_ask")
-    price = float(raw_price) if raw_price is not None else 0.0
-    if price < 0.01 or price > 0.99:
-        raise HTTPException(status_code=400, detail=f"Contract price (${price:.2f}) outside executable bounds ($0.01 - $0.99).")
-        
-    mode = current_user.get("trading_mode", "PAPER")
-    user_id = current_user["id"]
-    if mode == "PAPER":
-        risk_amount = float(current_user.get("paper_trade_size_dollars", 50.0))
-    else:
-        risk_amount = float(current_user.get("trade_size_dollars", 5.0))
-    count = int(risk_amount / max(0.01, price))
-    while count > 0 and (count * price) > risk_amount:
-        count -= 1
-    if count < 1:
-        raise HTTPException(status_code=400, detail=f"Contract price (${price:.2f}) exceeds configured trade size (${risk_amount:.2f}).")
-    trade_id = str(uuid.uuid4())
-    
-    # 3. Execute
-    if mode == "LIVE":
-        if not current_user.get('kalshi_key_id') or not current_user.get('kalshi_priv_key_encrypted'):
-            raise HTTPException(status_code=400, detail="No Kalshi credentials linked.")
-        priv = decrypt_kalshi_key(current_user['kalshi_priv_key_encrypted'])
-        kt = KalshiTrader(key_id=current_user['kalshi_key_id'], private_key_pem=priv, fail_fast=True)
-        if not kt.is_authenticated():
-            raise HTTPException(status_code=400, detail="Kalshi authentication failed.")
+        raw_price = market.get("yes_ask" if direction == "YES" else "no_ask")
+        price = float(raw_price) if raw_price is not None else 0.0
+        if price < 0.01 or price > 0.99:
+            raise HTTPException(status_code=400, detail=f"Contract price (${price:.2f}) outside executable bounds ($0.01 - $0.99).")
             
-        bal_res = kt.get_balance()
-        if not bal_res.get('success'):
-            raise HTTPException(status_code=400, detail="Failed to get live balance.")
-            
-        avail_bal = float(bal_res.get('balance_dollars', 0.0))
-        if avail_bal < price:
-            raise HTTPException(status_code=400, detail=f"Insufficient live Kalshi balance (${avail_bal:.2f}) to purchase 1 contract at ${price:.2f}.")
-            
-        risk_amount = min(risk_amount, avail_bal)
-        count = max(1, int(risk_amount / max(0.01, price)))
-        while count > 1 and (count * price + kalshi_order_fee(price, count)) > risk_amount:
+        mode = _resolve_crypto_mode(current_user)
+        user_id = current_user["id"]
+        risk_amount = float(current_user.get("paper_trade_size_dollars", 2.0) if mode == "PAPER" else current_user.get("trade_size_dollars", 2.0))
+        count = int(risk_amount / max(0.01, price))
+        while count > 0 and (count * price + kalshi_order_fee(price, count)) > risk_amount:
             count -= 1
-            
-        res = kt.place_order(
-            ticker=market.get("ticker"),
-            side="yes" if direction=="YES" else "no",
-            count=count,
-            limit_price_dollars=price,
-            dry_run=False
-        )
-        if not res.get('success'):
-            raise HTTPException(status_code=400, detail=f"Order failed: {res.get('error')}")
-        # H1: record what Kalshi actually filled, at the actual price.
-        count = _filled_count(res, count)
-        price = float(res.get("filled_price", price) or price)
-        trade_id = str(res.get("client_order_id", trade_id))
-            
-    else:
-        # PAPER
-        cost = count * price + kalshi_order_fee(price, count)
-        if not deduct_user_paper_balance(user_id, cost):
-            avail_bal = float(current_user.get('paper_balance', 500.0))
-            raise HTTPException(status_code=400, detail=f"Insufficient paper balance. Cost: ${cost:.2f}, Bal: ${avail_bal:.2f}")
-
+        if count < 1:
+            raise HTTPException(status_code=400, detail=f"Contract price (${price:.2f}) exceeds configured trade size (${risk_amount:.2f}).")
+        trade_id = str(uuid.uuid4())
+        
+        if mode == "LIVE":
+            kt = _get_user_kalshi_trader(current_user)
+            bal_res = kt.get_balance(force_refresh=False)
+            if not bal_res.get("success"):
+                raise HTTPException(status_code=400, detail="Failed to get live balance.")
+                
+            avail_bal = float(bal_res.get("balance_dollars", 0.0))
+            if avail_bal < price:
+                raise HTTPException(status_code=400, detail=f"Insufficient live Kalshi balance (${avail_bal:.2f}) to purchase 1 contract at ${price:.2f}.")
+                
+            risk_amount = min(risk_amount, avail_bal)
+            count = max(1, int(risk_amount / max(0.01, price)))
+            while count > 1 and (count * price + kalshi_order_fee(price, count)) > risk_amount:
+                count -= 1
+                
+            res = kt.place_order(
+                ticker=market.get("ticker"),
+                side="yes" if direction == "YES" else "no",
+                count=count,
+                limit_price_dollars=price,
+                dry_run=False,
+                available_balance=avail_bal,
+                is_manual=True,
+            )
+            if not res.get("success"):
+                raise HTTPException(status_code=400, detail=f"Order failed: {res.get('error')}")
+            count = _filled_count(res, count)
+            price = float(res.get("filled_price", price) or price)
+            trade_id = str(res.get("client_order_id", trade_id))
+        else:
+            cost = count * price + kalshi_order_fee(price, count)
+            if not deduct_user_paper_balance(user_id, cost):
+                avail_bal = float(current_user.get("paper_balance", 500.0))
+                raise HTTPException(status_code=400, detail=f"Insufficient paper balance. Cost: ${cost:.2f}, Bal: ${avail_bal:.2f}")
+    except HTTPException:
+        with _force_ml_lock:
+            _force_ml_last.pop(uid, None)
+        raise
 
     now_est = datetime.datetime.now(ZoneInfo("America/New_York")).isoformat()
-
     trade_record = {
         "id": trade_id,
         "ticker": market.get("ticker"),
+        "asset": asset,
         "side": direction,
         "direction": direction,
         "count": count,
@@ -2476,43 +3223,62 @@ def force_ml_trade(current_user: dict = Depends(get_current_user)):
         "mode": mode,
         "reason": "FORCE_ML_COPY",
         "trading_style": current_user.get("trading_style", "AUTO"),
-        "signal_source": current_user.get("signal_source", "RL_DQN")
+        "signal_source": current_user.get("signal_source", "RL_DQN"),
+        "strike": market.get("target_price") or market.get("strike_price") or market.get("floor_strike"),
+        "market_snapshot": json.dumps(market),
     }
     TradeStore.insert_trade(user_id, trade_record)
     with _live_balance_lock:
         _live_balance_cache.pop(user_id, None)
-    return {"success": True, "count": count, "side": direction, "price": price}
+    return {"success": True, "count": count, "side": direction, "price": price, "asset": asset, "trade": trade_record}
 
 
 @router.post("/trade/reverse")
-def reverse_trade(current_user: dict = Depends(get_current_user)):
-    """1-Click manual reverse of the user's active position."""
+def reverse_trade(
+    req: Optional[ReverseTradeRequest] = Body(default=None),
+    current_user: dict = Depends(get_current_user),
+):
+    """1-Click manual reverse of the user's active crypto position."""
+    from concurrent.futures import ThreadPoolExecutor
+
     user_id = current_user["id"]
-    mode = current_user.get("trading_mode", "PAPER")
+    mode = _resolve_crypto_mode(current_user)
+    req_asset = str(req.asset).upper().strip() if req and req.asset else None
 
-    # 1. Fetch user's open trades
-    open_trades = TradeStore.get_open_trades(user_id)
+    # 1. Fetch user's open crypto trades matching the active CRYPTO mode
+    open_trades = [
+        t for t in TradeStore.get_open_trades(user_id)
+        if t.get("status") == "OPEN"
+        and str(t.get("mode", "PAPER")).upper() == mode
+        and str(t.get("ticker", "")).upper().startswith(("KXBTC", "KXSOL", "KXDOGE", "KXGOLD", "KXNDQ"))
+    ]
     if not open_trades:
-        raise HTTPException(status_code=400, detail="No open positions to reverse. Place a trade first!")
+        raise HTTPException(status_code=400, detail=f"No open crypto positions in {mode} mode to reverse. Place a trade first!")
 
-    last_trade = open_trades[-1]
+    matching_asset = [t for t in open_trades if req_asset and _asset_from_ticker(t.get("ticker"), t.get("asset")) == req_asset] if req_asset else []
+    last_trade = (matching_asset or open_trades)[-1]
+    target_asset = _asset_from_ticker(last_trade.get("ticker"), last_trade.get("asset")) or req_asset or "BTC"
+
     curr_side = str(last_trade.get("side", "")).upper()
     if curr_side not in ["YES", "NO"]:
         curr_dir = str(last_trade.get("direction", "")).upper()
         curr_side = "YES" if curr_dir in ["ABOVE", "BUY", "YES"] else "NO"
-
     opposite_side = "NO" if curr_side == "YES" else "YES"
 
-    # 2. Close all existing open trades for this user
-    try:
-        close_all_trades(current_user=current_user)
-    except Exception as e:
-        logger.warning(f"Error during reverse closing previous trades: {e}")
+    kt = _get_user_kalshi_trader(current_user, "Invalid kalshi keys for live reversal.") if mode == "LIVE" else None
 
-    # 3. Get active market to open reversed position
-    market = get_kalshi_15m_market()
+    # 2 & 3. Close active crypto position(s) AND fetch next active market in parallel
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_close = pool.submit(_close_user_crypto_trades, user_id, mode, current_user, kt=kt, trades=open_trades)
+        f_market = pool.submit(get_kalshi_15m_market, series_ticker=f"KX{target_asset}15M", min_seconds_left=45)
+        try:
+            f_close.result()
+        except Exception as e:
+            logger.warning(f"Error during reverse closing previous trades: {e}")
+        market = f_market.result()
+
     if not market or market.get("status") != "active":
-        raise HTTPException(status_code=400, detail="Position closed, but no active 15m contract found to reverse into.")
+        raise HTTPException(status_code=400, detail=f"Position closed, but no active KX{target_asset}15M contract found to reverse into.")
 
     close_time_str = market.get("close_time", "")
     if close_time_str:
@@ -2527,31 +3293,26 @@ def reverse_trade(current_user: dict = Depends(get_current_user)):
         except Exception as e:
             logger.warning(f"Error checking close time: {e}")
 
-    # 4. Check price for the opposite side
     raw_price = market.get("yes_ask" if opposite_side == "YES" else "no_ask")
     price = float(raw_price) if raw_price is not None else 0.0
     if price < 0.01 or price > 0.99:
         raise HTTPException(status_code=400, detail=f"Position closed, but opposite ask price (${price:.2f}) is outside valid trading bounds.")
 
-    # 5. Position sizing: match previous trade count if valid, or use user configured size
-    if mode == "PAPER":
-        risk_amount = float(current_user.get("paper_trade_size_dollars", 50.0))
-    else:
-        risk_amount = float(current_user.get("trade_size_dollars", 5.0))
-
-    prev_count = int(last_trade.get("count", 0))
+    risk_amount = float(current_user.get("paper_trade_size_dollars", 2.0) if mode == "PAPER" else current_user.get("trade_size_dollars", 2.0))
+    prev_count = int(float(last_trade.get("count", 0) or 0))
     count = prev_count if prev_count > 0 else int(risk_amount / max(0.01, price))
-    while count > 0 and (count * price + kalshi_order_fee(price, count)) > (risk_amount * 1.5 if prev_count > 0 else risk_amount):
+    budget_cap = risk_amount * 1.5 if prev_count > 0 else risk_amount
+    while count > 0 and (count * price + kalshi_order_fee(price, count)) > budget_cap:
         count -= 1
     if count < 1:
         count = 1
 
     trade_id = str(uuid.uuid4())
     now_est = datetime.datetime.now(ZoneInfo("America/New_York")).isoformat()
-
     trade_rec = {
         "id": trade_id,
         "mode": mode,
+        "asset": target_asset,
         "direction": opposite_side,
         "side": opposite_side,
         "entry_price": price,
@@ -2566,22 +3327,14 @@ def reverse_trade(current_user: dict = Depends(get_current_user)):
         "is_reversal": True,
         "is_reverse": True,
         "strike": market.get("target_price") or market.get("strike_price") or market.get("floor_strike"),
-        "market_snapshot": json.dumps(market)
+        "market_snapshot": json.dumps(market),
     }
 
-    # 6. Execute order (LIVE or PAPER)
     if mode == "LIVE":
-        priv = decrypt_kalshi_key(current_user.get('kalshi_priv_key_encrypted', ''))
-        if not priv:
-            raise HTTPException(status_code=400, detail="Invalid kalshi keys for live reversal.")
-        kt = KalshiTrader(key_id=current_user.get('kalshi_key_id'), private_key_pem=priv, fail_fast=True)
-        if not kt.is_authenticated():
-            raise HTTPException(status_code=400, detail="Kalshi authentication failed.")
-
-        bal_res = kt.get_balance()
-        if bal_res.get('success'):
-            avail_bal = float(bal_res.get('balance_dollars', 0.0))
-            order_cost = count * price
+        bal_res = kt.get_balance(force_refresh=False)
+        avail_bal = float(bal_res.get("balance_dollars", 0.0)) if bal_res.get("success") else None
+        if avail_bal is not None:
+            order_cost = count * price + kalshi_order_fee(price, count)
             if avail_bal < order_cost:
                 raise HTTPException(status_code=400, detail=f"Insufficient live balance (${avail_bal:.2f}) for reversal (${order_cost:.2f}).")
 
@@ -2590,7 +3343,9 @@ def reverse_trade(current_user: dict = Depends(get_current_user)):
             side="yes" if opposite_side == "YES" else "no",
             count=count,
             limit_price_dollars=price,
-            dry_run=False
+            dry_run=False,
+            available_balance=avail_bal,
+            is_manual=True,
         )
         if not res.get("success"):
             raise HTTPException(status_code=400, detail=f"Live order failed: {res.get('error')}")
@@ -2599,18 +3354,23 @@ def reverse_trade(current_user: dict = Depends(get_current_user)):
         trade_rec["id"] = str(res.get("client_order_id", trade_id))
         trade_rec["count"] = _filled_count(res, count)
     else:
-        # Paper
         cost = count * price + kalshi_order_fee(price, count)
         if not deduct_user_paper_balance(user_id, cost):
             avail_bal = float(current_user.get("paper_balance", 500.0))
             raise HTTPException(status_code=400, detail=f"Insufficient paper balance for reversal. Cost: ${cost:.2f}, Bal: ${avail_bal:.2f}")
 
     TradeStore.insert_trade(user_id, trade_rec)
-
     with _live_balance_lock:
         _live_balance_cache.pop(user_id, None)
 
-    return {"success": True, "side": opposite_side, "count": count, "price": trade_rec["entry_price"]}
+    return {
+        "success": True,
+        "side": opposite_side,
+        "count": trade_rec["count"],
+        "price": trade_rec["entry_price"],
+        "asset": target_asset,
+        "trade": trade_rec,
+    }
 
 
 def get_optional_user(
@@ -2620,9 +3380,15 @@ def get_optional_user(
     """Extract authenticated user if bearer token or cookie is provided, otherwise return None."""
     token = None
     if authorization and authorization.startswith("Bearer "):
-        token = authorization.split(" ")[1]
-    elif saas_token:
-        token = saas_token
+        parts = authorization.split(" ")
+        if len(parts) > 1:
+            cand = parts[1].strip()
+            if cand and cand.lower() not in ("null", "undefined", "none"):
+                token = cand
+    if not token and saas_token:
+        cand = saas_token.strip()
+        if cand and cand.lower() not in ("null", "undefined", "none"):
+            token = cand
 
     if not token:
         return None
@@ -2637,14 +3403,18 @@ def get_optional_user(
 
 
 @router.get("/community")
-def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optional_user)):
+def get_community_leaderboard(
+    universe: Optional[str] = Query(None),
+    mode: Optional[str] = Query(None),
+    current_user: Optional[dict] = Depends(get_optional_user)
+):
     """
-    Public / Authenticated Social Community Leaderboard.
+    Public / Authenticated Social Community Leaderboard with Multi-Universe Segmentation.
     Aggregates active user profiles with sanitized trading performance stats:
-    win rate, net PnL, trade counts, trading style, and ranking.
+    Segmented across CRYPTO (BTC-only), SPORTS (Combos & Props), and INVESTMENTS (Stocks & Options).
     Sensitive data (passwords, private keys, API key IDs) is strictly excluded.
     """
-
+    from backend.database.models import get_user_universe_mode
     active_users = get_all_active_users()
     requesting_user_id = current_user.get("id") if current_user else None
 
@@ -2653,31 +3423,120 @@ def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optiona
     total_wins_all = 0
     total_closed_all = 0
 
+    univ_param = (universe or "ALL").upper().strip()
+    mode_param = (mode or "ALL").upper().strip()
+
     for u in active_users:
         uid = u["id"]
 
-        # All-time stats from SQL (not limited to the most recent trades)
+        # Universe-segmented stats from SQL (BTC-only for Crypto, Sports, Investments)
+        u_stats = TradeStore.get_universe_closed_stats(uid)
+        ps = u_stats.get("PAPER", {})
+        ls = u_stats.get("LIVE", {})
+
+        c_p = ps.get("CRYPTO", {})
+        c_l = ls.get("CRYPTO", {})
+        s_p = ps.get("SPORTS", {})
+        s_l = ls.get("SPORTS", {})
+        i_p = ps.get("INVESTMENTS", {})
+        i_l = ls.get("INVESTMENTS", {})
+        t_p = ps.get("TOTAL", {})
+        t_l = ls.get("TOTAL", {})
+
+        c_mode = get_user_universe_mode(u, "CRYPTO")
+        s_mode = get_user_universe_mode(u, "SPORTS")
+        i_mode = get_user_universe_mode(u, "INVESTMENTS")
+
         open_list = TradeStore.get_open_trades(uid)
-        open_trades = len(open_list)
-        st = TradeStore.get_closed_stats(uid)
-        ps, ls = st.get("PAPER", {}), st.get("LIVE", {})
-        paper_wins, paper_losses = int(ps.get("wins", 0)), int(ps.get("losses", 0))
-        live_wins, live_losses = int(ls.get("wins", 0)), int(ls.get("losses", 0))
-        paper_closed_n, live_closed_n = int(ps.get("closed", 0)), int(ls.get("closed", 0))
-        paper_net_pnl = round(float(ps.get("pnl", 0.0)), 2)
-        live_net_pnl = round(float(ls.get("pnl", 0.0)), 2)
+        open_by_univ = {"CRYPTO": 0, "SPORTS": 0, "INVESTMENTS": 0}
+        for ot in open_list:
+            tk = str(ot.get("ticker") or "").upper()
+            asset = str(ot.get("asset") or "").upper()
+            if ot.get("sport") or ("KX" in tk and any(sp in tk for sp in ("NBA", "NFL", "MLB", "NHL", "SOC", "WTA", "ATP", "UFC", "MMA", "TEN", "KBO", "NPB"))):
+                open_by_univ["SPORTS"] += 1
+            elif tk.startswith("RH-") or asset in ("INVESTMENTS", "STOCK", "OPTION", "EQUITY"):
+                open_by_univ["INVESTMENTS"] += 1
+            elif "BTC" in tk or asset == "BTC":
+                open_by_univ["CRYPTO"] += 1
+
+        universes = {
+            "CRYPTO": {
+                "mode": c_mode,
+                "paper_pnl": round(float(c_p.get("pnl", 0.0)), 2),
+                "paper_trades": int(c_p.get("closed", 0)),
+                "paper_wins": int(c_p.get("wins", 0)),
+                "paper_losses": int(c_p.get("losses", 0)),
+                "paper_win_rate": round(int(c_p.get("wins", 0)) / int(c_p.get("closed", 0)) * 100, 1) if c_p.get("closed", 0) else 0.0,
+                "live_pnl": round(float(c_l.get("pnl", 0.0)), 2),
+                "live_trades": int(c_l.get("closed", 0)),
+                "live_wins": int(c_l.get("wins", 0)),
+                "live_losses": int(c_l.get("losses", 0)),
+                "live_win_rate": round(int(c_l.get("wins", 0)) / int(c_l.get("closed", 0)) * 100, 1) if c_l.get("closed", 0) else 0.0,
+                "total_pnl": round(float(c_p.get("pnl", 0.0)) + float(c_l.get("pnl", 0.0)), 2),
+                "total_trades": int(c_p.get("closed", 0)) + int(c_l.get("closed", 0)),
+                "total_wins": int(c_p.get("wins", 0)) + int(c_l.get("wins", 0)),
+                "total_losses": int(c_p.get("losses", 0)) + int(c_l.get("losses", 0)),
+                "win_rate": round((int(c_p.get("wins", 0)) + int(c_l.get("wins", 0))) / (int(c_p.get("closed", 0)) + int(c_l.get("closed", 0))) * 100, 1) if (int(c_p.get("closed", 0)) + int(c_l.get("closed", 0))) else 0.0,
+                "open_trades": open_by_univ["CRYPTO"],
+            },
+            "SPORTS": {
+                "mode": s_mode,
+                "paper_pnl": round(float(s_p.get("pnl", 0.0)), 2),
+                "paper_trades": int(s_p.get("closed", 0)),
+                "paper_wins": int(s_p.get("wins", 0)),
+                "paper_losses": int(s_p.get("losses", 0)),
+                "paper_win_rate": round(int(s_p.get("wins", 0)) / int(s_p.get("closed", 0)) * 100, 1) if s_p.get("closed", 0) else 0.0,
+                "live_pnl": round(float(s_l.get("pnl", 0.0)), 2),
+                "live_trades": int(s_l.get("closed", 0)),
+                "live_wins": int(s_l.get("wins", 0)),
+                "live_losses": int(s_l.get("losses", 0)),
+                "live_win_rate": round(int(s_l.get("wins", 0)) / int(s_l.get("closed", 0)) * 100, 1) if s_l.get("closed", 0) else 0.0,
+                "total_pnl": round(float(s_p.get("pnl", 0.0)) + float(s_l.get("pnl", 0.0)), 2),
+                "total_trades": int(s_p.get("closed", 0)) + int(s_l.get("closed", 0)),
+                "total_wins": int(s_p.get("wins", 0)) + int(s_l.get("wins", 0)),
+                "total_losses": int(s_p.get("losses", 0)) + int(s_l.get("losses", 0)),
+                "win_rate": round((int(s_p.get("wins", 0)) + int(s_l.get("wins", 0))) / (int(s_p.get("closed", 0)) + int(s_l.get("closed", 0))) * 100, 1) if (int(s_p.get("closed", 0)) + int(s_l.get("closed", 0))) else 0.0,
+                "open_trades": open_by_univ["SPORTS"],
+            },
+            "INVESTMENTS": {
+                "mode": i_mode,
+                "paper_pnl": round(float(i_p.get("pnl", 0.0)), 2),
+                "paper_trades": int(i_p.get("closed", 0)),
+                "paper_wins": int(i_p.get("wins", 0)),
+                "paper_losses": int(i_p.get("losses", 0)),
+                "paper_win_rate": round(int(i_p.get("wins", 0)) / int(i_p.get("closed", 0)) * 100, 1) if i_p.get("closed", 0) else 0.0,
+                "live_pnl": round(float(i_l.get("pnl", 0.0)), 2),
+                "live_trades": int(i_l.get("closed", 0)),
+                "live_wins": int(i_l.get("wins", 0)),
+                "live_losses": int(i_l.get("losses", 0)),
+                "live_win_rate": round(int(i_l.get("wins", 0)) / int(i_l.get("closed", 0)) * 100, 1) if i_l.get("closed", 0) else 0.0,
+                "total_pnl": round(float(i_p.get("pnl", 0.0)) + float(i_l.get("pnl", 0.0)), 2),
+                "total_trades": int(i_p.get("closed", 0)) + int(i_l.get("closed", 0)),
+                "total_wins": int(i_p.get("wins", 0)) + int(i_l.get("wins", 0)),
+                "total_losses": int(i_p.get("losses", 0)) + int(i_l.get("losses", 0)),
+                "win_rate": round((int(i_p.get("wins", 0)) + int(i_l.get("wins", 0))) / (int(i_p.get("closed", 0)) + int(i_l.get("closed", 0))) * 100, 1) if (int(i_p.get("closed", 0)) + int(i_l.get("closed", 0))) else 0.0,
+                "open_trades": open_by_univ["INVESTMENTS"],
+            }
+        }
+
+        paper_closed_n = int(t_p.get("closed", 0))
+        live_closed_n = int(t_l.get("closed", 0))
+        paper_wins = int(t_p.get("wins", 0))
+        paper_losses = int(t_p.get("losses", 0))
+        live_wins = int(t_l.get("wins", 0))
+        live_losses = int(t_l.get("losses", 0))
+        paper_net_pnl = round(float(t_p.get("pnl", 0.0)), 2)
+        live_net_pnl = round(float(t_l.get("pnl", 0.0)), 2)
         paper_win_rate = round(paper_wins / paper_closed_n * 100, 1) if paper_closed_n else 0.0
         live_win_rate = round(live_wins / live_closed_n * 100, 1) if live_closed_n else 0.0
 
         wins = paper_wins + live_wins
         losses = paper_losses + live_losses
         closed_count = paper_closed_n + live_closed_n
-        total_trades = closed_count + open_trades
+        total_trades = closed_count + len(open_list)
         win_rate = round((wins / closed_count * 100), 1) if closed_count > 0 else 0.0
         net_pnl = round(paper_net_pnl + live_net_pnl, 2)
         avg_pnl = round(net_pnl / closed_count, 2) if closed_count > 0 else 0.0
-        paper_trades_n = paper_closed_n + sum(1 for t in open_list if str(t.get("mode", "PAPER")).upper() == "PAPER")
-        live_trades_n = live_closed_n + sum(1 for t in open_list if str(t.get("mode", "PAPER")).upper() == "LIVE")
 
         total_trades_all += total_trades
         total_wins_all += wins
@@ -2694,6 +3553,9 @@ def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optiona
             "initials": initials,
             "role": u.get("role", "user"),
             "target_asset": u.get("target_asset", "BTC"),
+            "trading_universe": u.get("trading_universe", "CRYPTO"),
+            "universe_modes": {"CRYPTO": c_mode, "SPORTS": s_mode, "INVESTMENTS": i_mode},
+            "universes": universes,
             "trading_style": u.get("trading_style", "AUTO"),
             "trading_mode": u.get("trading_mode", "PAPER"),
             "ai_enabled": bool(u.get("ai_enabled", 1)),
@@ -2706,7 +3568,7 @@ def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optiona
             "second_entry_enabled": bool(u.get("second_entry_enabled", 0)),
             "reentry_after_stop_loss": bool(u.get("reentry_after_stop_loss", 0)),
             "total_trades": total_trades,
-            "open_trades": open_trades,
+            "open_trades": len(open_list),
             "closed_trades": closed_count,
             "wins": wins,
             "losses": losses,
@@ -2714,12 +3576,12 @@ def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optiona
             "net_pnl": net_pnl,
             "avg_pnl": avg_pnl,
             "strategy_performance": strategy_perf,
-            "paper_trades": paper_trades_n,
+            "paper_trades": paper_closed_n,
             "paper_wins": paper_wins,
             "paper_losses": paper_losses,
             "paper_win_rate": paper_win_rate,
             "paper_net_pnl": paper_net_pnl,
-            "live_trades": live_trades_n,
+            "live_trades": live_closed_n,
             "live_wins": live_wins,
             "live_losses": live_losses,
             "live_win_rate": live_win_rate,
@@ -2727,8 +3589,22 @@ def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optiona
             "is_self": bool(requesting_user_id and requesting_user_id == uid)
         })
 
-    # Sort default by Net PnL descending, then win rate, then total trades
-    users_data.sort(key=lambda x: (x["net_pnl"], x["win_rate"], x["total_trades"]), reverse=True)
+    # Sort default by requested universe / mode or Net PnL
+    def _sort_key(x):
+        if univ_param in ("CRYPTO", "SPORTS", "INVESTMENTS"):
+            u_info = x["universes"].get(univ_param, {})
+            if mode_param == "PAPER":
+                return (u_info.get("paper_pnl", 0.0), u_info.get("paper_win_rate", 0.0), u_info.get("paper_trades", 0))
+            elif mode_param == "LIVE":
+                return (u_info.get("live_pnl", 0.0), u_info.get("live_win_rate", 0.0), u_info.get("live_trades", 0))
+            return (u_info.get("total_pnl", 0.0), u_info.get("win_rate", 0.0), u_info.get("total_trades", 0))
+        if mode_param == "PAPER":
+            return (x["paper_net_pnl"], x["paper_win_rate"], x["paper_trades"])
+        elif mode_param == "LIVE":
+            return (x["live_net_pnl"], x["live_win_rate"], x["live_trades"])
+        return (x["net_pnl"], x["win_rate"], x["total_trades"])
+
+    users_data.sort(key=_sort_key, reverse=True)
 
     for idx, usr in enumerate(users_data, start=1):
         usr["rank"] = idx
@@ -2742,6 +3618,22 @@ def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optiona
     total_live_trades = sum(u.get("live_trades", 0) for u in users_data)
     total_paper_trades = sum(u.get("paper_trades", 0) for u in users_data)
 
+    # Per-universe community metrics
+    crypto_paper_pnl = round(sum(u["universes"]["CRYPTO"]["paper_pnl"] for u in users_data), 2)
+    crypto_live_pnl = round(sum(u["universes"]["CRYPTO"]["live_pnl"] for u in users_data), 2)
+    crypto_trades = sum(u["universes"]["CRYPTO"]["total_trades"] for u in users_data)
+    crypto_wins = sum(u["universes"]["CRYPTO"]["total_wins"] for u in users_data)
+
+    sports_paper_pnl = round(sum(u["universes"]["SPORTS"]["paper_pnl"] for u in users_data), 2)
+    sports_live_pnl = round(sum(u["universes"]["SPORTS"]["live_pnl"] for u in users_data), 2)
+    sports_trades = sum(u["universes"]["SPORTS"]["total_trades"] for u in users_data)
+    sports_wins = sum(u["universes"]["SPORTS"]["total_wins"] for u in users_data)
+
+    inv_paper_pnl = round(sum(u["universes"]["INVESTMENTS"]["paper_pnl"] for u in users_data), 2)
+    inv_live_pnl = round(sum(u["universes"]["INVESTMENTS"]["live_pnl"] for u in users_data), 2)
+    inv_trades = sum(u["universes"]["INVESTMENTS"]["total_trades"] for u in users_data)
+    inv_wins = sum(u["universes"]["INVESTMENTS"]["total_wins"] for u in users_data)
+
     return {
         "success": True,
         "summary": {
@@ -2753,26 +3645,32 @@ def get_community_leaderboard(current_user: Optional[dict] = Depends(get_optiona
             "total_live_pnl": total_live_pnl,
             "total_paper_pnl": total_paper_pnl,
             "total_live_trades": total_live_trades,
-            "total_paper_trades": total_paper_trades
+            "total_paper_trades": total_paper_trades,
+            "universes": {
+                "CRYPTO": {
+                    "paper_pnl": crypto_paper_pnl,
+                    "live_pnl": crypto_live_pnl,
+                    "total_pnl": round(crypto_paper_pnl + crypto_live_pnl, 2),
+                    "total_trades": crypto_trades,
+                    "win_rate": round(crypto_wins / crypto_trades * 100, 1) if crypto_trades else 0.0
+                },
+                "SPORTS": {
+                    "paper_pnl": sports_paper_pnl,
+                    "live_pnl": sports_live_pnl,
+                    "total_pnl": round(sports_paper_pnl + sports_live_pnl, 2),
+                    "total_trades": sports_trades,
+                    "win_rate": round(sports_wins / sports_trades * 100, 1) if sports_trades else 0.0
+                },
+                "INVESTMENTS": {
+                    "paper_pnl": inv_paper_pnl,
+                    "live_pnl": inv_live_pnl,
+                    "total_pnl": round(inv_paper_pnl + inv_live_pnl, 2),
+                    "total_trades": inv_trades,
+                    "win_rate": round(inv_wins / inv_trades * 100, 1) if inv_trades else 0.0
+                }
+            }
         },
         "users": users_data
-    }
-
-
-@router.post("/user/reset_paper_balance")
-@router.post("/paper/balance/reset")
-def reset_current_user_paper_balance_endpoint(current_user: dict = Depends(get_current_user)):
-    """Reset the current authenticated user's paper trading balance to $500.00 and clear paper PnL."""
-    user_id = current_user["id"]
-    success = reset_user_paper_balance_and_pnl(user_id, balance=500.0)
-    if not success:
-        raise HTTPException(status_code=500, detail="Failed to reset paper balance.")
-    return {
-        "success": True,
-        "message": "Paper balance and PnL reset to $500.00",
-        "user_id": user_id,
-        "paper_balance": 500.0,
-        "total_pnl": 0.0
     }
 
 

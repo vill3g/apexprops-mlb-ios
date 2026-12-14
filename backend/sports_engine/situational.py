@@ -112,7 +112,7 @@ class SituationalEngine:
                 catalysts.append("Key number leverage: Spread on key 7-point margin (+1.6%)")
             net_delta += key_num_edge
 
-        elif s == "NHL" and "PUCK" in m_type or "SPREAD" in m_type:
+        elif s == "NHL" and ("PUCK" in m_type or "SPREAD" in m_type):
             # Empty-net goal correlation on Puck Line (-1.5)
             key_num_edge = 2.2
             catalysts.append("Puck Line leverage: Trailing empty-net conversion model (+2.2%)")

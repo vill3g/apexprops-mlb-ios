@@ -60,3 +60,24 @@ def api_guest_me(request: Request):
         "guest_id": guest_id,
         "label": meta.get("label", ""),
     })
+
+
+@router.get("/api/admin/gemini/audit", dependencies=[Depends(require_auth), Depends(require_owner)])
+def api_admin_gemini_audit():
+    """Returns real-time Gemini API calls, token counts, costs, and audit logs."""
+    try:
+        from backend.btc.gemini_audit import get_audit_summary, DB_PATH
+        import sqlite3
+        summary = get_audit_summary()
+        conn = sqlite3.connect(DB_PATH, timeout=5.0)
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT id, timestamp, model, caller_module, asset, interval_id, input_tokens, output_tokens, cost_usd, latency_sec, status_code, decision, confidence, raw_response_snippet FROM gemini_audit_log ORDER BY id DESC LIMIT 50")
+            cols = ["id", "timestamp", "model", "caller_module", "asset", "interval_id", "input_tokens", "output_tokens", "cost_usd", "latency_sec", "status_code", "decision", "confidence", "snippet"]
+            recent = [dict(zip(cols, r)) for r in cur.fetchall()]
+        finally:
+            conn.close()
+        summary["recent_calls"] = recent
+        return {"status": "ok", "audit": summary}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}

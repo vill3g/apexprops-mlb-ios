@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 # Minimum spot buffer from strike in Phase 3 to qualify as "Delta Locked" rather than "Pin Risk"
 DEFAULT_DELTA_BUFFERS = {
     "BTC": 30.0,    # $30 spot cushion for BTC
-    "ETH": 2.50,    # $2.50 spot cushion for ETH
     "SOL": 0.35,    # $0.35 spot cushion for SOL
     "DOGE": 0.0015, # $0.0015 spot cushion for DOGE
     "GOLD": 1.50,   # $1.50 spot cushion for Gold
@@ -67,30 +66,32 @@ def classify_15m_time_phase(
     if atr > 0:
         buffer_threshold = max(buffer_threshold, 0.35 * atr)
 
-    # 1. Phase 1: OPENING_BREAKOUT (15m to 10m left)
-    if sec >= 600.0:
+    # 1. Phase 1: EARLY_NOISE_TRAP (M00 to M05, sec_left > 600)
+    # 48h/7d audit: M01-M03 flip ~40% of the time; wait unless RVOL>=1.3x + 1m/3m/5m aligned.
+    if sec > 600.0:
         return {
-            "phase": "OPENING_BREAKOUT",
+            "phase": "EARLY_NOISE_TRAP",
             "phase_num": 1,
             "sec_left": round(sec, 1),
             "delta_to_strike": round(delta, 2),
             "is_delta_locked": False,
             "is_pin_risk": False,
-            "recommended_focus": "MOMENTUM_BREAKOUT",
-            "desc": f"Phase 1 Opening Breakout ({sec/60.0:.1f}m left): Range establishment & trend velocity priority."
+            "recommended_focus": "EARLY_NOISE_WAIT",
+            "desc": f"Phase 1 Early Noise Trap ({sec/60.0:.1f}m left): ~35-40% flip rate; require RVOL>=1.3x + 1m/3m/5m alignment."
         }
 
-    # 2. Phase 2: MID_CONSOLIDATION (10m to 4m left)
-    if sec >= 240.0:
+    # 2. Phase 2: PRIME_CONFIRMATION (M05 to M09.5, 330 <= sec_left <= 600)
+    # Empirical inflection point: 75%-86% directional lock-in with |Delta|>=0.08% + confluence/P15 breakout.
+    if sec >= 330.0:
         return {
-            "phase": "MID_CONSOLIDATION",
+            "phase": "PRIME_CONFIRMATION",
             "phase_num": 2,
             "sec_left": round(sec, 1),
             "delta_to_strike": round(delta, 2),
-            "is_delta_locked": False,
+            "is_delta_locked": delta >= buffer_threshold,
             "is_pin_risk": False,
-            "recommended_focus": "MEAN_REVERSION_MAKER",
-            "desc": f"Phase 2 Mid Consolidation ({sec/60.0:.1f}m left): VWAP/Bands absorption with passive maker pricing."
+            "recommended_focus": "PRIME_CONFLUENCE_ENTRY",
+            "desc": f"Phase 2 Prime Confirmation ({sec/60.0:.1f}m left): Optimal M05-M09 directional lock-in window."
         }
 
     # 3. Phase 3: EXPIRY_PIN (4m to 0.5m left)

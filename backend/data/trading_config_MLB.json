@@ -8,6 +8,13 @@
   "max_daily_risk": 25.0,
   "max_daily_trades": 10,
   "ai_settings": {
-    "dryRun": true
+    "dryRun": true,
+    "dynamicStopLoss": false,
+    "dynamic_stop_loss": false,
+    "stopLossMoveDollars": 999999,
+    "trailing_stop_enabled": false,
+    "trailingStopEnabled": false,
+    "takeProfitEnabled": false,
+    "take_profit_enabled": false
   }
 }

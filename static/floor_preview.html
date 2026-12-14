@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ShadowTrade — Crypto Human Bot Panel Redesign Preview</title>
+<style>
+  :root {
+    --bg: #050811;
+    --panel: #0b1120;
+    --border: rgba(255,255,255,0.09);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --cyan: #22d3ee;
+    --emerald: #34d399;
+    --rose: #fb7185;
+    --amber: #fbbf24;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at top, #0d1629 0%, #050811 65%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding: 24px 20px 48px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 14px; margin-bottom: 22px;
+  }
+  h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+  h1 span { color: var(--cyan); }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    background: rgba(11,17,32,0.85); border: 1px solid var(--border);
+    padding: 8px 10px; border-radius: 14px; backdrop-filter: blur(10px);
+  }
+  button {
+    border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05);
+    color: #f8fafc; font-size: 11.5px; font-weight: 700; padding: 7px 12px;
+    border-radius: 9px; cursor: pointer; transition: all 0.15s ease;
+  }
+  button:hover { background: rgba(255,255,255,0.11); transform: translateY(-1px); }
+  button.btn-yes { border-color: rgba(52,211,153,0.45); color: #6ee7b7; background: rgba(16,185,129,0.12); }
+  button.btn-no  { border-color: rgba(251,113,133,0.45); color: #fda4af; background: rgba(244,63,94,0.12); }
+  button.btn-blk { border-color: rgba(251,191,36,0.45); color: #fde68a; background: rgba(245,158,11,0.12); }
+  button.btn-win { border-color: rgba(34,211,238,0.45); color: #67e8f9; background: rgba(6,182,212,0.12); }
+  button.active-chop { border-color: #fbbf24; background: rgba(251,191,36,0.25); color: #fef08a; box-shadow: 0 0 12px rgba(251,191,36,0.25); }
+
+  .card {
+    background: rgba(11,17,32,0.8); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden; margin-bottom: 20px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+  }
+  .card-title { font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .pill {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(34,211,238,0.35);
+    color: #67e8f9; background: rgba(34,211,238,0.1);
+  }
+  .card-desc { font-size: 11.5px; color: var(--muted); }
+  .stage {
+    position: relative; width: 100%; height: 112px;
+    background: #060a14; overflow: hidden;
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+  .footer-note {
+    text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Crypto Universe — <span>Human Bot Panel</span> Redesign Preview</h1>
+      <div class="sub">Interactive 60fps canvas prototypes for <code>#crypto-human-floor-container</code> (Alex, Maya, Marcus, Leo &amp; Kalshi Maker)</div>
+    </div>
+    <div class="controls">
+      <button class="btn-yes" onclick="triggerEvent('YES')">▲ Fire YES Order</button>
+      <button class="btn-no"  onclick="triggerEvent('NO')">▼ Fire NO Order</button>
+      <button class="btn-blk" onclick="triggerEvent('BLOCK')">🛡 Corridor Block</button>
+      <button class="btn-win" onclick="triggerEvent('WIN')">✨ Settle WIN</button>
+      <button id="btn-chop" onclick="toggleChop()">⚡ Regime: NORMAL</button>
+    </div>
+  </header>
+
+  <div class="card" style="border-color: rgba(34,211,238,0.35);">
+    <div class="card-head">
+      <div class="card-title">★ 3D WebGL Trading Floor (Three.js PBR) <span class="pill" style="color:#6ee7b7;border-color:rgba(52,211,153,.45);background:rgba(16,185,129,.15)">Real-Time 3D</span></div>
+      <div class="card-desc">Lit 3D obsidian floor, curved glowing monitors, dynamic lighting, articulated 3D traders &amp; 3D order arcs</div>
+    </div>
+    <div class="stage" style="height: 200px;"><canvas id="c3d"></canvas></div>
+  </div>
+
+  <!-- CONCEPT 1 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">1. Cyberpunk Quant Pit — "Shadow Desk" <span class="pill">Sleek Neon</span></div>
+      <div class="card-desc">Perspective grid, glowing monitors synced to bias, neural beam &amp; animated order packets</div>
+    </div>
+    <div class="stage"><canvas id="c1"></canvas></div>
+  </div>
+
+  <!-- CONCEPT 2 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">2. Retro-Modern Pixel Art Floor <span class="pill" style="color:#fde68a;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.1)">High Personality</span></div>
+      <div class="card-desc">Crisp pixel-art traders, typing hands, coffee steam, live micro-telemetry speech bubbles &amp; confetti wins</div>
+    </div>
+    <div class="stage"><canvas id="c2"></canvas></div>
+  </div>
+
+  <!-- CONCEPT 3 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">3. Isometric Command Pipeline + Fiber Rails <span class="pill" style="color:#c4b5fd;border-color:rgba(167,139,250,.35);background:rgba(167,139,250,.1)">Fintech + Telemetry</span></div>
+      <div class="card-desc">Each agent = real pipeline stage (ChartEye → Flow → Regime → Shadow_AI → Kalshi) wired by live data pulses</div>
+    </div>
+    <div class="stage"><canvas id="c3"></canvas></div>
+  </div>
+
+  <div class="footer-note">Click the simulation buttons at the top right to see how each design reacts to live YES/NO fills, Corridor Blocks, Wins, and CHOP_DEADZONE.</div>
+</div>
+
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script>
+// ─── REAL-TIME 3D WEBGL SCENE (THREE.JS) ───
+(function init3D() {
+  if (typeof THREE === 'undefined') return;
+  const canvas = document.getElementById('c3d');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.48;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x080f1e);
+  scene.fog = new THREE.FogExp2(0x080f1e, 0.025);
+
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.set(0, 4.1, 12.2);
+  camera.lookAt(-0.4, 0.85, 0);
+
+  function resize3D() {
+    const r = canvas.parentElement.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    camera.aspect = r.width / Math.max(1, r.height);
+    camera.updateProjectionMatrix();
+  }
+  resize3D();
+  window.addEventListener('resize', resize3D);
+
+  // Bright Studio Lighting so all human traders are clearly lit
+  scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x334155, 1.55));
+  scene.add(new THREE.AmbientLight(0x94a3b8, 0.9));
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+  keyLight.position.set(2, 9, 10);
+  keyLight.castShadow = true;
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x67e8f9, 1.1);
+  rimLight.position.set(-6, 6, -6);
+  scene.add(rimLight);
+
+  // Overhead trading-floor softboxes directly above the left traders & right Market Maker
+  const leftSoftbox = new THREE.PointLight(0xe2e8f0, 2.4, 14);
+  leftSoftbox.position.set(-3.1, 4.4, -0.3);
+  scene.add(leftSoftbox);
+
+  const rightSoftbox = new THREE.PointLight(0xfce7f3, 2.2, 12);
+  rightSoftbox.position.set(5.6, 4.4, -0.3);
+  scene.add(rightSoftbox);
+
+  // ─── LUXURY INSTITUTIONAL QUANT FLOOR (TEXTURED SLATE + GLOWING ZONE INLAYS) ───
+  const fCanvas = document.createElement('canvas');
+  fCanvas.width = 512; fCanvas.height = 512;
+  const fCtx = fCanvas.getContext('2d');
+  fCtx.fillStyle = '#090f1d';
+  fCtx.fillRect(0, 0, 512, 512);
+  // Subtle dark marble/slate tiles
+  for (let gx = 0; gx < 512; gx += 64) {
+    for (let gy = 0; gy < 512; gy += 64) {
+      fCtx.fillStyle = ((gx / 64 + gy / 64) % 2 === 0) ? '#0b1324' : '#080e1c';
+      fCtx.fillRect(gx + 1, gy + 1, 62, 62);
+    }
+  }
+  fCtx.strokeStyle = 'rgba(148,163,184,0.12)';
+  fCtx.lineWidth = 1;
+  for (let g = 0; g <= 512; g += 64) {
+    fCtx.beginPath(); fCtx.moveTo(g, 0); fCtx.lineTo(g, 512); fCtx.stroke();
+    fCtx.beginPath(); fCtx.moveTo(0, g); fCtx.lineTo(512, g); fCtx.stroke();
+  }
+  const floorTex = new THREE.CanvasTexture(fCanvas);
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(6, 3);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(42, 18),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.28, metalness: 0.55 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Glowing floor zone borders (Left Quant Pod vs Right Kalshi Exchange)
+  const leftZone = new THREE.Mesh(
+    new THREE.RingGeometry(4.4, 4.48, 4),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+  );
+  leftZone.rotation.x = -Math.PI / 2; leftZone.rotation.z = Math.PI / 4;
+  leftZone.scale.set(1.35, 0.72, 1); leftZone.position.set(-4.8, 0.015, 0.1);
+  scene.add(leftZone);
+
+  const rightZone = new THREE.Mesh(
+    new THREE.RingGeometry(2.2, 2.28, 4),
+    new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.4, side: THREE.DoubleSide })
+  );
+  rightZone.rotation.x = -Math.PI / 2; rightZone.rotation.z = Math.PI / 4;
+  rightZone.scale.set(1.1, 0.9, 1); rightZone.position.set(6.4, 0.015, 0.0);
+  scene.add(rightZone);
+
+  // Central illuminated order runway strip between Shadow_AI and Kalshi MM
+  const runway = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.8, 0.22),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+  );
+  runway.rotation.x = -Math.PI / 2;
+  runway.position.set(2.5, 0.014, 0.1);
+  scene.add(runway);
+
+  // ─── PENTHOUSE NIGHT SKYLINE + GLASS WINDOW WALL + LIVE LED TICKER ───
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 1024; skyCanvas.height = 256;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+  skyGrad.addColorStop(0, '#040814');
+  skyGrad.addColorStop(0.65, '#0b1630');
+  skyGrad.addColorStop(1, '#132242');
+  skyCtx.fillStyle = skyGrad;
+  skyCtx.fillRect(0, 0, 1024, 256);
+
+  // Procedural night city skyline silhouettes & glowing windows
+  for (let b = 0; b < 46; b++) {
+    const bw = 18 + (b * 13) % 34;
+    const bh = 55 + ((b * 47) % 145);
+    const bx = b * 23 - 10;
+    const by = 256 - bh;
+    skyCtx.fillStyle = (b % 3 === 0) ? '#070e1f' : '#0a142a';
+    skyCtx.fillRect(bx, by, bw, bh);
+    // Lit office windows
+    for (let wy = by + 8; wy < 246; wy += 10) {
+      for (let wx = bx + 4; wx < bx + bw - 5; wx += 7) {
+        if (((wx * 17 + wy * 31 + b) % 7) < 2) {
+          skyCtx.fillStyle = ((wx + wy) % 5 === 0) ? 'rgba(56,189,248,0.55)' : 'rgba(253,224,71,0.42)';
+          skyCtx.fillRect(wx, wy, 3, 5);
+        }
+      }
+    }
+  }
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  const backWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(34, 8.5),
+    new THREE.MeshBasicMaterial({ map: skyTex })
+  );
+  backWall.position.set(0, 4.1, -5.2);
+  scene.add(backWall);
+
+  // Sleek dark architectural window mullions across the penthouse glass
+  const mullionMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.8 });
+  for (let mx = -14; mx <= 14; mx += 4.0) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 8.5, 0.14), mullionMat);
+    post.position.set(mx, 4.1, -4.9);
+    scene.add(post);
+  }
+
+  // Live Scrolling Overhead LED Market Ticker Banner on the Back Wall
+  const ledCanvas = document.createElement('canvas');
+  ledCanvas.width = 1024; ledCanvas.height = 64;
+  const ledCtx = ledCanvas.getContext('2d');
+  const ledTex = new THREE.CanvasTexture(ledCanvas);
+  const ledBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(22, 0.72),
+    new THREE.MeshBasicMaterial({ map: ledTex })
+  );
+  ledBoard.position.set(0, 3.35, -4.75);
+  scene.add(ledBoard);
+
+  function updateLedBanner(t) {
+    ledCtx.fillStyle = '#030712';
+    ledCtx.fillRect(0, 0, 1024, 64);
+    ledCtx.strokeStyle = state.chop ? '#fbbf24' : '#22d3ee';
+    ledCtx.lineWidth = 3;
+    ledCtx.strokeRect(2, 2, 1020, 60);
+    const txt = state.chop
+      ? '  ₿ BTC $63,450  •  Ξ ETH $1,798  •  ◎ SOL $74.64  •  🌊 CHOP_DEADZONE ($0.45-$0.65)  •  🧠 SHADOW_AI ACTIVE  •  🏛 KALSHI LIVE  '
+      : '  ₿ BTC $63,450 ▲  •  Ξ ETH $1,798 ▲  •  ◎ SOL $74.64 ▲  •  ⚡ TREND MODE ($0.50-$0.60)  •  🧠 SHADOW_AI 84%  •  🏛 KALSHI LIVE  ';
+    ledCtx.fillStyle = state.chop ? '#fde68a' : '#67e8f9';
+    ledCtx.font = 'bold 26px monospace';
+    ledCtx.textBaseline = 'middle';
+    const off = (t * 70) % 980;
+    ledCtx.fillText(txt + txt, -off, 33);
+    ledTex.needsUpdate = true;
+  }
+
+  // Build 5 3D Workstations: BTC, ETH, SOL, Shadow_AI (left) & Kalshi MM (right)
+  const colors3D = [0xf59e0b, 0x818cf8, 0x22d3ee, 0x34d399, 0xf472b6];
+  const hexStrings = ['#f59e0b', '#818cf8', '#22d3ee', '#34d399', '#f472b6'];
+  const deskTitles = ['₿ BTC', 'Ξ ETH', '◎ SOL', '🧠 SHADOW_AI', '🏛 KALSHI MM'];
+  const desks3D = [];
+  const screenCanvases = [];
+  const deskLights = [];
+
+  // Helper: live canvas texture for each desk's curved monitor
+  function makeMonitorScreen(idx, accentHex) {
+    const sc = document.createElement('canvas');
+    sc.width = 256; sc.height = 96;
+    const sctx = sc.getContext('2d');
+    const tex = new THREE.CanvasTexture(sc);
+    tex.minFilter = THREE.LinearFilter;
+    const pts = Array.from({ length: 24 }, (_, k) => 48 + Math.sin(k * 0.5 + idx) * 16);
+    return { sc, sctx, tex, pts, accentHex, idx };
+  }
+
+  // Spacious Left Quant Pod (BTC, ETH, SOL + Shadow_AI Lead) & Right Kalshi MM Booth
+  const layout = [
+    { x: -7.6, z: -1.3, yaw:  0.42 }, // BTC (back-left)
+    { x: -4.1, z: -1.3, yaw:  0.35 }, // ETH (back-mid)
+    { x: -6.0, z:  1.4, yaw:  0.40 }, // SOL (front-left)
+    { x: -1.4, z:  0.2, yaw:  0.65 }, // SHADOW_AI (lead desk facing Kalshi MM)
+    { x:  6.4, z:  0.0, yaw: -1.15 }  // KALSHI MM (right booth facing left)
+  ];
+
+  for (let i = 0; i < 5; i++) {
+    const pos = layout[i];
+    const x = pos.x;
+    const z = pos.z;
+    const isMM = (i === 4);
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = pos.yaw;
+
+    // Raised glowing podium under Market Maker booth
+    if (isMM) {
+      const podium = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.18, 2.4),
+        new THREE.MeshStandardMaterial({ color: 0x1e1330, roughness: 0.3, metalness: 0.6 })
+      );
+      podium.position.set(0, 0.09, 0);
+      g.add(podium);
+    }
+
+    // Desk positioned in front of trader (+z in local space), slightly lower so trader is unobstructed
+    const deskW = isMM ? 2.6 : 1.75;
+    const desk = new THREE.Mesh(
+      new THREE.BoxGeometry(deskW, 0.10, 0.92),
+      new THREE.MeshStandardMaterial({ color: isMM ? 0x161224 : 0x0f172a, roughness: 0.22, metalness: 0.82 })
+    );
+    desk.position.set(0, 0.78, 0.42);
+    desk.castShadow = true; desk.receiveShadow = true;
+    g.add(desk);
+
+    // Desk legs
+    const dLegMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
+    const dLegL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.76, 0.72), dLegMat);
+    dLegL.position.set(-deskW / 2 + 0.12, 0.38, 0.42);
+    const dLegR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.76, 0.72), dLegMat);
+    dLegR.position.set(deskW / 2 - 0.12, 0.38, 0.42);
+    g.add(dLegL, dLegR);
+
+    // Desk neon edge strip
+    const edgeMat = new THREE.MeshStandardMaterial({ color: colors3D[i], emissive: colors3D[i], emissiveIntensity: 1.5 });
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(deskW + 0.02, 0.03, 0.04), edgeMat);
+    edge.position.set(0, 0.78, 0.89);
+    g.add(edge);
+
+    // Glowing mechanical keyboard
+    const kb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.52, 0.03, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: colors3D[i], emissiveIntensity: 0.55 })
+    );
+    kb.position.set(0, 0.85, 0.20);
+    g.add(kb);
+
+    // Low-profile tilted monitor on far edge of desk (never blocks trader's face/torso)
+    const scrObj = makeMonitorScreen(i, hexStrings[i]);
+    screenCanvases.push(scrObj);
+    const scrMat = new THREE.MeshStandardMaterial({ map: scrObj.tex, emissiveMap: scrObj.tex, emissive: 0xffffff, emissiveIntensity: 0.95, roughness: 0.15 });
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(isMM ? 1.55 : 1.05, 0.44, 0.04), scrMat);
+    mon.position.set(0, 1.06, 0.68);
+    mon.rotation.x = -0.22;
+    g.add(mon);
+
+    // Angled Side Monitors
+    const wingMat = new THREE.MeshStandardMaterial({ color: 0x020617, emissive: colors3D[i], emissiveIntensity: 0.45, roughness: 0.2 });
+    const wingOff = isMM ? 1.0 : 0.70;
+    const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.36, 0.04), wingMat);
+    wingL.position.set(-wingOff, 1.04, 0.56); wingL.rotation.y = 0.42;
+    const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.36, 0.04), wingMat);
+    wingR.position.set(wingOff, 1.04, 0.56); wingR.rotation.y = -0.42;
+    g.add(wingL, wingR);
+
+    // Floating holographic ring above Leo (Shadow_AI) & Kalshi MM
+    let holoRing = null;
+    if (i === 3 || i === 4) {
+      holoRing = new THREE.Mesh(
+        new THREE.TorusGeometry(isMM ? 0.68 : 0.45, 0.022, 10, 36),
+        new THREE.MeshStandardMaterial({ color: colors3D[i], emissive: colors3D[i], emissiveIntensity: 2.0, transparent: true, opacity: 0.75 })
+      );
+      holoRing.position.set(0, 2.25, 0.1);
+      holoRing.rotation.x = Math.PI / 2.2;
+      g.add(holoRing);
+    }
+
+    // Monitor dynamic point light
+    const pl = new THREE.PointLight(colors3D[i], isMM ? 1.6 : 1.2, 5.0);
+    pl.position.set(0, 1.35, 0.15);
+    g.add(pl);
+    deskLights.push(pl);
+
+    // Executive chair backrest (stays at desk when trader walks away)
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.08), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 }));
+    chair.position.set(0, 1.05, -0.48);
+    g.add(chair);
+
+    // ─── REFINED DETAILED 3D HUMAN TRADER ───
+    const trader = new THREE.Group();
+    const homeX = x - Math.sin(pos.yaw) * 0.22;
+    const homeZ = z - Math.cos(pos.yaw) * 0.22;
+    trader.position.set(homeX, 0, homeZ);
+    trader.rotation.y = pos.yaw;
+
+    const jacketColors = [0xb45309, 0x4f46e5, 0x0e7490, 0x047857, 0xbe185d];
+    const hairColors   = [0x1c1410, 0x2b1b12, 0x111111, 0x4a321f, 0x94a3b8];
+    const skinColors   = [0xf1c29b, 0xd49a6a, 0x7c4a26, 0xe8b48a, 0xf3cfb6];
+
+    const suitMat  = new THREE.MeshStandardMaterial({ color: jacketColors[i], roughness: 0.48, metalness: 0.12 });
+    const lapelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.2 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+    const tieMat   = new THREE.MeshStandardMaterial({ color: colors3D[i], emissive: colors3D[i], emissiveIntensity: 0.25, roughness: 0.35 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
+    const beltMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.5 });
+    const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.9 });
+    const shoeMat  = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.3, metalness: 0.2 });
+    const skinMat  = new THREE.MeshStandardMaterial({ color: skinColors[i], roughness: 0.55 });
+    const hairMat  = new THREE.MeshStandardMaterial({ color: hairColors[i], roughness: 0.72 });
+
+    // Articulated Legs + Dress Shoes
+    const legL = new THREE.Group(); legL.position.set(-0.095, 0.72, 0);
+    const lThigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, 0.24, 6, 10), pantsMat);
+    lThigh.position.y = -0.16;
+    const lCalf = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.24, 6, 10), pantsMat);
+    lCalf.position.y = -0.44;
+    const lShoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.11, 8, 12), shoeMat);
+    lShoe.rotation.x = Math.PI / 2;
+    lShoe.position.set(0, -0.62, 0.04);
+    legL.add(lThigh, lCalf, lShoe);
+
+    const legR = new THREE.Group(); legR.position.set(0.095, 0.72, 0);
+    const rThigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, 0.24, 6, 10), pantsMat);
+    rThigh.position.y = -0.16;
+    const rCalf = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.24, 6, 10), pantsMat);
+    rCalf.position.y = -0.44;
+    const rShoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.11, 8, 12), shoeMat);
+    rShoe.rotation.x = Math.PI / 2;
+    rShoe.position.set(0, -0.62, 0.04);
+    legR.add(rThigh, rCalf, rShoe);
+    trader.add(legL, legR);
+
+    // Upper body pivot (waist up)
+    const upper = new THREE.Group();
+    upper.position.set(0, 0.74, 0);
+    trader.add(upper);
+
+    // Smooth organic LatheGeometry torso profile (natural waist, chest & rounded shoulders — zero boxy edges)
+    const torsoPts = [
+      new THREE.Vector2(0.01, 0.00),
+      new THREE.Vector2(0.16, 0.02),
+      new THREE.Vector2(0.15, 0.16),
+      new THREE.Vector2(0.19, 0.34),
+      new THREE.Vector2(0.22, 0.48),
+      new THREE.Vector2(0.18, 0.57),
+      new THREE.Vector2(0.08, 0.60),
+      new THREE.Vector2(0.01, 0.60)
+    ];
+    const torsoGeo = new THREE.LatheGeometry(torsoPts, 24);
+    const torso = new THREE.Mesh(torsoGeo, suitMat);
+    torso.scale.set(1.08, 1.0, 0.78);
+    upper.add(torso);
+
+    // Smooth rounded hips/pelvis & belt
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.028, 10, 24), beltMat);
+    belt.rotation.x = Math.PI / 2;
+    belt.scale.set(1.08, 0.78, 1.0);
+    belt.position.set(0, 0.05, 0);
+    upper.add(belt);
+
+    // Rounded shoulder caps
+    const shL = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 16), suitMat);
+    shL.position.set(-0.22, 0.51, 0);
+    const shR = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 16), suitMat);
+    shR.position.set(0.22, 0.51, 0);
+    upper.add(shL, shR);
+
+    // Smooth curved shirt collar & slender tapered tie (no square boxes)
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.024, 10, 20), shirtMat);
+    collar.rotation.x = Math.PI / 2.2;
+    collar.position.set(0, 0.59, 0.015);
+    const tie = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.20, 8, 12), tieMat);
+    tie.position.set(0, 0.42, 0.155);
+    tie.rotation.x = -0.14;
+    upper.add(collar, tie);
+
+    // Smooth Neck
+    const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.08, 10, 14), skinMat);
+    neck.position.set(0, 0.65, 0.01);
+    upper.add(neck);
+
+    // Sculpted Human Head + Ears + Nose + Eyes + Eyebrows + Unique Hair/Accessories
+    const headGrp = new THREE.Group();
+    headGrp.position.set(0, 0.82, 0.02);
+    upper.add(headGrp);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 24, 24), skinMat);
+    head.scale.set(0.93, 1.09, 0.98);
+    headGrp.add(head);
+
+    // Ears
+    const earL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), skinMat);
+    earL.position.set(-0.145, 0, -0.01); earL.scale.set(0.5, 1.1, 0.8);
+    const earR = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), skinMat);
+    earR.position.set(0.145, 0, -0.01); earR.scale.set(0.5, 1.1, 0.8);
+    // Nose
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.055, 8), skinMat);
+    nose.position.set(0, -0.01, 0.152); nose.rotation.x = Math.PI / 2;
+    headGrp.add(earL, earR, nose);
+
+    // Eyes (white sclera + dark pupils) + Eyebrows
+    const scleraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const pupilMat  = new THREE.MeshBasicMaterial({ color: 0x09090b });
+    [-0.05, 0.05].forEach(ex => {
+      const sc = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), scleraMat);
+      sc.position.set(ex, 0.02, 0.135);
+      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 8), pupilMat);
+      pu.position.set(ex, 0.02, 0.149);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.012, 0.015), hairMat);
+      brow.position.set(ex, 0.056, 0.142);
+      headGrp.add(sc, pu, brow);
+    });
+
+    // Subtle Mouth
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.01, 0.01), new THREE.MeshBasicMaterial({ color: 0x7c3f32 }));
+    mouth.position.set(0, -0.068, 0.142);
+    headGrp.add(mouth);
+
+    // Hairstyles + Per-Trader Accessories
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.163, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+    hairTop.position.set(0, 0.022, -0.01);
+    headGrp.add(hairTop);
+
+    if (i === 0) { // Alex: sleek dark-rim glasses
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.8 });
+      const gL = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.006, 8, 16), frameMat);
+      gL.position.set(-0.05, 0.02, 0.155);
+      const gR = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.006, 8, 16), frameMat);
+      gR.position.set(0.05, 0.02, 0.155);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.008, 0.008), frameMat);
+      bridge.position.set(0, 0.024, 0.155);
+      headGrp.add(gL, gR, bridge);
+    } else if (i === 1) { // Maya: high ponytail + side hair
+      const pony = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.20, 8, 10), hairMat);
+      pony.position.set(0, -0.01, -0.175); pony.rotation.x = 0.45;
+      headGrp.add(pony);
+    } else if (i === 2) { // Marcus: clean goatee/beard
+      const beard = new THREE.Mesh(new THREE.SphereGeometry(0.148, 16, 12, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.35), hairMat);
+      beard.position.set(0, -0.02, 0.015);
+      headGrp.add(beard);
+    } else if (i === 3 || i === 4) { // Leo & Kalshi MM: pro trader headset + boom mic
+      const hsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.25 });
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.012, 8, 20, Math.PI), hsMat);
+      band.position.set(0, 0.02, 0);
+      const earCup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.025, 12), hsMat);
+      earCup.rotation.z = Math.PI / 2; earCup.position.set(0.16, 0, 0);
+      const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 6), hsMat);
+      mic.rotation.z = Math.PI / 2.4; mic.rotation.y = 0.6; mic.position.set(0.11, -0.05, 0.11);
+      headGrp.add(band, earCup, mic);
+    }
+
+    // Articulated Arms + White Shirt Cuffs + Hands
+    const armL = new THREE.Group(); armL.position.set(-0.265, 0.53, 0.02);
+    const aLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.34, 8, 12), suitMat);
+    aLMesh.position.set(0, -0.19, 0);
+    const cuffL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 10), shirtMat);
+    cuffL.position.set(0, -0.37, 0);
+    const handL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 12), skinMat);
+    handL.position.set(0, -0.42, 0);
+    armL.add(aLMesh, cuffL, handL);
+
+    const armR = new THREE.Group(); armR.position.set(0.265, 0.53, 0.02);
+    const aRMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.34, 8, 12), suitMat);
+    aRMesh.position.set(0, -0.19, 0);
+    const cuffR = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 10), shirtMat);
+    cuffR.position.set(0, -0.37, 0);
+    const handR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 12), skinMat);
+    handR.position.set(0, -0.42, 0);
+    armR.add(aRMesh, cuffR, handR);
+    upper.add(armL, armR);
+
+    // Floating nameplate badge above each workstation
+    const nameBadge = makeLabelSprite(deskTitles[i], hexStrings[i]);
+    nameBadge.scale.set(1.35, 0.34, 1);
+    nameBadge.position.set(0, 2.02, 0.1);
+    g.add(nameBadge);
+
+    scene.add(trader);
+    scene.add(g);
+    desks3D.push({
+      g, trader, upper, headGrp, armL, armR, legL, legR, wingMat, holoRing,
+      baseColor: colors3D[i], homeX, homeZ, homeYaw: pos.yaw,
+      targetX: homeX, targetZ: homeZ,
+      mode: 'DESK',
+      nextActionT: 1.5 + i * 1.4,
+      huddleTimer: 0,
+      celebrate: 0, shake: 0
+    });
+  }
+
+  // 3D Order Ticket + Comet Trail + Sparks + Floating Fill Sprites + Block Shield
+  const pulseGeo = new THREE.SphereGeometry(0.06, 10, 10);
+  const sparkGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+  const activeOrbs = [];
+  const ambientPulses = [];
+  const shockwaves = [];
+  const sparks3D = [];
+  const floatLabels = [];
+
+  // Helper: floating 3D holographic text sprite (e.g. "+85 YES", "FILLED", "BLOCKED")
+  function makeLabelSprite(text, colorHex) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const cx = c.getContext('2d');
+    cx.fillStyle = 'rgba(6,10,20,0.88)';
+    cx.strokeStyle = colorHex;
+    cx.lineWidth = 4;
+    cx.beginPath(); cx.roundRect(6, 8, 244, 48, 12); cx.fill(); cx.stroke();
+    cx.fillStyle = colorHex;
+    cx.font = 'bold 26px monospace';
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText(text, 128, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 1.0 });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(1.85, 0.46, 1);
+    return sp;
+  }
+
+  for (let k = 0; k < 6; k++) {
+    const pm = new THREE.Mesh(pulseGeo, new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 2.2 }));
+    scene.add(pm);
+    ambientPulses.push({ mesh: pm, offset: k / 6 });
+  }
+
+  window._spawn3DOrb = function(hexColor, blocked, labelText) {
+    const cssCol = '#' + hexColor.toString(16).padStart(6, '0');
+    const ticketText = labelText || (blocked ? 'BLOCKED' : (hexColor === 0x34d399 ? '+85 YES' : '+60 NO'));
+
+    // Glowing 3D Order Ticket (floating hologram card)
+    const ticket = makeLabelSprite(ticketText, cssCol);
+    scene.add(ticket);
+
+    // 7-node glowing comet trail behind the ticket
+    const trail = [];
+    for (let tIdx = 0; tIdx < 7; tIdx++) {
+      const tm = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11 - tIdx * 0.012, 10, 10),
+        new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.85 - tIdx * 0.11 })
+      );
+      scene.add(tm);
+      trail.push(tm);
+    }
+
+    // Dynamic light traveling with the order
+    const orderLight = new THREE.PointLight(hexColor, 2.6, 5.5);
+    scene.add(orderLight);
+
+    activeOrbs.push({
+      mesh: ticket, trail, light: orderLight,
+      p: 0, blocked, hexColor, cssCol,
+      startX: -2.2, startZ: 1.1,
+      endX: blocked ? 1.8 : 5.2, endZ: 0.0,
+      impacted: false
+    });
+
+    // Leo (idx 3) stands up and steps toward Kalshi booth
+    const leo = desks3D[3];
+    if (leo && !blocked) {
+      leo.mode = 'WALKING';
+      leo.targetX = 2.6;
+      leo.targetZ = 0.25;
+      leo.huddleTimer = 1.4;
+    }
+    desks3D.forEach((d, idx) => {
+      if (blocked && idx === 2) d.shake = 1.0;
+    });
+  };
+
+  window._trigger3DWin = function() {
+    desks3D.forEach(d => d.celebrate = 1.6);
+  };
+
+  function updateMonitorScreens(t) {
+    const biasCol = state.chop ? '#fbbf24' : (state.bias === 'YES' ? '#34d399' : (state.bias === 'NO' ? '#fb7185' : '#22d3ee'));
+    screenCanvases.forEach((s, idx) => {
+      const { sctx, sc, pts, tex } = s;
+      // Shift live price array
+      if (Math.random() < 0.28) {
+        const last = pts[pts.length - 1];
+        const drift = state.bias === 'YES' ? -1.4 : (state.bias === 'NO' ? 1.4 : 0);
+        const next = Math.max(14, Math.min(80, last + (Math.random() - 0.5) * 14 + drift));
+        pts.push(next); pts.shift();
+      }
+      sctx.fillStyle = '#030816';
+      sctx.fillRect(0, 0, sc.width, sc.height);
+
+      // Subtle grid
+      sctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      sctx.lineWidth = 1;
+      for (let y = 24; y < 96; y += 24) { sctx.beginPath(); sctx.moveTo(0, y); sctx.lineTo(256, y); sctx.stroke(); }
+
+      // Live candlesticks / line chart
+      const col = idx === 4 ? '#f472b6' : biasCol;
+      sctx.strokeStyle = col;
+      sctx.lineWidth = 2.5;
+      sctx.beginPath();
+      pts.forEach((p, k) => {
+        const x = (k / (pts.length - 1)) * 220 + 8;
+        if (k === 0) sctx.moveTo(x, p); else sctx.lineTo(x, p);
+      });
+      sctx.stroke();
+
+      // Flashing orderbook depth bars on right edge
+      for (let b = 0; b < 6; b++) {
+        const bw = 8 + Math.abs(Math.sin(t * 4 + idx + b)) * 20;
+        sctx.fillStyle = b < 3 ? '#34d399aa' : '#fb7185aa';
+        sctx.fillRect(252 - bw, 12 + b * 12, bw, 8);
+      }
+
+      // Header tag
+      sctx.fillStyle = '#e2e8f0';
+      sctx.font = 'bold 12px monospace';
+      sctx.fillText(AGENTS[idx].name + ' • ' + AGENTS[idx].role, 8, 16);
+      tex.needsUpdate = true;
+    });
+  }
+
+  const clock = new THREE.Clock();
+  let screenTick = 0;
+  function animate3D() {
+    requestAnimationFrame(animate3D);
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.getElapsedTime();
+
+    screenTick += dt;
+    if (screenTick > 0.06) { updateMonitorScreens(t); updateLedBanner(t); screenTick = 0; }
+
+    // Subtle cinematic camera breathing
+    camera.position.x = Math.sin(t * 0.35) * 0.65;
+    camera.position.y = 3.5 + Math.cos(t * 0.45) * 0.14;
+    camera.lookAt(0, 1.0, 0);
+
+    const biasHex = state.chop ? 0xfbbf24 : (state.bias === 'YES' ? 0x34d399 : (state.bias === 'NO' ? 0xfb7185 : 0x22d3ee));
+    const hasOrder = activeOrbs.length > 0;
+
+    desks3D.forEach((d, i) => {
+      const spd = state.chop ? 6.0 : (hasOrder ? 18.0 : 12.0);
+
+      // Autonomous walking state machine (Alex, Maya, Marcus, Leo walk around the floor)
+      if (i < 4) {
+        if (d.mode === 'DESK') {
+          d.nextActionT -= dt;
+          if (d.nextActionT <= 0) {
+            // Pick another desk or aisle spot to visit
+            const visitIdx = (i + 1 + Math.floor(Math.random() * 3)) % 5;
+            d.targetX = desks3D[visitIdx].homeX + (Math.random() - 0.5) * 0.9;
+            d.targetZ = -1.35 - Math.random() * 0.7; // Walk in the floor aisle behind desks
+            d.mode = 'WALKING';
+            d.huddleTimer = 1.6 + Math.random() * 1.6;
+          }
+        } else if (d.mode === 'WALKING') {
+          const dx = d.targetX - d.trader.position.x;
+          const dz = d.targetZ - d.trader.position.z;
+          const dist = Math.hypot(dx, dz);
+          const walkSpeed = hasOrder ? 3.8 : 2.3;
+          if (dist > 0.08) {
+            d.trader.position.x += (dx / dist) * walkSpeed * dt;
+            d.trader.position.z += (dz / dist) * walkSpeed * dt;
+            const targetYaw = Math.atan2(dx, dz);
+            d.trader.rotation.y += (targetYaw - d.trader.rotation.y) * Math.min(1, dt * 10);
+            // Walking stride: legs & arms swing + bounce
+            const stride = t * (hasOrder ? 13 : 9) + i * 2;
+            d.legL.rotation.x = Math.sin(stride) * 0.65;
+            d.legR.rotation.x = -Math.sin(stride) * 0.65;
+            d.armL.rotation.x = -Math.sin(stride) * 0.55;
+            d.armR.rotation.x = Math.sin(stride) * 0.55;
+            d.trader.position.y = Math.abs(Math.sin(stride)) * 0.09 + 0.12;
+            d.upper.rotation.x = 0.08;
+            d.headGrp.rotation.y = 0;
+          } else {
+            const atHome = Math.hypot(d.trader.position.x - d.homeX, d.trader.position.z - d.homeZ) < 0.2;
+            if (atHome) {
+              d.trader.position.set(d.homeX, 0, d.homeZ);
+              d.mode = 'DESK';
+              d.nextActionT = 3.5 + Math.random() * 4.5;
+            } else {
+              d.mode = 'HUDDLE';
+            }
+          }
+        } else if (d.mode === 'HUDDLE') {
+          // Pause, face forward toward desk, nod/discuss, then walk back home
+          d.trader.rotation.y += (0 - d.trader.rotation.y) * Math.min(1, dt * 8);
+          d.legL.rotation.x *= 0.85; d.legR.rotation.x *= 0.85;
+          d.armL.rotation.x = 0.45 + Math.sin(t * 7 + i) * 0.25;
+          d.armR.rotation.x = 0.45 + Math.cos(t * 7 + i) * 0.25;
+          d.headGrp.rotation.x = Math.sin(t * 6 + i) * 0.14;
+          d.trader.position.y = 0.12;
+          d.huddleTimer -= dt;
+          if (d.huddleTimer <= 0) {
+            d.targetX = d.homeX;
+            d.targetZ = d.homeZ;
+            d.mode = 'WALKING';
+          }
+        }
+      }
+
+      if (d.mode === 'DESK' || i === 4) {
+        // Seated at desk: face desk yaw + subtle head scan, fast typing
+        const scan = Math.sin(t * (1.4 + i * 0.25) + i * 1.9);
+        d.trader.rotation.y += ((d.homeYaw + scan * 0.12) - d.trader.rotation.y) * Math.min(1, dt * 8);
+        d.headGrp.rotation.y = scan * 0.34;
+        d.headGrp.rotation.x = Math.sin(t * 2.5 + i) * 0.08 + (hasOrder ? 0.12 : 0);
+        d.legL.rotation.x = 0; d.legR.rotation.x = 0;
+
+        const targetLean = hasOrder ? 0.18 : (0.04 + Math.sin(t * 1.8 + i) * 0.03);
+        d.upper.rotation.x += (targetLean - d.upper.rotation.x) * Math.min(1, dt * 8);
+
+        d.armL.position.y = 0.52 + Math.sin(t * spd + i) * 0.025;
+        d.armR.position.y = 0.52 + Math.cos(t * spd + i) * 0.025;
+        d.armL.rotation.z = Math.sin(t * spd * 0.5 + i) * 0.06;
+        d.armR.rotation.z = -Math.sin(t * spd * 0.5 + i) * 0.06;
+        d.armL.rotation.x = -1.1; d.armR.rotation.x = -1.1;
+        d.trader.position.y = Math.sin(t * 2.4 + i) * 0.02;
+      }
+
+      // Win celebration jump & arm raise
+      if (d.celebrate > 0) {
+        d.celebrate -= dt;
+        d.trader.position.y = Math.abs(Math.sin(t * 12 + i)) * 0.28 + 0.1;
+        d.armL.rotation.x = -2.6; d.armR.rotation.x = -2.6;
+      }
+
+      // Corridor block head shake
+      if (d.shake > 0) {
+        d.shake -= dt;
+        d.headGrp.rotation.y = Math.sin(t * 32) * 0.45;
+      }
+
+      if (d.holoRing) {
+        d.holoRing.rotation.z += dt * (hasOrder ? 4.5 : 1.4);
+      }
+
+      if (i < 4) {
+        d.wingMat.emissive.setHex(biasHex);
+        deskLights[i].color.setHex(biasHex);
+      }
+    });
+
+    // Continuous ambient data pulses flowing Alex -> Maya -> Marcus -> Leo (left cluster)
+    ambientPulses.forEach(ap => {
+      const prog = ((t * (state.chop ? 0.25 : 0.45)) + ap.offset) % 1;
+      const x = -6.6 + prog * 6.9; // from desk 0 (-6.6) to Leo (+0.3)
+      ap.mesh.position.set(x, 0.92 + Math.sin(prog * Math.PI * 6) * 0.05, 0.80);
+      ap.mesh.material.color.setHex(biasHex);
+      ap.mesh.material.emissive.setHex(biasHex);
+    });
+
+    // Active 3D Order Tickets + Comet Trails + Impact Sparks & Shield
+    for (let i = activeOrbs.length - 1; i >= 0; i--) {
+      const o = activeOrbs[i];
+      o.p += dt * 1.15;
+      const p = Math.min(1, o.p);
+      // Smooth ease-in-out curve
+      const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const curX = o.startX + (o.endX - o.startX) * ease;
+      const curZ = o.startZ + (o.endZ - o.startZ) * ease;
+      const curY = 1.35 + Math.sin(ease * Math.PI) * 1.65;
+
+      o.mesh.position.set(curX, curY, curZ);
+      o.light.position.set(curX, curY, curZ);
+
+      // Update comet trail nodes behind the ticket
+      o.trail.forEach((tm, idx) => {
+        const tp = Math.max(0, ease - (idx + 1) * 0.045);
+        const tx = o.startX + (o.endX - o.startX) * tp;
+        const tz = o.startZ + (o.endZ - o.startZ) * tp;
+        const ty = 1.35 + Math.sin(tp * Math.PI) * 1.65;
+        tm.position.set(tx, ty, tz);
+      });
+
+      if (o.p >= 1.0 && !o.impacted) {
+        o.impacted = true;
+        // Double shockwave rings
+        for (let rIdx = 0; rIdx < 2; rIdx++) {
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.18 + rIdx * 0.12, 0.30 + rIdx * 0.12, 28),
+            new THREE.MeshBasicMaterial({ color: o.hexColor, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+          );
+          ring.rotation.x = o.blocked ? 0 : -Math.PI / 2;
+          ring.rotation.y = o.blocked ? Math.PI / 2 : 0;
+          ring.position.set(o.endX, o.blocked ? 1.45 : 0.96, o.endZ);
+          scene.add(ring);
+          shockwaves.push({ mesh: ring, s: 1, spd: 5.5 + rIdx * 2.5 });
+        }
+
+        // 18 glowing 3D impact sparks
+        for (let sp = 0; sp < 18; sp++) {
+          const sm = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: o.hexColor, transparent: true, opacity: 1 }));
+          sm.position.set(o.endX, o.blocked ? 1.45 : 1.15, o.endZ);
+          scene.add(sm);
+          sparks3D.push({
+            mesh: sm,
+            vx: (o.blocked ? -1.5 : 0) + (Math.random() - 0.5) * 4.5,
+            vy: 1.2 + Math.random() * 3.2,
+            vz: (Math.random() - 0.5) * 4.5,
+            life: 1.0
+          });
+        }
+
+        // Floating confirmation badge above Kalshi booth or shield
+        const badge = makeLabelSprite(o.blocked ? '🛡 CORRIDOR BLOCK' : '✓ FILLED', o.cssCol);
+        badge.position.set(o.endX, 2.35, o.endZ);
+        scene.add(badge);
+        floatLabels.push({ mesh: badge, life: 1.4 });
+      }
+      if (o.p > 1.15) {
+        scene.remove(o.mesh);
+        scene.remove(o.light);
+        o.trail.forEach(tm => scene.remove(tm));
+        activeOrbs.splice(i, 1);
+      }
+    }
+
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.s += dt * (sw.spd || 5.5);
+      sw.mesh.scale.set(sw.s, sw.s, 1);
+      sw.mesh.material.opacity -= dt * 1.6;
+      if (sw.mesh.material.opacity <= 0) { scene.remove(sw.mesh); shockwaves.splice(i, 1); }
+    }
+
+    for (let i = sparks3D.length - 1; i >= 0; i--) {
+      const sp = sparks3D[i];
+      sp.mesh.position.x += sp.vx * dt;
+      sp.mesh.position.y += sp.vy * dt;
+      sp.mesh.position.z += sp.vz * dt;
+      sp.vy -= 7.5 * dt;
+      sp.life -= dt * 1.35;
+      sp.mesh.material.opacity = Math.max(0, sp.life);
+      if (sp.life <= 0) { scene.remove(sp.mesh); sparks3D.splice(i, 1); }
+    }
+
+    for (let i = floatLabels.length - 1; i >= 0; i--) {
+      const fl = floatLabels[i];
+      fl.mesh.position.y += dt * 0.55;
+      fl.life -= dt;
+      fl.mesh.material.opacity = Math.min(1, Math.max(0, fl.life));
+      if (fl.life <= 0) { scene.remove(fl.mesh); floatLabels.splice(i, 1); }
+    }
+
+    renderer.render(scene, camera);
+  }
+  animate3D();
+})();
+</script>
+<script>
+const state = {
+  chop: false,
+  bias: 'NEUTRAL', // YES, NO, NEUTRAL
+  lastEvent: null,
+  eventTime: 0,
+  packets: [],
+  confetti: [],
+  bubbles: [
+    { idx: 0, text: 'ChartEye: Dbl Bottom', ttl: 4 },
+    { idx: 3, text: 'Shadow_AI: READY', ttl: 4 }
+  ]
+};
+
+const AGENTS = [
+  { name: 'BTC', role: 'Bitcoin 15m', color: '#f59e0b' },
+  { name: 'ETH', role: 'Ethereum 15m', color: '#818cf8' },
+  { name: 'SOL', role: 'Solana 15m', color: '#22d3ee' },
+  { name: 'SHADOW_AI', role: 'Lead Trader', color: '#34d399' },
+  { name: 'KALSHI MM', role: 'Market Maker', color: '#f472b6' }
+];
+
+function toggleChop() {
+  state.chop = !state.chop;
+  const btn = document.getElementById('btn-chop');
+  btn.textContent = state.chop ? '🌊 Regime: CHOP_DEADZONE' : '⚡ Regime: NORMAL';
+  btn.classList.toggle('active-chop', state.chop);
+  state.bubbles.push({ idx: 2, text: state.chop ? 'ADX 14.2 CHOP ($0.45-$0.65)' : 'ADX 21.4 TREND ($0.50-$0.60)', ttl: 3.5 });
+}
+
+function triggerEvent(type) {
+  state.lastEvent = type;
+  state.eventTime = performance.now();
+  if (type === 'YES') {
+    state.bias = 'YES';
+    state.packets.push({ p: 0, color: '#34d399', label: '+85 YES @ 56¢', blocked: false });
+    if (window._spawn3DOrb) window._spawn3DOrb(0x34d399, false);
+    state.bubbles.push({ idx: 3, text: 'ENTER_LONG 84%', ttl: 3.0 });
+    state.bubbles.push({ idx: 4, text: 'FILLED 85 YES', ttl: 3.0 });
+  } else if (type === 'NO') {
+    state.bias = 'NO';
+    state.packets.push({ p: 0, color: '#fb7185', label: '+60 NO @ 54¢', blocked: false });
+    if (window._spawn3DOrb) window._spawn3DOrb(0xfb7185, false);
+    state.bubbles.push({ idx: 3, text: 'ENTER_SHORT 81%', ttl: 3.0 });
+    state.bubbles.push({ idx: 4, text: 'FILLED 60 NO', ttl: 3.0 });
+  } else if (type === 'BLOCK') {
+    state.packets.push({ p: 0, color: '#fbbf24', label: 'ASK $0.72 > CAP', blocked: true });
+    if (window._spawn3DOrb) window._spawn3DOrb(0xfbbf24, true);
+    state.bubbles.push({ idx: 2, text: '🛡 CORRIDOR BLOCK', ttl: 3.0 });
+  } else if (type === 'WIN') {
+    state.bias = 'YES';
+    if (window._trigger3DWin) window._trigger3DWin();
+    state.bubbles.push({ idx: 3, text: 'WIN +$37.40 🔥', ttl: 3.5 });
+    for (let i = 0; i < 42; i++) {
+      state.confetti.push({
+        x: Math.random(), y: -0.05,
+        vx: (Math.random() - 0.5) * 0.25, vy: 0.35 + Math.random() * 0.5,
+        c: ['#34d399','#22d3ee','#fbbf24','#a78bfa','#f472b6'][i % 5],
+        life: 1.0
+      });
+    }
+  }
+}
+
+function setupCanvas(id) {
+  const c = document.getElementById(id);
+  const ctx = c.getContext('2d');
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = c.parentElement.getBoundingClientRect();
+    c.width = Math.floor(rect.width * dpr);
+    c.height = Math.floor(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  return { c, ctx };
+}
+
+const s1 = setupCanvas('c1');
+const s2 = setupCanvas('c2');
+const s3 = setupCanvas('c3');
+
+function drawConcept1(ctx, w, h, t) {
+  // Background + subtle perspective grid
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, state.chop ? '#141008' : '#060c1a');
+  bg.addColorStop(1, '#03060d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Perspective floor lines
+  ctx.strokeStyle = state.chop ? 'rgba(251,191,36,0.09)' : 'rgba(34,211,238,0.09)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const x = (w / 10) * i;
+    ctx.beginPath();
+    ctx.moveTo(x, h * 0.55);
+    ctx.lineTo(w * 0.5 + (x - w * 0.5) * 1.45, h);
+    ctx.stroke();
+  }
+  for (let y = h * 0.62; y < h; y += 14) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  // Ambient regime badge top-left
+  ctx.fillStyle = state.chop ? 'rgba(251,191,36,0.14)' : 'rgba(34,211,238,0.12)';
+  ctx.fillRect(10, 8, state.chop ? 132 : 112, 18);
+  ctx.fillStyle = state.chop ? '#fde68a' : '#67e8f9';
+  ctx.font = 'bold 9.5px monospace';
+  ctx.fillText(state.chop ? '● CHOP $0.45-$0.65' : '● TREND $0.50-$0.60', 16, 20);
+
+  const spacing = w / 5;
+  const biasColor = state.bias === 'YES' ? '#34d399' : (state.bias === 'NO' ? '#fb7185' : '#22d3ee');
+
+  // Neural beam connecting desks to Leo (idx 3)
+  ctx.strokeStyle = biasColor + '33';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(spacing * 0.5, h * 0.68);
+  ctx.lineTo(spacing * 4.5, h * 0.68);
+  ctx.stroke();
+
+  AGENTS.forEach((a, i) => {
+    const cx = spacing * (i + 0.5);
+    const bob = Math.sin(t * 3 + i * 1.3) * 2;
+    const isMaker = i === 4;
+
+    // Desk glow
+    const grd = ctx.createRadialGradient(cx, h * 0.7, 4, cx, h * 0.7, 44);
+    grd.addColorStop(0, (isMaker ? '#f472b6' : biasColor) + '30');
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.fillRect(cx - 46, h * 0.25, 92, h * 0.75);
+
+    // Sleek desk
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = isMaker ? '#f472b688' : a.color + '88';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 34, h * 0.64, 68, 16, 4);
+    ctx.fill(); ctx.stroke();
+
+    // Glowing monitor
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(cx - 18, h * 0.44, 36, 18);
+    ctx.strokeStyle = isMaker ? '#f472b6' : biasColor;
+    ctx.strokeRect(cx - 18, h * 0.44, 36, 18);
+
+    // Mini animated sparkline on monitor
+    ctx.beginPath();
+    ctx.strokeStyle = isMaker ? '#f472b6' : biasColor;
+    for (let k = 0; k < 7; k++) {
+      const mx = cx - 14 + k * 4.5;
+      const my = h * 0.53 + Math.sin(t * 5 + i + k) * 4;
+      if (k === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+    }
+    ctx.stroke();
+
+    // Stylized silhouette head + shoulders
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(cx, h * 0.34 + bob, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = a.color;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Nameplate
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 9.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(a.name, cx, h - 14);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '8.5px monospace';
+    ctx.fillText(a.role, cx, h - 4);
+  });
+
+  // Order packets flying to Kalshi
+  state.packets.forEach(pk => {
+    const startX = spacing * 3.5;
+    const endX = pk.blocked ? spacing * 4.05 : spacing * 4.5;
+    const x = startX + (endX - startX) * Math.min(1, pk.p);
+    ctx.fillStyle = pk.color;
+    ctx.shadowColor = pk.color; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(x, h * 0.68, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText(pk.label, x, h * 0.57);
+  });
+  ctx.textAlign = 'left';
+}
+
+function drawConcept2(ctx, w, h, t) {
+  // Crisp pixel-art dark floor
+  ctx.fillStyle = state.chop ? '#15120c' : '#0b1020';
+  ctx.fillRect(0, 0, w, h);
+
+  // Pixel tiled floor
+  for (let x = 0; x < w; x += 16) {
+    for (let y = h - 32; y < h; y += 16) {
+      ctx.fillStyle = ((x / 16 + y / 16) % 2 === 0) ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.18)';
+      ctx.fillRect(x, y, 16, 16);
+    }
+  }
+
+  // Scrolling pixel ticker tape at top
+  const tickerText = state.chop
+    ? '  BTC 63,450  •  ETH 1,798  •  SOL 74.64  •  CHOP_DEADZONE ACTIVE ($0.45-$0.65)  •  SHADOW_AI MONITORING  •'
+    : '  BTC 63,450 ▲  •  ETH 1,798 ▲  •  SOL 74.64 ▲  •  SHADOW_AI 84% YES  •  KALSHI LIVE SYNC  •';
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(0, 0, w, 16);
+  ctx.fillStyle = state.chop ? '#fbbf24' : '#34d399';
+  ctx.font = 'bold 9.5px monospace';
+  const offset = (t * 36) % 420;
+  ctx.fillText(tickerText + tickerText, -offset, 11);
+
+  const spacing = w / 5;
+  const skinTones = ['#f3c6a5', '#d99b72', '#8d5524', '#f1c27d', '#94a3b8'];
+  const shirts = ['#0ea5e9', '#8b5cf6', '#f59e0b', '#10b981', '#ec4899'];
+
+  AGENTS.forEach((a, i) => {
+    const cx = Math.floor(spacing * (i + 0.5));
+    const py = Math.floor(h - 36);
+    const typeBounce = Math.floor(Math.sin(t * (state.chop ? 5 : 14) + i * 2) * 1.5);
+
+    // Pixel chair
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(cx - 10, py - 24, 20, 18);
+
+    // Pixel character head & torso
+    ctx.fillStyle = shirts[i];
+    ctx.fillRect(cx - 8, py - 18, 16, 12);
+    ctx.fillStyle = skinTones[i];
+    ctx.fillRect(cx - 6, py - 30 + (typeBounce > 0 ? 1 : 0), 12, 11);
+    // Eyes
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(cx - 3, py - 26, 2, 2);
+    ctx.fillRect(cx + 2, py - 26, 2, 2);
+
+    // Pixel desk + monitor
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(cx - 24, py - 4, 48, 8);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(cx - 10, py - 16, 20, 12);
+    ctx.fillStyle = state.bias === 'YES' ? '#34d399' : (state.bias === 'NO' ? '#fb7185' : '#22d3ee');
+    ctx.fillRect(cx - 8, py - 14, 16, 8);
+
+    // Coffee mug + steam
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(cx + 14, py - 9, 5, 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    const steamY = (t * 10 + i * 3) % 8;
+    ctx.fillRect(cx + 16, py - 12 - steamY, 2, 2);
+
+    // Pixel name
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(a.name, cx, h - 8);
+  });
+
+  // Speech bubbles
+  state.bubbles.forEach(b => {
+    const cx = spacing * (b.idx + 0.5);
+    ctx.font = 'bold 9px monospace';
+    const tw = ctx.measureText(b.text).width + 12;
+    ctx.fillStyle = 'rgba(15,23,42,0.92)';
+    ctx.strokeStyle = '#67e8f9';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(cx - tw / 2, 20, tw, 17, 5);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.text, cx, 32);
+  });
+
+  // Confetti
+  state.confetti.forEach(cf => {
+    ctx.fillStyle = cf.c;
+    ctx.fillRect(cf.x * w, cf.y * h, 4, 4);
+  });
+  ctx.textAlign = 'left';
+}
+
+function drawConcept3(ctx, w, h, t) {
+  ctx.fillStyle = '#070b14';
+  ctx.fillRect(0, 0, w, h);
+
+  const spacing = w / 5;
+  const railY = h * 0.52;
+
+  // Glowing fiber-optic pipeline rail
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(spacing * 0.5, railY);
+  ctx.lineTo(spacing * 4.5, railY);
+  ctx.stroke();
+
+  // Continuous ambient data pulse traveling along rail
+  const pulseX = spacing * 0.5 + ((t * 120) % (spacing * 4));
+  const pGrad = ctx.createLinearGradient(pulseX - 35, railY, pulseX + 10, railY);
+  pGrad.addColorStop(0, 'transparent');
+  pGrad.addColorStop(1, state.chop ? '#fbbf24' : '#22d3ee');
+  ctx.strokeStyle = pGrad;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(Math.max(spacing * 0.5, pulseX - 35), railY);
+  ctx.lineTo(pulseX, railY);
+  ctx.stroke();
+
+  // Isometric glass nodes for each pipeline stage
+  AGENTS.forEach((a, i) => {
+    const cx = spacing * (i + 0.5);
+    const active = (i === 3 && state.bias !== 'NEUTRAL') || (i === 2 && state.chop);
+
+    // Glass pill card
+    ctx.fillStyle = active ? 'rgba(30,41,59,0.92)' : 'rgba(15,23,42,0.85)';
+    ctx.strokeStyle = active ? a.color : 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = active ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.roundRect(cx - 56, h * 0.22, 112, 58, 12);
+    ctx.fill(); ctx.stroke();
+
+    // Status LED dot
+    ctx.fillStyle = a.color;
+    ctx.beginPath();
+    ctx.arc(cx - 42, h * 0.36, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Agent + Role
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 10.5px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(a.name, cx - 33, h * 0.39);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '9px monospace';
+    ctx.fillText(a.role, cx - 44, h * 0.56);
+
+    // Mini live metric bar inside node
+    const barW = 84;
+    const fillPct = 0.45 + 0.35 * Math.sin(t * 2 + i * 1.4);
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillRect(cx - 44, h * 0.63, barW, 5);
+    ctx.fillStyle = a.color;
+    ctx.fillRect(cx - 44, h * 0.63, barW * fillPct, 5);
+  });
+
+  // Order packets / Shield block
+  state.packets.forEach(pk => {
+    const startX = spacing * 3.5;
+    const endX = pk.blocked ? spacing * 4.0 : spacing * 4.5;
+    const x = startX + (endX - startX) * Math.min(1, pk.p);
+    ctx.fillStyle = pk.color;
+    ctx.beginPath(); ctx.arc(x, railY, 5, 0, Math.PI * 2); ctx.fill();
+    if (pk.blocked && pk.p > 0.7) {
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(spacing * 4.02, railY - 14); ctx.lineTo(spacing * 4.02, railY + 14); ctx.stroke();
+    }
+  });
+}
+
+let lastTs = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTs) / 1000);
+  lastTs = now;
+  const t = now / 1000;
+
+  // Update packets, bubbles, confetti
+  state.packets.forEach(pk => pk.p += dt * 1.15);
+  state.packets = state.packets.filter(pk => pk.p < 1.35);
+
+  state.bubbles.forEach(b => b.ttl -= dt);
+  state.bubbles = state.bubbles.filter(b => b.ttl > 0);
+
+  state.confetti.forEach(cf => { cf.x += cf.vx * dt; cf.y += cf.vy * dt; cf.life -= dt * 0.6; });
+  state.confetti = state.confetti.filter(cf => cf.life > 0 && cf.y < 1.2);
+
+  drawConcept1(s1.ctx, s1.c.clientWidth, s1.c.clientHeight, t);
+  drawConcept2(s2.ctx, s2.c.clientWidth, s2.c.clientHeight, t);
+  drawConcept3(s3.ctx, s3.c.clientWidth, s3.c.clientHeight, t);
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

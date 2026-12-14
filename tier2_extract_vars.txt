@@ -1,0 +1,35 @@
+2901: 
+2902: 
+2903: 
+2904:     ema9_val = safe_float(inds.get("ema_9") or rf.get("ema_9"), s_val)
+2905: 
+2906:     ema21_val = safe_float(inds.get("ema_21") or rf.get("ema_21"), s_val)
+2907:     adx_val = safe_float(inds.get("adx") or rf.get("adx"), 20.0)
+2908:     bb_slope_val = safe_float(
+2909:         inds.get("bb_b_slope")
+2910:         if inds.get("bb_b_slope") is not None
+2911:         else (inds.get("bb_slope") if inds.get("bb_slope") is not None else rf.get("bb_b_slope")),
+2912:         0.0,
+2913:     )
+2914: 
+2915: 
+2916: 
+2917:     ob_imb = safe_float(
+2918: 
+2919:         rf.get("orderbook_imbalance")
+2920: 
+2921:         or inds.get("orderbook_imbalance")
+2922: 
+2923:         or (d.get("spot_orderbook_microstructure_l2") or {}).get("depth_imbalance_top5")
+2924: 
+2925:         or ((d.get("external_spot_orderbook_walls") or {}).get("orderbook_imbalance_pct", 0.0) / 100.0 if isinstance(d.get("external_spot_orderbook_walls"), dict) else 0.0),
+2926: 
+2927:         0.0,
+2928: 
+2929:     )
+2930: 
+2931:     if abs(ob_imb) > 1.0:
+2932: 
+2933:         ob_imb = ob_imb / 100.0
+2934: 
+2935: 

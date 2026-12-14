@@ -1,46 +1,48 @@
-# BRIEFING — 2026-10-07T22:53:10Z
+# BRIEFING — 2026-11-10T04:23:00Z
 
 ## Mission
-Investigate static/app.js and related frontend JS/DOM regarding tab switching (Financial vs Sports), settings drawer interactions, API calls for settings persistence, performance/stuttering issues, and universe display handling (especially "BOTH"), producing a detailed survey report and handoff.
+Survey and audit the frontend dashboard integration (`static/saas_dashboard.html`, scripts/styles) and test suite infrastructure (`tests/`), providing a comprehensive feature inventory, bug/edge-case catalog, test coverage gap analysis, and evaluation metrics for sports universe integration.
 
 ## 🔒 My Identity
 - Archetype: explorer
-- Roles: survey, read-only investigation, synthesis
-- Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3
-- Original parent: 269a1b7a-33d9-4136-b7da-906e573af819
-- Milestone: Survey Phase
+- Roles: Read-only investigation, synthesize findings, produce structured reports
+- Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3\
+- Original parent: 521aabac-803b-4420-8e45-1638eb7de631
+- Milestone: Sports Universe Frontend & Test Suite Survey
 
 ## 🔒 Key Constraints
-- Read-only investigation — do NOT implement
-- Do NOT modify any code files in the project
+- Read-only investigation — do NOT implement or modify source code or tests
 - Write only to .agents/teamwork/explorer_survey_3/
-- Provide exact file paths, line numbers, root causes, and risks
+- Output files: analysis.md, handoff.md, progress.md, BRIEFING.md, DISPATCH.md
+- Quote exact file paths, line numbers, and snippets for all observations
 
 ## Current Parent
-- Conversation ID: 269a1b7a-33d9-4136-b7da-906e573af819
-- Updated: 2026-10-07T22:53:10Z
+- Conversation ID: 521aabac-803b-4420-8e45-1638eb7de631
+- Updated: 2026-11-10T04:17:45Z
 
 ## Investigation State
 - **Explored paths**:
-  - `static/app.js` and `static/js/app.js`
-  - `static/saas_dashboard.html`
-  - `backend/auth/routes.py` (`/dashboard_stats`, `/api/auth/user/config`)
-  - `backend/database/models.py`
-  - `tests/test_frontend_contracts.py`, `tests/test_r2_r5_multi_universe_and_timestamps.py`, `tests/test_r3_r4_ui_and_rate_limits.py`
+  - `static/saas_dashboard.html` (lines 1 to 41376, focused on gameboard, ladder, modals, swap flows)
+  - `static/js/sports-open-bar.js`, `static/js/sports-settings-panels.js`, `static/js/sports-trade-details.js`
+  - `static/css/mobile-polish.css`, `static/css/glass-theme.css`, `static/css/dashboard.css`
+  - `backend/routes/engine_sports.py` (lines 4700-4860: `/candidates`, `/swap_leg`)
+  - `backend/sports_engine/gemini_sports_arbiter.py` (dual key rotation pool, in-memory quota tracking)
+  - `tests/` directory (150 test files, 46 sports-relevant, 23 core sports test files with 289 test methods)
 - **Key findings**:
-  - `static/js/app.js` is the authoritative script referenced in `saas_dashboard.html` and contract tests; `static/app.js` is a stale root artifact.
-  - Tab switch lag/stutter is caused by `showChartLoader()` overlay, blanking HUD counters (`$--,---`, `--%`), uncached `loadSportsEvents` fetch with DOM wipe, and missing canvas resize.
-  - Universe "BOTH" bug: Line 237894 in `saas_dashboard.html` (`window.lastDashboardStats.trading_universe = universe;`) mutates user's saved auto-trading universe on every tab switch, wiping "BOTH".
-  - Dedicated drawers blueprint created: `financialSettingsDrawer` and `sportsSettingsDrawer` with shared Auto-Trading Universe control ("BOTH") synchronized via `setAutoTradingUniverse`.
-  - All 70+ controls inventoried across Financial, Sports, and Common categories.
-- **Unexplored areas**: None within assigned scope (all 6 dispatch tasks fully surveyed).
+  - Leg candidate swap modal integration failure: `/candidates` and `/swap_leg` calls omit API_BASE_URL, auth headers, and user_id, causing 401 Session Expired.
+  - Quota tracking vulnerability: Dual Gemini key tracker is in-memory only (wiped on restart) and lacks multi-key 429 failover.
+  - Test suite failure: 4 tests currently fail in `tests/test_sports_ladder_ui_sync.py` due to DOM mismatches and unawaited coroutines in test client.
+  - Major coverage gap: Rollover 90, Alternate Leg Swap, and Dual Key Rotation completely lack automated tests.
+- **Unexplored areas**: None within assigned survey scope.
 
 ## Key Decisions Made
-- Authored comprehensive `survey_report.md` detailing root causes, control mappings, and implementation blueprints.
-- Delivered 5-component `handoff.md` and updated `progress.md`.
+- Executed strict read-only audit without modifying production source code or test files.
+- Documented exact file paths, line numbers, and proposed code diffs for remediation team.
+- Formulated institutional evaluation metrics for `sports_universe_grade_report.md`.
 
 ## Artifact Index
-- `survey_report.md` — In-depth architectural findings, root causes, and fix specifications
-- `handoff.md` — 5-component handoff report
-- `progress.md` — Heartbeat log
-- `DISPATCH.md` — Record of task assignments
+- DISPATCH.md — record of initial dispatch and safety timer messages
+- progress.md — liveness heartbeat
+- BRIEFING.md — persistent situational awareness
+- analysis.md — comprehensive, detailed survey & audit report
+- handoff.md — self-contained 5-component handoff report

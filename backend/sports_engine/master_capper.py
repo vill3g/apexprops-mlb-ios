@@ -20,11 +20,15 @@ from backend.sports_engine.situational import SituationalEngine
 logger = logging.getLogger(__name__)
 
 
-# Kalshi binary options transaction fee formula: 7% of p * (1 - p)
+# Kalshi binary options taker fee formula: ceil(0.07 * P * (1 - P) to nearest cent)
 def calculate_kalshi_taker_fee(price_dollars: float) -> float:
-    """Computes Kalshi taker fee per contract in dollars: 0.07 * P * (1 - P)."""
-    p = max(0.01, min(0.99, float(price_dollars)))
-    return round(0.07 * p * (1.0 - p), 4)
+    """Computes Kalshi per-contract taker fee in dollars, rounded up to the nearest cent."""
+    p_raw = float(price_dollars)
+    if p_raw <= 0.0 or p_raw >= 1.0:
+        return 0.0
+    p = max(0.01, min(0.99, p_raw))
+    raw_cents = 0.07 * p * (1.0 - p) * 100.0
+    return round(math.ceil(max(0.0, raw_cents - 1e-9)) / 100.0, 2)
 
 
 class MasterSportsCapper:

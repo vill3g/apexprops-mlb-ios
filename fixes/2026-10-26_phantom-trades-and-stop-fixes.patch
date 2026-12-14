@@ -1,0 +1,497 @@
+diff --git a/backend/auth/routes.py b/backend/auth/routes.py
+index 41da1c9..df73e1f 100644
+--- a/backend/auth/routes.py
++++ b/backend/auth/routes.py
+@@ -476,14 +476,36 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
+                         r_epoch = dateutil.parser.isoparse(r_ts).timestamp()
+                     except Exception:
+                         r_epoch = 0.0
++                r_settled = 0.0
++                try:
++                    _sv = r_meta.get("settled_at")
++                    if isinstance(_sv, (int, float)):
++                        r_settled = float(_sv)
++                    elif isinstance(_sv, str) and _sv:
++                        r_settled = dateutil.parser.isoparse(_sv).timestamp()
++                except Exception:
++                    r_settled = 0.0
+                 db_trades_list.append({
+                     "id": r_id, "ticker": r_tk, "count": r_cnt, "entry_price": r_ep,
+-                    "status": r_stat, "epoch": r_epoch, "raw_json": r_raw
++                    "status": r_stat, "epoch": r_epoch, "raw_json": r_raw,
++                    "side": str(r_meta.get("side") or "").upper(),
++                    "exit_reason": str(r_meta.get("exit_reason") or "").upper(),
++                    "settled_epoch": r_settled,
+                 })
+         finally:
+             conn.close()
+ 
+         # Pre-index SELL fills by ticker so we can compute realized PnL on closed BUY orders
++        # Keyed by (ticker, side): a sell of NO must never price the exit of a YES position.
++        def _order_side(o_):
++            ov = str(o_.get("outcome_side") or "").upper()
++            return ov if ov in ("YES", "NO") else str(o_.get("side") or "yes").upper()
++
++        def _order_price(o_, side_):
++            if side_ == "NO":
++                return float(o_.get("no_price_dollars") or 0.0) or (1.0 - float(o_.get("yes_price_dollars") or 0.5))
++            return float(o_.get("yes_price_dollars") or 0.0) or (1.0 - float(o_.get("no_price_dollars") or 0.5))
++
+         sell_fills_by_tk = {}
+         for o in orders:
+             st = str(o.get("status") or "").lower()
+@@ -493,12 +515,17 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
+             if act_check == "SELL":
+                 tk_s = o.get("ticker") or ""
+                 c_s = float(o.get("fill_count_fp") or o.get("initial_count_fp") or 0.0)
+-                p_s = float(o.get("yes_price_dollars") or o.get("no_price_dollars") or 0.0)
++                sd_s = _order_side(o)
++                p_s = _order_price(o, sd_s)
+                 if tk_s and c_s > 0:
+-                    sell_fills_by_tk.setdefault(tk_s, []).append((c_s, p_s))
++                    sell_fills_by_tk.setdefault((tk_s, sd_s), []).append((c_s, p_s))
+ 
+-        def _avg_sell_price(tk_lookup: str):
+-            fills = sell_fills_by_tk.get(tk_lookup) or []
++        def _avg_sell_price(tk_lookup: str, side_lookup: str = ""):
++            side_lookup = str(side_lookup or "").upper()
++            if side_lookup in ("YES", "NO"):
++                fills = sell_fills_by_tk.get((tk_lookup, side_lookup)) or []
++            else:
++                fills = [f for (k_tk, _k_sd), fl in sell_fills_by_tk.items() if k_tk == tk_lookup for f in fl]
+             if not fills:
+                 return None
+             tot_c = sum(f[0] for f in fills)
+@@ -506,6 +533,12 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
+                 return None
+             return round(sum(f[0] * f[1] for f in fills) / tot_c, 4)
+ 
++        try:
++            from backend.database import order_intents as _oi
++            exit_ids = _oi.exit_order_ids()
++        except Exception:
++            exit_ids = set()
++
+         for o in orders:
+             oid = o.get("order_id")
+             cid = o.get("client_order_id")
+@@ -518,6 +551,13 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
+             if act == "SELL":
+                 continue
+ 
++            # Bot exit orders (stop-loss / take-profit / manual close) are reduce-only and close a
++            # position; a NO exit is a bid on the YES book, so Kalshi reports it as a YES BUY.
++            # They must never become a new "Kalshi Manual Trade" row.
++            if o.get("reduce_only") or (cid and cid in exit_ids) or (oid and oid in exit_ids):
++                db_ids.add(oid)
++                continue
++
+             # Determine order timestamp in epoch seconds
+             o_created = o.get("created_time") or ""
+             o_epoch = 0.0
+@@ -551,7 +591,12 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
+                 if tk and tk not in open_pos_map:
+                     row_info = db_rows.get(matched_trade_id) or {}
+                     upd_fields = {"status": "CLOSED"}
+-                    sell_p = _avg_sell_price(tk)
++                    _m_side = ""
++                    try:
++                        _m_side = str(json.loads(row_info.get("raw_json") or "{}").get("side") or "").upper()
++                    except Exception:
++                        _m_side = ""
++                    sell_p = _avg_sell_price(tk, _m_side)
+                     if sell_p is not None and row_info.get("entry_price") is not None:
+                         ep = float(row_info["entry_price"])
+                         cnt = float(row_info.get("count") or 1.0)
+@@ -577,9 +622,26 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
+             if count_raw <= 0.0:
+                 continue
+             count_val = int(count_raw) if count_raw.is_integer() else round(count_raw, 2)
+-            price = float(o.get("yes_price_dollars") or o.get("no_price_dollars") or 0.5)
++            price = _order_price(o, side) or 0.5
+             created = o.get("created_time") or ""
+ 
++            # Fallback for exit orders sent before the exit registry existed (or by a path that
++            # doesn't register): a BUY of the opposite side on the same market, within 60 seconds
++            # of one of our own trades being closed by a stop / take-profit / close, is that exit.
++            _is_bot_exit = False
++            if o_epoch > 0:
++                for db_t in db_trades_list:
++                    if (db_t["ticker"] == tk and db_t["side"] in ("YES", "NO") and db_t["side"] != side
++                            and str(db_t["status"] or "").upper() == "CLOSED"
++                            and any(k in db_t["exit_reason"] for k in ("STOP", "PROFIT", "TRAILING", "CLOSE"))
++                            and db_t["settled_epoch"] > 0 and abs(o_epoch - db_t["settled_epoch"]) <= 60.0
++                            and abs(float(db_t["count"] or 0) - float(count_val)) < 0.01):
++                        _is_bot_exit = True
++                        break
++            if _is_bot_exit:
++                db_ids.add(oid)
++                continue
++
+             is_open = (tk in open_pos_map) and (act == "BUY")
+             trade_status = "OPEN" if is_open else "CLOSED"
+ 
+@@ -625,7 +687,7 @@ def _reconcile_kalshi_orders_for_user(user_id: int, current_user: dict):
+                 if legs_count >= 2:
+                     trade_meta["legs_count"] = legs_count
+ 
+-            sell_p = None if is_open else _avg_sell_price(tk)
++            sell_p = None if is_open else _avg_sell_price(tk, side)
+             exit_val = None if is_open else (sell_p if sell_p is not None else price)
+             pnl_val = 0.0 if (is_open or exit_val is None) else round((exit_val - price) * float(count_val), 2)
+ 
+diff --git a/backend/btc/kalshi_trader.py b/backend/btc/kalshi_trader.py
+index 149b787..d4ca171 100644
+--- a/backend/btc/kalshi_trader.py
++++ b/backend/btc/kalshi_trader.py
+@@ -877,9 +877,14 @@ class KalshiTrader:
+         count: float,
+         dry_run: bool = True,
+         estimated_exit_price: Optional[float] = None,
++        slippage_cushion: float = 0.03,
+     ) -> Dict[str, Any]:
+         """Exit an existing YES/NO position at its current executable bid.
+ 
++        ``slippage_cushion`` is how far past the bid the IOC limit may cross (live only).
++        Stop-loss callers widen it on repeated no-fill attempts so a falling, thin book
++        can't keep the position open all the way to a $0 settlement.
++
+         Event-market V2 orders are quoted on the YES price scale.  Reducing a
+         YES position means submitting an ask at the YES bid; reducing a NO
+         position means submitting a bid at ``1 - no_bid``.  ``reduce_only``
+@@ -997,12 +1002,24 @@ class KalshiTrader:
+         # To sell YES: submit an ask at YES bid (with 0.02 slippage cushion to cross book immediately)
+         # To sell NO: submit a bid on YES at 1 - no_bid (with 0.02 slippage cushion)
+         book_side = "ask" if side == "YES" else "bid"
++        try:
++            cushion = min(0.50, max(0.03, float(slippage_cushion)))
++        except (TypeError, ValueError):
++            cushion = 0.03
+         if side == "YES":
+-            book_price = round(max(0.01, min(0.99, exit_price - 0.03)), 2)
++            book_price = round(max(0.01, min(0.99, exit_price - cushion)), 2)
+         else:
+-            book_price = round(min(0.99, max(0.01, (1.0 - exit_price) + 0.03)), 2)
++            book_price = round(min(0.99, max(0.01, (1.0 - exit_price) + cushion)), 2)
+ 
+         client_order_id = str(uuid.uuid4())
++        # Register as an exit BEFORE sending, so the order reconciler never mistakes it
++        # (a NO exit shows up on Kalshi as a YES buy) for a new manual trade - even if the
++        # response is lost.
++        try:
++            from backend.database import order_intents as _oi
++            _oi.record_exit_order(client_order_id, quote_data.get("ticker", ticker), side)
++        except Exception as _reg_err:
++            logger.warning(f"[KalshiTrader] Could not register exit order {client_order_id}: {_reg_err}")
+         path = "/trade-api/v2/portfolio/events/orders"
+         payload = {
+             "ticker": quote_data["ticker"],
+@@ -1043,8 +1060,14 @@ class KalshiTrader:
+                     if fresh_quote.get("success"):
+                         fresh_exit = float((fresh_quote.get("yes_bid") if side == "YES" else fresh_quote.get("no_bid")) or 0.0)
+                         if 0.01 < fresh_exit < 0.99:
+-                            retry_book_price = max(0.01, min(0.99, fresh_exit - 0.05)) if side == "YES" else min(0.99, max(0.01, (1.0 - fresh_exit) + 0.05))
++                            retry_cushion = max(0.05, cushion)
++                            retry_book_price = max(0.01, min(0.99, fresh_exit - retry_cushion)) if side == "YES" else min(0.99, max(0.01, (1.0 - fresh_exit) + retry_cushion))
+                             retry_cid = str(uuid.uuid4())
++                            try:
++                                from backend.database import order_intents as _oi
++                                _oi.record_exit_order(retry_cid, quote_data.get("ticker", ticker), side)
++                            except Exception as _reg_err:
++                                logger.warning(f"[KalshiTrader] Could not register exit order {retry_cid}: {_reg_err}")
+                             retry_payload = dict(payload)
+                             retry_payload["client_order_id"] = retry_cid
+                             retry_payload["price"] = f"{retry_book_price:.4f}"
+diff --git a/backend/database/order_intents.py b/backend/database/order_intents.py
+index b110281..383f810 100644
+--- a/backend/database/order_intents.py
++++ b/backend/database/order_intents.py
+@@ -172,3 +172,71 @@ def settle_outcome(account_key: str, ticker: str, order_res: dict) -> str:
+         return "ambiguous"
+     release(account_key, ticker)
+     return "released"
++
++
++# ---------------------------------------------------------------------------
++# Exit-order registry (audit fix: phantom "Kalshi Manual Trade" rows)
++#
++# The bot exits a NO position by placing a reduce-only BID on the YES book (and a YES
++# position with an ASK). Kalshi reports the NO exit as a YES *buy*, so the order
++# reconciler in auth/routes.py could not tell it apart from a trade the user placed by
++# hand and inserted it as a brand-new losing "Kalshi Manual Trade". Every exit order's
++# client_order_id is recorded here (in users.db, so the web and worker processes share
++# it) *before* it is sent, and the reconciler skips anything listed.
++# ---------------------------------------------------------------------------
++def _connect_exits() -> sqlite3.Connection:
++    conn = _connect()
++    conn.execute(
++        """CREATE TABLE IF NOT EXISTS exit_orders (
++               client_order_id TEXT PRIMARY KEY,
++               order_id        TEXT,
++               ticker          TEXT,
++               side            TEXT,
++               created_at      REAL NOT NULL
++           )"""
++    )
++    return conn
++
++
++def record_exit_order(client_order_id: str, ticker: str = "", side: str = "",
++                      order_id: Optional[str] = None) -> None:
++    """Remember that this order closes an existing position (never opens one).
++    Fails open: a stop-loss must never be blocked because this bookkeeping failed."""
++    if not client_order_id:
++        return
++    now = time.time()
++    try:
++        conn = _connect_exits()
++        try:
++            with conn:
++                conn.execute(
++                    "INSERT INTO exit_orders (client_order_id, order_id, ticker, side, created_at) "
++                    "VALUES (?, ?, ?, ?, ?) "
++                    "ON CONFLICT(client_order_id) DO UPDATE SET "
++                    "order_id = COALESCE(excluded.order_id, exit_orders.order_id)",
++                    (str(client_order_id), order_id, str(ticker or ""), str(side or "").upper(), now),
++                )
++                conn.execute("DELETE FROM exit_orders WHERE created_at < ?", (now - _RETENTION_SECONDS,))
++        finally:
++            conn.close()
++    except Exception as e:
++        logger.error(f"[OrderIntents] Could not record exit order {client_order_id} on {ticker}: {e}")
++
++
++def exit_order_ids() -> set:
++    """client_order_ids and order_ids of every exit order sent in the retention window."""
++    ids = set()
++    try:
++        conn = _connect_exits()
++        try:
++            for cid, oid in conn.execute("SELECT client_order_id, order_id FROM exit_orders"):
++                if cid:
++                    ids.add(str(cid))
++                if oid:
++                    ids.add(str(oid))
++        finally:
++            conn.close()
++    except Exception as e:
++        logger.error(f"[OrderIntents] Could not read exit orders: {e}")
++    return ids
++
+diff --git a/backend/saas_settler.py b/backend/saas_settler.py
+index 6aace52..c0e526a 100644
+--- a/backend/saas_settler.py
++++ b/backend/saas_settler.py
+@@ -284,6 +284,20 @@ _settle_lock = threading.Lock()
+ # No stop-loss in a trade's first seconds, so the entry spread alone can't trigger it.
+ STOP_LOSS_GRACE_SECONDS = float(os.environ.get("STOP_LOSS_GRACE_SECONDS", "30"))
+ 
++# Audit fix (stops firing late / not at all):
++# A stop that triggered on the cached quote used to be cancelled when the fresh quote
++# showed the bid even 1c above the stop level - in a falling market the next pass then
++# filled 10c+ lower, or the book emptied and the position rode to $0. The fresh quote
++# now confirms the stop if the bid is within this tolerance of the stop level.
++STOP_CONFIRM_TOLERANCE = float(os.environ.get("STOP_CONFIRM_TOLERANCE", "0.03"))
++# How far past the bid a LIVE stop-loss exit may cross, by failed attempt number. The IOC
++# order still fills at the best resting bids; this only stops a thin book from rejecting it
++# pass after pass while the contract decays toward a $0 settlement.
++STOP_EXIT_CUSHIONS = (0.03, 0.08, 0.15, 0.30)
++# Warn (with diagnostics) when a stop level has been breached this many passes in a row
++# without an exit (then every 40 passes), so a silent non-execution is visible in the logs.
++STOP_STUCK_WARN_PASSES = 5
++
+ 
+ def settle_saas_trades(blocking: bool = True) -> bool:
+     """Run one settlement/exit pass. Returns False if skipped because another pass
+@@ -1006,6 +1020,14 @@ def _settle_saas_trades_pass():
+                                     is_bid_wick = (bid_loss_pct >= sl_pct and loss_pct < sl_pct)
+                                     bid_wick_confirmed = (low_bid_count >= 2)
+ 
++                                    if sl_enabled and (low_bid_count == STOP_STUCK_WARN_PASSES or (low_bid_count > STOP_STUCK_WARN_PASSES and low_bid_count % 40 == 0)):
++                                        logger.warning(
++                                            f"[SaaSSettler] STOP_LOSS STUCK for {t.get('id')} ({side.upper()} {ticker}): stop level breached "
++                                            f"{low_bid_count} passes in a row without an exit. bid ${curr_bid:.2f} ask ${curr_ask:.2f} "
++                                            f"entry ${entry:.2f} sl {sl_pct*100:.0f}% mid-loss {loss_pct*100:.1f}% bid-loss {bid_loss_pct*100:.1f}% "
++                                            f"grace={in_grace_period} age={trade_age_seconds:.0f}s close_attempts={int(t.get('sl_close_attempts', 0))}"
++                                        )
++
+                                     if sl_enabled and not in_grace_period and curr_bid >= 0.01:
+                                         if loss_pct >= sl_pct:
+                                             trigger_exit = True
+@@ -1051,7 +1073,11 @@ def _settle_saas_trades_pass():
+                                         f_bid_loss = (entry - f_bid) / entry
+                                         is_f_wick = (f_bid_loss >= sl_pct and f_loss < sl_pct)
+                                         f_wick_confirmed = (low_bid_count >= 2)
+-                                        still = sl_enabled and f_bid >= 0.01 and (f_loss >= sl_pct or (is_f_wick and f_wick_confirmed))
++                                        stop_level = entry * (1.0 - sl_pct)
++                                        # Already triggered on the cached quote: a 1-3c bounce on the fresh quote
++                                        # is not a recovery, so don't cancel the stop for it.
++                                        f_near_stop = f_bid <= stop_level + STOP_CONFIRM_TOLERANCE
++                                        still = sl_enabled and f_bid >= 0.01 and (f_loss >= sl_pct or (is_f_wick and f_wick_confirmed) or f_near_stop)
+                                         reason = f"STOP_LOSS (-{max(f_loss, f_bid_loss)*100:.1f}%)"
+                                     elif reason.startswith("TAKE_PROFIT"):
+                                         f_profit = (f_bid - entry) / entry
+@@ -1061,8 +1087,8 @@ def _settle_saas_trades_pass():
+                                         still = f_bid >= 0.01 and f_bid <= trail_threshold
+                                         reason = f"TRAILING_STOP (+{(f_bid - entry) / entry * 100:.1f}%)"
+                                     if not still:
+-                                        if _is_stop and f_bid_loss < sl_pct and f_loss < sl_pct:
+-                                            # Bid and mid rebounded on fresh quote: reset low bid persistence counter
++                                        if _is_stop and f_bid_loss < sl_pct and f_loss < sl_pct and f_bid > entry * (1.0 - sl_pct) + STOP_CONFIRM_TOLERANCE:
++                                            # Bid and mid clearly rebounded on fresh quote: reset low bid persistence counter
+                                             t["sl_low_bid_count"] = 0
+                                             modified = True
+                                         _log_exit_skip(t.get("id"), f"{_kind}: not confirmed by fresh quote ({side.upper()} bid {f_bid:.2f}, ask {f_ask:.2f}, entry {entry:.2f}); holding", logging.INFO)
+@@ -1075,9 +1101,16 @@ def _settle_saas_trades_pass():
+                                             _log_exit_skip(t.get("id"), f"{_kind}: user {user.get('username')} has no Kalshi session to exit LIVE trade")
+                                             continue
+                                     
+-                                        c_res = _live_kt.close_position(ticker=ticker, purchased_side=side, count=count, dry_run=False)
++                                        _attempts = int(t.get("sl_close_attempts", 0) or 0) if _is_stop else 0
++                                        _cushion = STOP_EXIT_CUSHIONS[min(_attempts, len(STOP_EXIT_CUSHIONS) - 1)]
++                                        c_res = _live_kt.close_position(ticker=ticker, purchased_side=side, count=count, dry_run=False,
++                                                                        slippage_cushion=_cushion)
+                                         if not c_res.get("success"):
+-                                            logger.error(f"[SaaSSettler] LIVE close failed for user {user.get('username')} on {ticker}: {c_res.get('error')}. Position remains OPEN on Kalshi!")
++                                            if _is_stop:
++                                                t["sl_close_attempts"] = _attempts + 1
++                                                modified = True
++                                            logger.error(f"[SaaSSettler] LIVE close failed for user {user.get('username')} on {ticker} "
++                                                         f"(attempt {_attempts + 1}, cushion ${_cushion:.2f}): {c_res.get('error')}. Position remains OPEN on Kalshi!")
+                                             continue
+                                     
+                                         exit_price = float(c_res.get("exit_price", curr_bid))
+diff --git a/scripts/remove_phantom_exit_trades.py b/scripts/remove_phantom_exit_trades.py
+new file mode 100644
+index 0000000..5b3eb28
+--- /dev/null
++++ b/scripts/remove_phantom_exit_trades.py
+@@ -0,0 +1,128 @@
++"""
++Remove phantom "Kalshi Manual Trade" rows created by the old order reconciler.
++
++When the bot closed a NO position (stop-loss / take-profit / close), it placed a
++reduce-only bid on the YES book. Kalshi reports that as a YES *buy*, and the old
++reconciler in backend/auth/routes.py inserted it as a new losing manual trade.
++
++A row is treated as phantom only if ALL of these hold:
++  * trading_style = MANUAL_KALSHI, mode = LIVE
++  * same user and same market as one of the bot's own trades
++  * the opposite side of that bot trade
++  * placed within 60 seconds after that bot trade was closed by a stop / take-profit / close
++
++Usage (from the kalshi-ai-trader folder):
++  .venv\\Scripts\\python.exe scripts\\remove_phantom_exit_trades.py          <- dry run, changes nothing
++  .venv\\Scripts\\python.exe scripts\\remove_phantom_exit_trades.py --apply  <- backs up users.db, then deletes
++"""
++import json
++import os
++import shutil
++import sqlite3
++import sys
++import time
++from datetime import datetime, timedelta, timezone
++
++DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", "data", "users.db")
++ET = timezone(timedelta(hours=-4))
++WINDOW_SECONDS = 60
++
++
++def to_epoch(v):
++    """Timestamps in this table come in several formats (ISO with offset, UTC 'Z',
++    '01:13:01 AM ET' strings, epoch floats)."""
++    if v is None or v == "":
++        return None
++    if isinstance(v, (int, float)):
++        v = float(v)
++        return v / 1000.0 if v > 1e11 else v
++    s = str(v).strip()
++    try:
++        return float(s)
++    except ValueError:
++        pass
++    s = s.replace(" ET", "").replace("Z", "+00:00")
++    for fmt in (None, "%Y-%m-%d %I:%M:%S %p", "%Y-%m-%d %H:%M:%S"):
++        try:
++            d = datetime.fromisoformat(s) if fmt is None else datetime.strptime(s, fmt)
++            if d.tzinfo is None:
++                d = d.replace(tzinfo=ET)
++            return d.timestamp()
++        except ValueError:
++            continue
++    return None
++
++
++def find_phantoms(conn):
++    conn.row_factory = sqlite3.Row
++    rows = [dict(r) for r in conn.execute(
++        "SELECT id, user_id, ticker, side, entry_price, exit_price, count, pnl, exit_reason, "
++        "trading_style, mode, timestamp, settled_at, raw_json FROM trades WHERE mode = 'LIVE'")]
++    exits = []
++    for r in rows:
++        er = str(r["exit_reason"] or "").upper()
++        if r["trading_style"] == "MANUAL_KALSHI":
++            continue
++        if not any(k in er for k in ("STOP", "PROFIT", "TRAILING", "CLOSE")):
++            continue
++        se = to_epoch(r["settled_at"])
++        if se:
++            exits.append((r, se))
++    phantoms = []
++    for m in rows:
++        if m["trading_style"] != "MANUAL_KALSHI":
++            continue
++        created = to_epoch(m["timestamp"])
++        if created is None:
++            try:
++                created = to_epoch(json.loads(m["raw_json"] or "{}").get("created_at"))
++            except Exception:
++                created = None
++        if created is None:
++            continue
++        for b, se in exits:
++            if (b["user_id"] == m["user_id"] and b["ticker"] == m["ticker"]
++                    and str(b["side"]).upper() != str(m["side"]).upper()
++                    and 0 <= created - se <= WINDOW_SECONDS
++                    and abs(float(b["count"] or 0) - float(m["count"] or 0)) < 0.01):
++                phantoms.append((m, b, created - se))
++                break
++    return phantoms
++
++
++def main():
++    apply = "--apply" in sys.argv
++    db_path = os.path.abspath(DB_PATH)
++    if not os.path.exists(db_path):
++        sys.exit(f"users.db not found at {db_path}")
++    conn = sqlite3.connect(db_path, timeout=30)
++    phantoms = find_phantoms(conn)
++    total = 0.0
++    print(f"{'user':>5}  {'market':<26} {'side':<4} {'entry':>5} {'pnl':>6}  closes bot trade (exit, seconds later)")
++    for m, b, gap in phantoms:
++        total += float(m["pnl"] or 0)
++        print(f"{m['user_id']:>5}  {m['ticker']:<26} {m['side']:<4} {float(m['entry_price'] or 0):>5.2f} "
++              f"{float(m['pnl'] or 0):>6.2f}  {b['id'][:8]} {b['side']} {b['exit_reason']} (+{gap:.0f}s)")
++    print(f"\n{len(phantoms)} phantom rows, total fake P&L {total:+.2f}")
++    if not phantoms:
++        return
++    if not apply:
++        print("\nDry run - nothing changed. Re-run with --apply to delete them (users.db is backed up first).")
++        return
++    backup = f"{db_path}.bak_before_phantom_cleanup_{int(time.time())}"
++    src = sqlite3.connect(db_path, timeout=30)
++    dst = sqlite3.connect(backup)
++    with dst:
++        src.backup(dst)  # consistent copy even while the app is running
++    dst.close()
++    src.close()
++    print(f"Backup written: {backup}")
++    with conn:
++        conn.executemany("DELETE FROM trades WHERE id = ? AND trading_style = 'MANUAL_KALSHI'",
++                         [(m["id"],) for m, _, _ in phantoms])
++    print(f"Deleted {len(phantoms)} rows.")
++    conn.close()
++
++
++if __name__ == "__main__":
++    main()

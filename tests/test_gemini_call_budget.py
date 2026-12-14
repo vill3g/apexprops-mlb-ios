@@ -43,3 +43,36 @@ def test_pass_mode_still_treats_old_decision_as_stale_after_195s():
 def test_force_mode_expires_decisions_after_max_age():
     decision = {"direction": "NO", "timestamp": time.time() - gate.MAX_DECISION_AGE_SEC - 1}
     assert gate._is_cached_decision_valid(decision, 400.0, False) is False
+
+
+def test_fallback_model_valid_across_prefetch_to_execution_window():
+    """Prefetch at T+35s evaluates at T+65s (age 30s). Fallback model must not expire in 25s."""
+    decision_lite = {
+        "direction": "YES",
+        "confidence": 72.0,
+        "model": "gemini-3.5-flash-lite",
+        "timestamp": time.time() - 30.0,
+    }
+    assert gate._is_cached_decision_valid(decision_lite, 65.0, True) is True
+
+
+def test_fallback_claude_model_retained_in_force_mode_late_window():
+    """Claude fallback decision must be reusable at T+400s in force mode without extra API calls."""
+    decision_claude = {
+        "direction": "NO",
+        "confidence": 68.0,
+        "model": "claude-sonnet-5-5 (Lead)",
+        "timestamp": time.time() - 350.0,
+    }
+    assert gate._is_cached_decision_valid(decision_claude, 400.0, False) is True
+
+
+def test_fallback_model_expires_after_195s_in_pass_mode():
+    """In pass mode, fallback model expires after 195.0s."""
+    decision_lite_old = {
+        "direction": "YES",
+        "confidence": 72.0,
+        "model": "gemini-flash-lite",
+        "timestamp": time.time() - 200.0,
+    }
+    assert gate._is_cached_decision_valid(decision_lite_old, 100.0, True) is False

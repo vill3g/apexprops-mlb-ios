@@ -27,20 +27,29 @@ def _get_guest_id(request: Request) -> Optional[str]:
 def _is_local_client(request) -> bool:
     headers = getattr(request, "headers", None)
     if headers:
-        # Reject requests arriving through reverse proxies (e.g., ngrok) to close localhost bypass
+        # Strictly reject requests arriving through reverse proxies or tunnels (Cloudflare, ngrok, etc.)
+        # so external internet traffic can NEVER bypass authentication to claim owner access.
+        proxy_headers = (
+            "x-forwarded-for",
+            "cf-connecting-ip",
+            "cf-ray",
+            "x-real-ip",
+            "x-forwarded-proto",
+            "x-forwarded-host",
+            "cf-visitor",
+        )
         try:
             for k in headers:
-                if str(k).strip().lower() == "x-forwarded-for":
+                if str(k).strip().lower() in proxy_headers:
                     return False
         except (TypeError, Exception):
             pass
         try:
             if hasattr(headers, "get"):
-                val = headers.get("x-forwarded-for")
-                if val is None:
-                    val = headers.get("X-Forwarded-For")
-                if isinstance(val, (str, bytes)):
-                    return False
+                for ph in proxy_headers:
+                    val = headers.get(ph)
+                    if isinstance(val, (str, bytes)) and val:
+                        return False
         except Exception:
             pass
     client = getattr(request, "client", None)
@@ -83,6 +92,8 @@ def require_auth(
                 user = get_user_by_id(payload.get("user_id"))
                 if user and not user.get("is_active", 1):
                     raise HTTPException(status_code=403, detail="This account has been disabled.")
+                if not user and payload.get("user_id") is not None:
+                    raise HTTPException(status_code=401, detail="Account no longer exists.")
                 if user:
                     request.state.user_id = payload.get("user_id")
                     if is_owner_account(user) or user.get("role") == "admin":
@@ -93,11 +104,13 @@ def require_auth(
         except Exception as e:
             logger.warning(f"Failed to decode SaaS JWT: {e}")
 
+    # Guest links (?guest=<token>) are validated by GuestMiddleware; they only
+    # ever reach isolated PAPER guest executors and must never be promoted to owner on LAN/loopback.
+    if getattr(request.state, "guest_id", None):
+        return
     if is_owner_request(request, x_api_token):
         request.state.is_owner = True
         return
-    # Guest links (?guest=<token>) are validated by GuestMiddleware; they only
-    # ever reach isolated PAPER guest executors.
     if _get_guest_id(request):
         return
     raise HTTPException(status_code=401, detail="Login required.")
@@ -116,10 +129,27 @@ def _user_is_admin(user_id) -> bool:
 
 
 def caller_has_owner_access(request: Request) -> bool:
-    """True for the owner (local/LAN/master token) or a logged-in admin account."""
+    """True for the owner (local/LAN/master token without a guest or non-owner user session)
+    or a logged-in admin account."""
+    if getattr(request.state, "guest_id", None):
+        return False
+    uid = getattr(request.state, "user_id", None)
+    if uid is not None:
+        return bool(getattr(request.state, "is_owner", False)) or _user_is_admin(uid)
     if getattr(request.state, "is_owner", False) or is_owner_request(request):
         return True
-    return _user_is_admin(getattr(request.state, "user_id", None))
+    return False
+
+
+def is_strict_owner(request: Request) -> bool:
+    """True only for the owner (local/LAN/master token without a non-owner user or guest session)
+    or an authenticated owner/admin user."""
+    if getattr(request.state, "guest_id", None):
+        return False
+    uid = getattr(request.state, "user_id", None)
+    if uid is not None:
+        return bool(getattr(request.state, "is_owner", False)) or _user_is_admin(uid)
+    return bool(getattr(request.state, "is_owner", False)) or is_owner_request(request)
 
 
 def require_owner(request: Request):
@@ -127,19 +157,31 @@ def require_owner(request: Request):
     Must be listed after require_auth so request.state is populated."""
     if _get_guest_id(request):
         raise HTTPException(status_code=403, detail="This operation is not available in guest mode.")
-    if caller_has_owner_access(request):
+    if is_strict_owner(request):
         return
     raise HTTPException(status_code=403, detail="Owner access required")
 
 
 def require_bot_control(request: Request):
     """For /api/engine/* endpoints that act on the main (owner) bot when the
-    caller is not a guest. Guests are routed to their own PAPER executor by the
-    endpoint itself; everyone else needs owner/admin access. Must follow
-    require_auth in the dependency list."""
+    caller is not a guest. Guests and regular SaaS users are routed to their own
+    isolated executor by crypto endpoints; global Forex pairs are strictly owner-only.
+    Must follow require_auth in the dependency list."""
+    asset_param = str((getattr(request, "path_params", None) or {}).get("asset", "")).upper().strip()
+    if asset_param:
+        try:
+            from backend.forex.fetcher import ACTIVE_PAIRS
+            if asset_param in ACTIVE_PAIRS:
+                if not is_strict_owner(request):
+                    raise HTTPException(status_code=403, detail="Forex trading controls are restricted to the account owner.")
+                return
+        except HTTPException:
+            raise
+        except Exception:
+            pass
     if _get_guest_id(request):
         return
-    if caller_has_owner_access(request):
+    if is_strict_owner(request):
         return
     if getattr(request.state, "user_id", None):
         return

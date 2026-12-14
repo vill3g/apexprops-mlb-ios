@@ -1,0 +1,462 @@
+{
+  "updated": 1795855666.4458983,
+  "results": {
+    "AUTO|BLEND": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4547,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 81.75,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,650.56 (4.7x depth ratio)",
+        "Lower Bollinger Absorption: Long lower wick hammer (39% of range)",
+        "Oversold Spring: RSI at 35.7 reclaimed off band floor",
+        "\ud83d\udcc8 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "BTC|AUTO|BLEND": {
+      "ts": 1795855663.5404274,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26NOV280400-00",
+      "strike": 59549.96,
+      "sec_left": 696.1638784408569,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.5836,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 64.22,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $59,495.66 (9.9x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -91%, Skew: -67%)",
+        "Lower Bollinger Absorption: Long lower wick hammer (44% of range)",
+        "Oversold Spring: RSI at 36.7 reclaimed off band floor",
+        "\u26a0\ufe0f Microstructure Warning: Institutional asks absorbing buyers. Trimming probability."
+      ],
+      "chart": {
+        "open": 59543.85,
+        "close": 59494.05,
+        "ema9": 59626.46157151452,
+        "ema21": 59713.44141469459,
+        "flow": -0.263
+      }
+    },
+    "GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.8036,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 81.75,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,650.56 (4.7x depth ratio)",
+        "Lower Bollinger Absorption: Long lower wick hammer (39% of range)",
+        "Oversold Spring: RSI at 35.7 reclaimed off band floor",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID YES (ABOVE TARGET) (80.4%), blended confidence 78.0%",
+        "\ud83d\udcc8 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "BTC|GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1795855663.5404274,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26NOV280400-00",
+      "strike": 59549.96,
+      "sec_left": 696.1638784408569,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4602,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 78.0,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $59,495.66 (9.9x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -91%, Skew: -67%)",
+        "Lower Bollinger Absorption: Long lower wick hammer (44% of range)",
+        "Oversold Spring: RSI at 36.7 reclaimed off band floor"
+      ],
+      "chart": {
+        "open": 59543.85,
+        "close": 59494.05,
+        "ema9": 59626.46157151452,
+        "ema21": 59713.44141469459,
+        "flow": -0.263
+      }
+    },
+    "AUTO|AUTO": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4547,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 81.75,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,650.56 (4.7x depth ratio)",
+        "Lower Bollinger Absorption: Long lower wick hammer (39% of range)",
+        "Oversold Spring: RSI at 35.7 reclaimed off band floor",
+        "\ud83d\udcc8 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "BTC|AUTO|AUTO": {
+      "ts": 1795855663.5404274,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26NOV280400-00",
+      "strike": 59549.96,
+      "sec_left": 696.1638784408569,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.5836,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 64.22,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $59,495.66 (9.9x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -91%, Skew: -67%)",
+        "Lower Bollinger Absorption: Long lower wick hammer (44% of range)",
+        "Oversold Spring: RSI at 36.7 reclaimed off band floor",
+        "\u26a0\ufe0f Microstructure Warning: Institutional asks absorbing buyers. Trimming probability."
+      ],
+      "chart": {
+        "open": 59543.85,
+        "close": 59494.05,
+        "ema9": 59626.46157151452,
+        "ema21": 59713.44141469459,
+        "flow": -0.263
+      }
+    },
+    "AUTO|ML_ENSEMBLE": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "SNIPER",
+      "direction": "NO",
+      "probability_percent": 53,
+      "ml_prob": 0.4547,
+      "conviction_grade": "GRADE B SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 50.78,
+      "pre_gate_grade": "GRADE B SETUP",
+      "catalysts": [
+        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 54.5%",
+        "\ud83d\udcc9 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples). (conflicts with this setup - confidence trimmed)",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+7 edge points)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "BTC|AUTO|ML_ENSEMBLE": {
+      "ts": 1795855663.5404274,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26NOV280400-00",
+      "strike": 59549.96,
+      "sec_left": 696.1638784408569,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.5836,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 58.36,
+      "pre_gate_grade": "GRADE B SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 58.4%"
+      ],
+      "chart": {
+        "open": 59543.85,
+        "close": 59494.05,
+        "ema9": 59626.46157151452,
+        "ema21": 59713.44141469459,
+        "flow": -0.263
+      }
+    },
+    "ETH|AUTO|BLEND": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4547,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 81.75,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,650.56 (4.7x depth ratio)",
+        "Lower Bollinger Absorption: Long lower wick hammer (39% of range)",
+        "Oversold Spring: RSI at 35.7 reclaimed off band floor",
+        "\ud83d\udcc8 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "ETH|AUTO|AUTO": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4547,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 81.75,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,650.56 (4.7x depth ratio)",
+        "Lower Bollinger Absorption: Long lower wick hammer (39% of range)",
+        "Oversold Spring: RSI at 35.7 reclaimed off band floor",
+        "\ud83d\udcc8 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "ETH|GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.8036,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "ABOVE",
+      "pre_gate_prob": 81.75,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83e\uddf1 Microstructure Wall: ASK WALL detected at $1,650.56 (4.7x depth ratio)",
+        "Lower Bollinger Absorption: Long lower wick hammer (39% of range)",
+        "Oversold Spring: RSI at 35.7 reclaimed off band floor",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID YES (ABOVE TARGET) (80.4%), blended confidence 78.0%",
+        "\ud83d\udcc8 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "ETH|AUTO|ML_ENSEMBLE": {
+      "ts": 1795855666.4458983,
+      "asset": "ETH",
+      "ticker": "KXETH15M-26NOV280400-00",
+      "strike": 1651.42,
+      "sec_left": 693.8971514701843,
+      "effective_style": "SNIPER",
+      "direction": "NO",
+      "probability_percent": 53,
+      "ml_prob": 0.4547,
+      "conviction_grade": "GRADE B SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 50.78,
+      "pre_gate_grade": "GRADE B SETUP",
+      "catalysts": [
+        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 54.5%",
+        "\ud83d\udcc9 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (64 samples). (conflicts with this setup - confidence trimmed)",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+7 edge points)."
+      ],
+      "chart": {
+        "open": 1650.99,
+        "close": 1650.24,
+        "ema9": 1653.5171445061876,
+        "ema21": 1656.152724144785,
+        "flow": -0.283
+      }
+    },
+    "SOL|AUTO|BLEND": {
+      "ts": 1795855660.9844825,
+      "asset": "SOL",
+      "ticker": "KXSOL15M-26NOV280400-00",
+      "strike": 71.0037,
+      "sec_left": 699.1864609718323,
+      "effective_style": "MOMENTUM_SURFER",
+      "direction": "NO",
+      "probability_percent": 60,
+      "ml_prob": 0.003,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 60.47,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (99.7%), blended confidence 64.0%",
+        "\ud83d\udcc9 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (51 samples). (conflicts with this setup - confidence trimmed)"
+      ],
+      "chart": {
+        "open": 70.9,
+        "close": 70.89,
+        "ema9": 70.95080149842563,
+        "ema21": 71.0043156407238,
+        "flow": -0.089
+      }
+    },
+    "SOL|AUTO|AUTO": {
+      "ts": 1795855660.9844825,
+      "asset": "SOL",
+      "ticker": "KXSOL15M-26NOV280400-00",
+      "strike": 71.0037,
+      "sec_left": 699.1864609718323,
+      "effective_style": "MOMENTUM_SURFER",
+      "direction": "NO",
+      "probability_percent": 63,
+      "ml_prob": 0.003,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 60.47,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udcca Signal Isolation: 100% Chart Setup active, ignoring ML model.",
+        "\ud83d\udcc9 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (51 samples). (conflicts with this setup - confidence trimmed)",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+4 edge points)."
+      ],
+      "chart": {
+        "open": 70.9,
+        "close": 70.89,
+        "ema9": 70.95080149842563,
+        "ema21": 71.0043156407238,
+        "flow": -0.089
+      }
+    },
+    "SOL|GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1795855660.9844825,
+      "asset": "SOL",
+      "ticker": "KXSOL15M-26NOV280400-00",
+      "strike": 71.0037,
+      "sec_left": 699.1864609718323,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.726,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
+      "catalysts": [
+        "Oversold Flush: Low RSI (33.9) pressing lower BB limit",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (72%) but ML model disagrees (27.4%). The ML Engine has vetoed this trade."
+      ],
+      "chart": {
+        "open": 70.94,
+        "close": 70.89,
+        "ema9": 71.07869934909758,
+        "ema21": 71.24787772094551,
+        "flow": -0.508
+      }
+    },
+    "SOL|AUTO|ML_ENSEMBLE": {
+      "ts": 1795855660.9844825,
+      "asset": "SOL",
+      "ticker": "KXSOL15M-26NOV280400-00",
+      "strike": 71.0037,
+      "sec_left": 699.1864609718323,
+      "effective_style": "MOMENTUM_SURFER",
+      "direction": "NO",
+      "probability_percent": 94,
+      "ml_prob": 0.003,
+      "conviction_grade": "GRADE A+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 94.47,
+      "pre_gate_grade": "GRADE A+ SETUP",
+      "catalysts": [
+        "\ud83e\udde0 Signal Isolation: 100% AI Ensemble active. Raw Prob: 99.7%",
+        "\ud83d\udcc9 Pattern Watch: the 3:00 ET close has resolved YES 59% of the time historically (51 samples). (conflicts with this setup - confidence trimmed)",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+4 edge points)."
+      ],
+      "chart": {
+        "open": 70.9,
+        "close": 70.89,
+        "ema9": 70.95080149842563,
+        "ema21": 71.0043156407238,
+        "flow": -0.089
+      }
+    }
+  }
+}

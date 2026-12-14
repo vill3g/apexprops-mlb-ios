@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sports Ladder — Redesign Drafts</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#06090f;--card:#0c121d;--card2:#101827;--line:rgba(255,255,255,.07);--mut:#7b8597;--txt:#e6ebf2;--cy:#22d3ee;--cy2:#67e8f9;--gr:#34d399;--rd:#fb7185;--am:#fbbf24;--acc:var(--cy);--acc2:var(--cy2);--accbg:rgba(34,211,238,.12);--accbd:rgba(34,211,238,.35)}
+body{background:#030509;color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;padding:16px 10px 60px}
+.mono{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+.tn{font-variant-numeric:tabular-nums}
+h1.pg{font-size:18px;font-weight:900;text-align:center}
+.pgsub{font-size:12px;color:var(--mut);text-align:center;margin:4px auto 14px;max-width:560px;line-height:1.45}
+.picker{display:flex;gap:6px;justify-content:center;margin-bottom:16px;flex-wrap:wrap}
+.picker button{background:#0d1320;border:1px solid var(--line);color:#9aa4b5;font-weight:800;font-size:12px;padding:8px 14px;border-radius:999px;cursor:pointer}
+.picker button.on{background:rgba(34,211,238,.14);color:var(--cy2);border-color:rgba(34,211,238,.4)}
+.grid{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;align-items:flex-start}
+.col{width:400px;max-width:100%}
+.col-h{display:flex;align-items:baseline;gap:8px;margin:0 4px 8px}
+.col-h b{font-size:11px;font-weight:900;color:var(--cy);background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.3);border-radius:999px;padding:2px 9px}
+.col-h span{font-size:14px;font-weight:800}
+.col-d{font-size:11px;color:var(--mut);margin:0 4px 10px;line-height:1.45}
+.phone{background:var(--bg);border:1px solid #1a2130;border-radius:28px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.9)}
+.phone .scr{padding:12px 12px 18px;min-height:600px}
+.spd{--acc:#fbbf24;--acc2:#fcd34d;--accbg:rgba(251,191,36,.12);--accbd:rgba(251,191,36,.38)}
+/* shared atoms */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:#0a0f19;border:1px solid var(--line)}
+.seg button{border:0;background:transparent;color:#8792a5;font-weight:800;font-size:12.5px;padding:9px 6px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.seg button.on.s{background:rgba(34,211,238,.14);color:#67e8f9;box-shadow:inset 0 0 0 1px rgba(34,211,238,.38)}
+.seg button.on.f{background:rgba(251,191,36,.14);color:#fcd34d;box-shadow:inset 0 0 0 1px rgba(251,191,36,.4)}
+.seg small{font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,.06);color:#9aa4b5}
+.lbl{font-size:9.5px;font-weight:800;letter-spacing:.12em;color:var(--mut);text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px}
+.btn{width:100%;border:0;border-radius:14px;padding:14px;font-weight:900;font-size:14px;letter-spacing:.02em;color:#001014;background:linear-gradient(90deg,var(--acc),var(--acc2));box-shadow:0 10px 24px -10px var(--acc);cursor:pointer}
+.sw{width:38px;height:22px;border-radius:999px;background:#273041;position:relative;flex-shrink:0}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:99px;background:#fff;transition:.2s}
+.sw.on{background:var(--gr)}.sw.on::after{left:19px}
+.chip{font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;background:var(--accbg);color:var(--acc2);border:1px solid var(--accbd);white-space:nowrap}
+.sp{width:30px;height:30px;border-radius:10px;background:#141c2b;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.prob{height:4px;border-radius:99px;background:#1b2333;overflow:hidden}.prob i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--acc),var(--gr))}
+.row{display:flex;align-items:center}.between{justify-content:space-between}
+.g4{gap:4px}.g6{gap:6px}.g8{gap:8px}.g10{gap:10px}.g12{gap:12px}
+.mt6{margin-top:6px}.mt8{margin-top:8px}.mt10{margin-top:10px}.mt12{margin-top:12px}.mt14{margin-top:14px}
+.up{color:var(--gr)}.dim{color:var(--mut)}
+details summary{list-style:none;cursor:pointer}details summary::-webkit-details-marker{display:none}
+
+/* ===== A: Clean Cards ===== */
+.A .hero{padding:14px;background:radial-gradient(120% 140% at 0% 0%,var(--accbg),transparent 60%),var(--card)}
+.A .ring{width:62px;height:62px;border-radius:99px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.A .ring div{width:50px;height:50px;border-radius:99px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.A .ring b{font-size:17px;font-weight:900;line-height:1}.A .ring small{font-size:8.5px;color:var(--mut);font-weight:800}
+.A .big{font-size:22px;font-weight:900;letter-spacing:-.02em}
+.A .rail{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.A .rail::-webkit-scrollbar{display:none}
+.A .st{flex:0 0 auto;min-width:74px;padding:8px 9px;border-radius:12px;background:#0b111b;border:1px solid var(--line)}
+.A .st .n{font-size:9px;font-weight:900;color:var(--mut);letter-spacing:.1em}
+.A .st .v{font-size:12px;font-weight:800;margin-top:2px}
+.A .st.done{border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.07)}.A .st.done .n{color:var(--gr)}
+.A .st.cur{border-color:var(--accbd);background:var(--accbg);box-shadow:0 0 0 1px var(--accbd) inset}.A .st.cur .n{color:var(--acc2)}
+.A .leg{padding:11px 12px;display:flex;gap:10px;align-items:center}
+.A .leg+.leg{border-top:1px solid var(--line)}
+.A .pick{font-size:13.5px;font-weight:800;line-height:1.25}
+.A .sub{font-size:11px;color:var(--mut);margin-top:2px}
+.A .odds{text-align:right;flex-shrink:0}.A .odds b{font-size:15px;font-weight:900}.A .odds small{display:block;font-size:9.5px;color:var(--mut)}
+.A .sum{display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--line)}
+.A .sum div{padding:10px 12px}.A .sum div+div{border-left:1px solid var(--line)}
+.A .sum b{display:block;font-size:15px;font-weight:900;margin-top:2px}
+.A .acc{border-top:1px solid var(--line)}
+.A .acc summary{padding:12px 14px;display:flex;align-items:center;gap:10px}
+.A .acc .num{width:28px;height:28px;border-radius:9px;background:#141c2b;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#a5b0c2}
+.A .acc .lg{padding:0 14px 12px 52px;font-size:12px;color:#c3cad6;display:flex;flex-direction:column;gap:6px}
+.A .acc .lg div{display:flex;justify-content:space-between;gap:8px}
+.A .set{padding:4px 14px}
+.A .set .r{display:flex;align-items:center;justify-content:space-between;padding:10px 0}.A .set .r+.r{border-top:1px solid var(--line)}
+.A .set .r span{font-size:13px;font-weight:700}
+.A .stake{display:flex;gap:6px}.A .stake button{flex:1;border:1px solid var(--line);background:#0b111b;color:#c3cad6;font-weight:800;border-radius:10px;padding:8px 0;font-size:12px}
+.A .stake button.on{background:var(--accbg);border-color:var(--accbd);color:var(--acc2)}
+
+/* ===== B: Timeline ===== */
+.B .top{padding:16px 14px;text-align:center;background:linear-gradient(180deg,var(--accbg),transparent)}
+.B .top .t{font-size:30px;font-weight:900;letter-spacing:-.03em}
+.B .bar{height:8px;border-radius:99px;background:#151d2b;overflow:hidden;margin-top:12px;position:relative}
+.B .bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,var(--acc),var(--gr));border-radius:99px}
+.B .ticks{display:flex;justify-content:space-between;margin-top:6px}.B .ticks span{font-size:9px;color:var(--mut);font-weight:800;width:10%;text-align:center}
+.B .ticks span.d{color:var(--gr)}.B .ticks span.c{color:var(--acc2)}
+.B .tl{position:relative;padding-left:30px;margin-top:14px}
+.B .tl::before{content:'';position:absolute;left:12px;top:6px;bottom:6px;width:2px;background:linear-gradient(180deg,var(--gr),var(--acc) 20%,#1d2534 35%)}
+.B .node{position:relative;margin-bottom:10px}
+.B .dot{position:absolute;left:-26px;top:12px;width:18px;height:18px;border-radius:99px;background:#0d131f;border:2px solid #2a3446;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;color:#7b8597}
+.B .node.done .dot{background:var(--gr);border-color:var(--gr);color:#022}
+.B .node.cur .dot{background:var(--acc);border-color:var(--acc);color:#001014;box-shadow:0 0 0 5px var(--accbg)}
+.B .mini{padding:11px 13px;display:flex;justify-content:space-between;align-items:center}
+.B .mini .h{font-size:13px;font-weight:800}.B .mini .s{font-size:11px;color:var(--mut);margin-top:2px}
+.B .mini .p{text-align:right}.B .mini .p b{font-size:13.5px;font-weight:900}.B .mini .p small{display:block;font-size:10px;color:var(--mut)}
+.B .node.cur .card{border-color:var(--accbd);box-shadow:0 0 0 1px var(--accbd) inset,0 16px 30px -18px var(--acc)}
+.B .lg{display:flex;gap:10px;align-items:center;padding:10px 13px;border-top:1px solid var(--line)}
+.B .lg .pk{font-size:13px;font-weight:800}.B .lg .mu{font-size:10.5px;color:var(--mut);margin-top:1px}
+.B .lg .od{margin-left:auto;font-size:13px;font-weight:900;color:var(--acc2)}
+.B .foot{padding:12px 13px;border-top:1px solid var(--line)}
+.B .gear{position:absolute;right:12px;top:12px;width:34px;height:34px;border-radius:11px;background:rgba(255,255,255,.05);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:#a5b0c2}
+
+/* ===== C: Game Board ===== */
+.C .hud{padding:14px;position:relative;overflow:hidden}
+.C .hud::before{content:'';position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:99px;background:var(--accbg);filter:blur(10px)}
+.C .lvl{font-size:11px;font-weight:900;letter-spacing:.14em;color:var(--acc2)}
+.C .flow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.C .flow .a{font-size:24px;font-weight:900;letter-spacing:-.02em}
+.C .flow .ar{color:var(--mut);font-size:18px}
+.C .flow .b{font-size:24px;font-weight:900;color:var(--gr);letter-spacing:-.02em}
+.C .ladder{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:14px;align-items:end;height:64px}
+.C .ladder div{border-radius:5px 5px 2px 2px;background:#162033;position:relative}
+.C .ladder div.d{background:linear-gradient(180deg,var(--gr),rgba(52,211,153,.35))}
+.C .ladder div.c{background:linear-gradient(180deg,var(--acc),var(--accbg));box-shadow:0 0 14px -2px var(--acc)}
+.C .ladder div span{position:absolute;bottom:-15px;left:0;right:0;text-align:center;font-size:8.5px;font-weight:800;color:var(--mut)}
+.C .meter{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.C .meter .pc{font-size:22px;font-weight:900}
+.C .lc{margin:10px 12px;padding:12px;border-radius:14px;background:var(--card2);border:1px solid var(--line)}
+.C .lc .tp{display:flex;justify-content:space-between;align-items:center}
+.C .lc .pk{font-size:14px;font-weight:800;margin-top:8px}
+.C .lc .mu{font-size:11px;color:var(--mut);margin-top:2px}
+.C .tbl{width:100%;border-collapse:collapse}
+.C .tbl td{padding:10px 8px;border-top:1px solid var(--line);font-size:12px}
+.C .tbl td:first-child{padding-left:14px;font-weight:900;color:#a5b0c2;width:34px}
+.C .tbl td:last-child{text-align:right;padding-right:14px;font-weight:800}
+.C .tbl .sb{font-size:10px;color:var(--mut)}
+.C .pills{display:flex;gap:6px;flex-wrap:wrap}
+.C .pill{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;padding:8px 11px;border-radius:12px;background:#0b111b;border:1px solid var(--line)}
+.C .pill i{width:7px;height:7px;border-radius:99px;background:var(--gr);box-shadow:0 0 8px var(--gr)}
+</style>
+</head>
+<body>
+<h1 class="pg">Sports Ladder: Redesign Drafts</h1>
+<div class="pgsub">These use your live ladder data. Use the <b>Standard / Speedrun</b> switch inside each phone to compare both tabs. Every control (enable, auto-roll, stake, reset, deploy) is kept, just organized better.</div>
+<div class="picker" id="picker"><button class="on" data-v="all">Show all</button><button data-v="A">A · Clean Cards</button><button data-v="B">B · Timeline</button><button data-v="C">C · Game Board</button></div>
+<div class="grid" id="grid"></div>
+
+<script>
+const ICON={TEN:'🎾',SOC:'⚽',NCAAF:'🏈',NFL:'🏈',NBA:'🏀',NCAAB:'🏀',NHL:'🏒',MLB:'⚾',WNBA:'🏀',UFC:'🥊'};
+const $=v=>'$'+Number(v||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const $0=v=>'$'+Math.round(Number(v||0)).toLocaleString();
+const tm=s=>{if(!s)return 'TBD';const d=new Date(s);return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' · '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
+const day=s=>{if(!s)return 'TBD';const d=new Date(s);return d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
+const DATA={};
+const state={A:'STANDARD',B:'STANDARD',C:'STANDARD'};
+const META={STANDARD:{name:'Standard',ic:'🛡️',tag:'Safe',desc:'2–3 high-probability legs per step · 75–80%+ odds'},SPEEDRUN_3H:{name:'3-Hour Speedrun',ic:'⚡',tag:'Fast',desc:'Fast-settling props & lines · ~3h per step'}};
+
+function norm(d){
+  const c=d.challenge||{};const cur=d.current_step_number||c.current_step||1;
+  const steps=(d.roadmap||[]).map(s=>({...s,state:String(s.status).includes('WIN')?'done':String(s.status).includes('LOSS')?'lost':(s.step_number===cur?'cur':'next'),
+    prob:(s.legs||[]).reduce((a,l)=>a*Number(l.price||1),1)}));
+  return {c,cur,steps,step:steps.find(s=>s.step_number===cur)||steps[0]||{legs:[]},target:c.target_payout||(steps.at(-1)||{}).projected_payout};
+}
+const segHTML=(v,lt)=>`<div class="seg">${['STANDARD','SPEEDRUN_3H'].map(t=>`<button class="${t===lt?'on '+(t==='STANDARD'?'s':'f'):''}" onclick="setTab('${v}','${t}')">${META[t].ic} ${t==='STANDARD'?'Standard':'Speedrun'} <small>${META[t].tag}</small></button>`).join('')}</div>`;
+
+/* ---------- A: Clean Cards ---------- */
+function A(lt){const m=norm(DATA[lt]);const s=m.step;const pct=Math.round((m.cur-1)/10*100);
+ return `<div class="A ${lt==='SPEEDRUN_3H'?'spd':''}">
+ ${segHTML('A',lt)}
+ <div class="card hero mt10"><div class="row g12">
+   <div class="ring" style="background:conic-gradient(var(--acc) ${Math.max(pct,4)}%,#1b2333 0)"><div><b>${m.cur}</b><small>OF 10</small></div></div>
+   <div style="flex:1;min-width:0"><div class="lbl">${META[lt].name} Ladder</div>
+     <div class="row g8 mt6" style="align-items:baseline"><span class="big tn">${$(m.c.current_bankroll)}</span><span class="dim" style="font-size:12px">→ ${$0(m.target)} goal</span></div>
+     <div class="row g6 mt6"><span class="chip">● Live</span><span class="chip" style="background:rgba(52,211,153,.1);color:#6ee7b7;border-color:rgba(52,211,153,.3)">Auto-roll on</span></div></div>
+ </div></div>
+ <div class="mt12"><div class="row between" style="margin:0 2px 6px"><span class="lbl">Progress</span><span class="dim" style="font-size:10.5px">swipe →</span></div>
+  <div class="rail">${m.steps.map(x=>`<div class="st ${x.state==='done'?'done':x.state==='cur'?'cur':''}"><div class="n">${x.state==='done'?'✓ ':''}STEP ${x.step_number}</div><div class="v tn">${$0(x.wager)} → ${$0(x.projected_payout)}</div></div>`).join('')}</div></div>
+ <div class="card mt12" style="overflow:hidden">
+  <div class="row between" style="padding:12px 12px 8px"><div><div class="lbl" style="color:var(--acc2)">Step ${s.step_number} ticket</div><div style="font-size:12px;color:var(--mut);margin-top:3px">${(s.legs||[]).length} legs · first game ${tm((s.legs[0]||{}).start_time||s.start_time)}</div></div><span class="chip">+${Math.round(s.profit_pct)}%</span></div>
+  ${(s.legs||[]).map(l=>`<div class="leg"><div class="sp">${ICON[l.sport]||'🎯'}</div><div style="flex:1;min-width:0"><div class="pick">${l.team}</div><div class="sub">${l.matchup} · ${tm(l.start_time)}</div><div class="prob mt6"><i style="width:${Math.round(l.price*100)}%"></i></div></div><div class="odds"><b class="tn">${Math.round(l.price*100)}%</b><small>${l.prop_type.replace('Heavy ','')}</small></div></div>`).join('')}
+  <div class="sum"><div><span class="lbl">Stake</span><b class="tn">${$(s.wager)}</b></div><div><span class="lbl">Payout</span><b class="tn up">${$(s.projected_payout)}</b></div><div><span class="lbl">Hit %</span><b class="tn">${Math.round(s.prob*100)}%</b></div></div>
+ </div>
+ <button class="btn mt12">Deploy Step ${s.step_number} · ${$(s.wager)}</button>
+ <div class="card mt12" style="overflow:hidden"><div style="padding:12px 14px 8px" class="lbl">Upcoming steps</div>
+  ${m.steps.filter(x=>x.step_number>m.cur).map(x=>`<details class="acc"><summary><span class="num">${x.step_number}</span><div style="flex:1"><div style="font-size:13px;font-weight:800">${day(x.start_time||(x.legs[0]||{}).start_time)}</div><div class="dim" style="font-size:11px;margin-top:2px">${x.legs.length} legs · ${[...new Set(x.legs.map(l=>ICON[l.sport]||'🎯'))].join(' ')}</div></div><div style="text-align:right"><div class="tn" style="font-weight:900;font-size:13px">${$0(x.projected_payout)}</div><div class="dim tn" style="font-size:10.5px">from ${$0(x.wager)}</div></div><span class="dim">›</span></summary>
+   <div class="lg">${x.legs.map(l=>`<div><span>${ICON[l.sport]||'🎯'} ${l.team}</span><b class="tn">${Math.round(l.price*100)}%</b></div>`).join('')}</div></details>`).join('')}
+ </div>
+ <div class="card mt12 set"><div class="r"><span>Ladder enabled</span><i class="sw on"></i></div><div class="r"><span>Auto-roll winnings</span><i class="sw on"></i></div>
+  <div class="r" style="display:block"><span>Starting stake</span><div class="stake mt8">${[5,10,25,50].map(v=>`<button class="${v===m.c.starting_stake?'on':''}">$${v}</button>`).join('')}<button>Custom</button></div></div>
+  <div class="r"><span class="dim" style="font-size:12px">Restart from step 1</span><span style="color:var(--rd);font-weight:800;font-size:12.5px">Reset</span></div></div>
+ </div>`}
+
+/* ---------- B: Timeline ---------- */
+function B(lt){const m=norm(DATA[lt]);const pct=(m.cur-1)/10*100;
+ return `<div class="B ${lt==='SPEEDRUN_3H'?'spd':''}">
+ ${segHTML('B',lt)}
+ <div class="card top mt10" style="position:relative"><div class="gear">⚙︎</div>
+   <div class="lbl">Bankroll</div><div class="t tn mt6">${$(m.c.current_bankroll)}</div>
+   <div class="dim" style="font-size:12px;margin-top:2px">Goal <b class="up tn">${$0(m.target)}</b> · step ${m.cur} of 10</div>
+   <div class="bar"><i style="width:${Math.max(pct,3)}%"></i></div>
+   <div class="ticks">${m.steps.map(x=>`<span class="${x.state==='done'?'d':x.state==='cur'?'c':''}">${x.step_number}</span>`).join('')}</div>
+ </div>
+ <div class="tl">${m.steps.map(x=>{
+   if(x.state==='cur') return `<div class="node cur"><div class="dot">${x.step_number}</div><div class="card" style="overflow:hidden">
+     <div class="mini"><div><div class="h" style="color:var(--acc2)">Step ${x.step_number} · Now</div><div class="s">${tm((x.legs[0]||{}).start_time||x.start_time)}</div></div><div class="p"><b class="tn up">${$(x.projected_payout)}</b><small class="tn">from ${$(x.wager)} · +${Math.round(x.profit_pct)}%</small></div></div>
+     ${x.legs.map(l=>`<div class="lg"><div class="sp">${ICON[l.sport]||'🎯'}</div><div style="min-width:0"><div class="pk">${l.team}</div><div class="mu">${l.matchup} · ${tm(l.start_time)}</div></div><div class="od tn">${Math.round(l.price*100)}%</div></div>`).join('')}
+     <div class="foot"><div class="row between" style="margin-bottom:10px"><span class="dim" style="font-size:11.5px">All legs hit</span><b class="tn">${Math.round(x.prob*100)}% chance</b></div><button class="btn">Deploy · ${$(x.wager)}</button></div></div></div>`;
+   return `<div class="node ${x.state}"><div class="dot">${x.state==='done'?'✓':x.step_number}</div><details class="card"><summary class="mini"><div><div class="h">Step ${x.step_number}${x.state==='done'?' · Won':''}</div><div class="s">${day(x.start_time||(x.legs[0]||{}).start_time)} · ${x.legs.length} legs ${[...new Set(x.legs.map(l=>ICON[l.sport]||'🎯'))].join('')}</div></div><div class="p"><b class="tn ${x.state==='done'?'up':''}">${$0(x.projected_payout)}</b><small class="tn">from ${$0(x.wager)}</small></div></summary>
+     ${x.legs.map(l=>`<div class="lg"><div class="sp">${ICON[l.sport]||'🎯'}</div><div style="min-width:0"><div class="pk">${l.team}</div><div class="mu">${l.matchup}</div></div><div class="od tn">${Math.round(l.price*100)}%</div></div>`).join('')}</details></div>`}).join('')}
+ </div></div>`}
+
+/* ---------- C: Game Board ---------- */
+function C(lt){const m=norm(DATA[lt]);const s=m.step;const mx=Math.max(...m.steps.map(x=>x.projected_payout));
+ return `<div class="C ${lt==='SPEEDRUN_3H'?'spd':''}">
+ ${segHTML('C',lt)}
+ <div class="card hud mt10"><div class="row between"><span class="lvl">LEVEL ${m.cur} / 10</span><span class="chip">${META[lt].ic} ${META[lt].name}</span></div>
+   <div class="flow"><span class="a tn">${$(s.wager)}</span><span class="ar">→</span><span class="b tn">${$(s.projected_payout)}</span></div>
+   <div class="dim" style="font-size:11.5px;margin-top:4px">Win this step to unlock level ${m.cur+1} · goal ${$0(m.target)}</div>
+   <div class="ladder">${m.steps.map(x=>`<div class="${x.state==='done'?'d':x.state==='cur'?'c':''}" style="height:${Math.max(10,Math.sqrt(x.projected_payout/mx)*100)}%"><span>${x.step_number}</span></div>`).join('')}</div>
+   <div style="height:14px"></div>
+ </div>
+ <div class="card mt12" style="overflow:hidden">
+   <div class="meter"><div style="flex:1"><div class="lbl">Chance all legs hit</div><div class="prob mt8" style="height:6px"><i style="width:${Math.round(s.prob*100)}%"></i></div></div><span class="pc tn">${Math.round(s.prob*100)}%</span></div>
+   ${(s.legs||[]).map((l,i)=>`<div class="lc"><div class="tp"><span class="chip" style="background:#141c2b;color:#c3cad6;border-color:var(--line)">${ICON[l.sport]||'🎯'} ${l.sport} · Leg ${i+1}</span><b class="tn" style="color:var(--acc2)">${Math.round(l.price*100)}%</b></div>
+     <div class="pk">${l.team}</div><div class="mu">${l.matchup} · ${tm(l.start_time)}</div></div>`).join('')}
+   <div style="padding:4px 12px 12px"><button class="btn">▶ Play Level ${s.step_number} · ${$(s.wager)}</button></div>
+ </div>
+ <div class="pills mt12"><span class="pill"><i></i>Ladder on</span><span class="pill"><i></i>Auto-roll</span><span class="pill">💵 Stake ${$0(m.c.starting_stake)}</span><span class="pill" style="color:var(--rd)">↺ Reset</span></div>
+ <div class="card mt12" style="overflow:hidden"><div class="lbl" style="padding:12px 14px 8px">Next levels</div>
+   <table class="tbl">${m.steps.filter(x=>x.step_number>m.cur).map(x=>`<tr><td>${x.step_number}</td><td><div style="font-weight:800">${day(x.start_time||(x.legs[0]||{}).start_time)}</div><div class="sb">${x.legs.map(l=>ICON[l.sport]||'🎯').join(' ')} · ${x.legs.length} legs</div></td><td class="tn">${$0(x.projected_payout)}<div class="sb tn">+${Math.round(x.profit_pct)}%</div></td></tr>`).join('')}</table>
+ </div></div>`}
+
+const DRAFTS={A:['Clean Cards','Compact summary card with a progress ring and a swipeable step strip. The ticket is one tidy card with probability bars. Upcoming steps fold up, and settings are simple on/off switches at the bottom.',A],
+  B:['Timeline','A vertical ladder timeline. Completed steps get green checks and the current step is expanded with its legs and Deploy button. Future steps fold up. Settings move behind the gear icon.',B],
+  C:['Game Board','Gamified "levels" view: stake → payout up top, a bar chart showing the ladder growing, the chance all legs hit, and a compact table for the next levels.',C]};
+let show='all';
+function draw(){document.getElementById('grid').innerHTML=Object.entries(DRAFTS).filter(([k])=>show==='all'||show===k).map(([k,[t,d,fn]])=>`<div class="col"><div class="col-h"><b>${k}</b><span>${t}</span></div><div class="col-d">${d}</div><div class="phone"><div class="scr">${fn(state[k])}</div></div></div>`).join('')}
+function setTab(v,t){state[v]=t;draw()}
+document.getElementById('picker').onclick=e=>{const b=e.target.closest('button');if(!b)return;show=b.dataset.v;[...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));draw()};
+Promise.all(['STANDARD','SPEEDRUN_3H'].map(t=>fetch('/api/engine/sports/ladder/current?ladder_type='+t+'&user_id=7').then(r=>r.json()).then(j=>DATA[t]=j))).then(draw).catch(e=>{document.getElementById('grid').textContent='Could not load ladder data: '+e});
+</script>
+</body>
+</html>

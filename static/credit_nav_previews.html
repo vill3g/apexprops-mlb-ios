@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Credit Universe Nav — Sleek & Symmetrical Concepts</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#030508;
+    color:#e5e7eb;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter",Segoe UI,Roboto,sans-serif;
+    padding:24px 16px 80px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .num{
+    font-family:"SF Pro Display","Inter",-apple-system,sans-serif;
+    font-feature-settings:"tnum";
+    font-variant-numeric:tabular-nums;
+  }
+  h1{font-size:20px;font-weight:900;letter-spacing:-0.02em;margin:0 auto 4px;max-width:560px}
+  .sub{font-size:12px;color:#94a3b8;max-width:560px;margin:0 auto 24px;line-height:1.5}
+  .opt{max-width:560px;margin:0 auto 34px}
+  .opt-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .opt-n{
+    font-size:11px;font-weight:800;color:#38bdf8;
+    background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.25);
+    border-radius:999px;padding:2px 9px;
+  }
+  .opt-t{font-size:14px;font-weight:800;letter-spacing:-0.01em;color:#f1f5f9}
+  .opt-d{font-size:11.5px;color:#64748b;margin-top:8px;line-height:1.5}
+
+  /* Stage frame simulating top bar */
+  .stage{
+    position:relative;height:120px;border-radius:20px;overflow:hidden;
+    border:1px solid rgba(255,255,255,0.08);background:#070b12;
+    box-shadow:0 18px 40px -15px rgba(0,0,0,0.8);
+  }
+  .stage::before{
+    content:'';position:absolute;inset:0;
+    background:
+      radial-gradient(180px 100px at 15% 100%,rgba(56,189,248,0.18),transparent 70%),
+      radial-gradient(180px 100px at 85% 100%,rgba(168,85,247,0.2),transparent 70%);
+  }
+
+  /* Live header geometry */
+  .nav{
+    position:absolute;top:0;left:0;right:0;height:78px;
+    display:flex;align-items:center;gap:14px;padding:0 14px;
+    background:rgba(8,12,20,0.78);
+    backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border-bottom:1px solid rgba(255,255,255,0.07);
+  }
+
+  /* Live Profile Avatar - Exactly 62x62 with 14px radius */
+  .avatar{
+    width:62px;height:62px;min-width:62px;
+    border-radius:14px;overflow:hidden;
+    background:#0b111c;flex-shrink:0;
+    box-shadow:0 4px 14px rgba(0,0,0,0.4);
+  }
+  .avatar img{width:100%;height:100%;object-fit:cover;display:block;border-radius:14px}
+
+  /* Bureau Palettes */
+  .b-eq{--c:#f87171;--bg:rgba(239,68,68,0.12);--bd:rgba(239,68,68,0.25)}
+  .b-ex{--c:#c084fc;--bg:rgba(168,85,247,0.12);--bd:rgba(168,85,247,0.25)}
+  .b-tu{--c:#fbbf24;--bg:rgba(245,158,11,0.12);--bd:rgba(245,158,11,0.25)}
+
+  /* ========================================================
+     CONCEPT 3-A: Balanced Glass Monolith (Avg Hero + 3 Ticker Columns)
+     ======================================================== */
+  .c3a-wrap{
+    display:flex;align-items:center;gap:12px;
+    background:rgba(255,255,255,0.035);
+    border:1px solid rgba(255,255,255,0.08);
+    border-radius:16px;padding:6px 14px 6px 12px;
+    height:62px;
+  }
+  .hero-block{
+    display:flex;flex-direction:column;justify-content:center;
+    padding-right:12px;border-right:1px solid rgba(255,255,255,0.09);
+    min-width:76px;line-height:1;
+  }
+  .hero-lbl{font-size:8px;font-weight:900;letter-spacing:0.12em;color:#64748b;text-transform:uppercase}
+  .hero-val{font-size:23px;font-weight:900;color:#ffffff;letter-spacing:-0.03em;margin-top:3px}
+  .hero-tag{
+    font-size:7.5px;font-weight:900;letter-spacing:0.06em;
+    color:#f87171;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);
+    border-radius:4px;padding:1px 4px;margin-top:3px;align-self:flex-start;
+  }
+
+  .ticker-grid{
+    display:grid;grid-template-columns:repeat(3, 86px);gap:4px;align-items:center;
+  }
+  .tick-col{
+    display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1;
+    padding:2px 4px;border-radius:8px;transition:background 0.2s;
+  }
+  .tick-top{display:flex;align-items:center;gap:4.5px;margin-bottom:3px}
+  .tick-dot{width:5px;height:5px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+  .tick-name{font-size:9.5px;font-weight:800;color:#94a3b8;letter-spacing:-0.01em}
+  .tick-score{font-size:17px;font-weight:900;color:#f8fafc;letter-spacing:-0.02em}
+  .tick-delta{font-size:8px;font-weight:800;margin-top:3px}
+  .delta-pos{color:#34d399}
+  .delta-neutral{color:#64748b}
+
+  /* ========================================================
+     CONCEPT 3-B: Equal-Width Precision Dock (Equal 3-Way Grid)
+     ======================================================== */
+  .c3b-wrap{
+    display:flex;align-items:center;gap:12px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%);
+    border:1px solid rgba(255,255,255,0.08);
+    border-radius:16px;padding:6px 10px;height:62px;
+  }
+  .c3b-grid{
+    display:grid;grid-template-columns:repeat(3, 84px);gap:6px;
+  }
+  .c3b-card{
+    background:rgba(0,0,0,0.25);
+    border:1px solid rgba(255,255,255,0.05);
+    border-radius:10px;padding:5px 6px;
+    display:flex;flex-direction:column;align-items:center;line-height:1;
+  }
+  .c3b-card .tick-top{gap:4px;margin-bottom:3px}
+  .c3b-badge{
+    font-size:7px;font-weight:900;letter-spacing:0.04em;
+    color:var(--c);background:var(--bg);border:1px solid var(--bd);
+    padding:1px 4px;border-radius:3px;
+  }
+
+  /* ========================================================
+     CONCEPT 3-C: Symmetrical Center-Glow Pods (Balanced Spacing)
+     ======================================================== */
+  .c3c-wrap{
+    display:flex;align-items:center;gap:14px;
+    height:62px;
+  }
+  .c3c-avg{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    width:72px;height:58px;border-radius:14px;
+    background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);
+    line-height:1;
+  }
+  .c3c-avg .hero-val{font-size:21px;margin-top:2px}
+  .c3c-cols{
+    display:flex;gap:8px;
+  }
+  .c3c-pod{
+    width:86px;height:58px;border-radius:14px;
+    background:var(--bg);border:1px solid var(--bd);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    box-shadow:0 0 16px -6px var(--c);line-height:1;
+  }
+
+  /* ========================================================
+     CONCEPT 3-D: Sleek Minimalist Wire (Ultra-clean typography)
+     ======================================================== */
+  .c3d-wrap{
+    display:flex;align-items:center;gap:16px;height:62px;
+    padding-left:4px;
+  }
+  .c3d-col{
+    display:flex;flex-direction:column;line-height:1;min-width:78px;
+  }
+  .c3d-col .tick-top{gap:5px;margin-bottom:4px}
+  .c3d-col .tick-score{font-size:18px}
+  .c3d-divider{width:1px;height:34px;background:rgba(255,255,255,0.08)}
+
+  /* ========================================================
+     CONCEPT 3-E: Frosted Capsule Pill (Single Unified Container)
+     ======================================================== */
+  .c3e-pill{
+    display:flex;align-items:center;
+    background:rgba(15,23,42,0.65);
+    border:1px solid rgba(255,255,255,0.09);
+    border-radius:999px;
+    padding:4px 6px;height:54px;
+  }
+  .c3e-hero{
+    padding:0 12px;display:flex;flex-direction:column;align-items:center;
+    border-right:1px solid rgba(255,255,255,0.09);line-height:1;
+  }
+  .c3e-cell{
+    padding:0 14px;display:flex;flex-direction:column;align-items:center;line-height:1;
+  }
+  .c3e-cell + .c3e-cell{
+    border-left:1px solid rgba(255,255,255,0.06);
+  }
+</style>
+</head>
+<body>
+<h1>Credit Universe Nav — Sleek & Symmetrical</h1>
+<p class="sub">Refined Option 3 variants with perfect grid symmetry, full bureau titles (Equifax, Experian, TransUnion), accurate score deltas, and pixel-matched 62px live avatar geometry.</p>
+
+<!-- Concept 3-A -->
+<div class="opt">
+  <div class="opt-h"><span class="opt-n">3-A</span><span class="opt-t">Balanced Glass Monolith (Recommended)</span></div>
+  <div class="stage"><div class="nav">
+    <div class="avatar"><img src="./assets/icon.png" alt="Profile"></div>
+    <div class="c3a-wrap">
+      <div class="hero-block">
+        <span class="hero-lbl">Average</span>
+        <span class="hero-val num">518</span>
+        <span class="hero-tag">REBUILDING</span>
+      </div>
+      <div class="ticker-grid">
+        <div class="tick-col b-eq">
+          <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Equifax</span></div>
+          <span class="tick-score num">504</span>
+          <span class="tick-delta delta-neutral">— 0 pts</span>
+        </div>
+        <div class="tick-col b-ex">
+          <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Experian</span></div>
+          <span class="tick-score num">507</span>
+          <span class="tick-delta delta-pos">▲ JCS del.</span>
+        </div>
+        <div class="tick-col b-tu">
+          <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">TransUnion</span></div>
+          <span class="tick-score num">544</span>
+          <span class="tick-delta delta-neutral">— 0 pts</span>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <p class="opt-d">Precision 3-column grid prevents uneven spacing. Subtle vertical divider isolates the Average hero block cleanly.</p>
+</div>
+
+<!-- Concept 3-B -->
+<div class="opt">
+  <div class="opt-h"><span class="opt-n">3-B</span><span class="opt-t">Equal-Width Precision Dock</span></div>
+  <div class="stage"><div class="nav">
+    <div class="avatar"><img src="./assets/icon.png" alt="Profile"></div>
+    <div class="c3b-wrap">
+      <div class="hero-block">
+        <span class="hero-lbl">Tri-Bureau</span>
+        <span class="hero-val num">518</span>
+        <span class="hero-tag">REBUILDING</span>
+      </div>
+      <div class="c3b-grid">
+        <div class="c3b-card b-eq">
+          <div class="tick-top"><span class="c3b-badge">EQ</span><span class="tick-name">Equifax</span></div>
+          <span class="tick-score num">504</span>
+          <span class="tick-delta delta-neutral">— 0</span>
+        </div>
+        <div class="c3b-card b-ex">
+          <div class="tick-top"><span class="c3b-badge">EX</span><span class="tick-name">Experian</span></div>
+          <span class="tick-score num">507</span>
+          <span class="tick-delta delta-pos">▲ +48 pts</span>
+        </div>
+        <div class="c3b-card b-tu">
+          <div class="tick-top"><span class="c3b-badge">TU</span><span class="tick-name">TransUnion</span></div>
+          <span class="tick-score num">544</span>
+          <span class="tick-delta delta-neutral">— 0</span>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <p class="opt-d">Individual micro-dock tiles for each bureau. Gives clear modular container symmetry on larger iPad displays.</p>
+</div>
+
+<!-- Concept 3-C -->
+<div class="opt">
+  <div class="opt-h"><span class="opt-n">3-C</span><span class="opt-t">Symmetrical Center-Glow Pods</span></div>
+  <div class="stage"><div class="nav">
+    <div class="avatar"><img src="./assets/icon.png" alt="Profile"></div>
+    <div class="c3c-wrap">
+      <div class="c3c-avg">
+        <span class="hero-lbl">Average</span>
+        <span class="hero-val num">518</span>
+      </div>
+      <div class="c3c-cols">
+        <div class="c3c-pod b-eq">
+          <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Equifax</span></div>
+          <span class="tick-score num">504</span>
+          <span class="tick-delta delta-neutral">— 0</span>
+        </div>
+        <div class="c3c-pod b-ex">
+          <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Experian</span></div>
+          <span class="tick-score num">507</span>
+          <span class="tick-delta delta-pos">▲ JCS del.</span>
+        </div>
+        <div class="c3c-pod b-tu">
+          <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">TransUnion</span></div>
+          <span class="tick-score num">544</span>
+          <span class="tick-delta delta-neutral">— 0</span>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <p class="opt-d">Soft Bureau accent illumination behind each tile with identical 86px width pods for tight geometric harmony.</p>
+</div>
+
+<!-- Concept 3-D -->
+<div class="opt">
+  <div class="opt-h"><span class="opt-n">3-D</span><span class="opt-t">Sleek Minimalist Wire</span></div>
+  <div class="stage"><div class="nav">
+    <div class="avatar"><img src="./assets/icon.png" alt="Profile"></div>
+    <div class="c3d-wrap">
+      <div class="hero-block" style="border:none;padding-right:0;">
+        <span class="hero-lbl">Tri-Bureau</span>
+        <span class="hero-val num">518</span>
+        <span class="hero-tag">REBUILDING</span>
+      </div>
+      <div class="c3d-divider"></div>
+      <div class="c3d-col b-eq">
+        <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Equifax</span></div>
+        <span class="tick-score num">504</span>
+        <span class="tick-delta delta-neutral">— 0</span>
+      </div>
+      <div class="c3d-divider"></div>
+      <div class="c3d-col b-ex">
+        <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Experian</span></div>
+        <span class="tick-score num">507</span>
+        <span class="tick-delta delta-pos">▲ JCS del.</span>
+      </div>
+      <div class="c3d-divider"></div>
+      <div class="c3d-col b-tu">
+        <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">TransUnion</span></div>
+        <span class="tick-score num">544</span>
+        <span class="tick-delta delta-neutral">— 0</span>
+      </div>
+    </div>
+  </div></div>
+  <p class="opt-d">Ultra-clean hairline dividers between columns. Maximizes negative space without heavy border containers.</p>
+</div>
+
+<!-- Concept 3-E -->
+<div class="opt">
+  <div class="opt-h"><span class="opt-n">3-E</span><span class="opt-t">Frosted Capsule Pill</span></div>
+  <div class="stage"><div class="nav">
+    <div class="avatar"><img src="./assets/icon.png" alt="Profile"></div>
+    <div class="c3e-pill">
+      <div class="c3e-hero">
+        <span class="hero-lbl">AVG</span>
+        <span class="hero-val num" style="font-size:18px;">518</span>
+      </div>
+      <div class="c3e-cell b-eq">
+        <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Equifax</span></div>
+        <span class="tick-score num">504</span>
+      </div>
+      <div class="c3e-cell b-ex">
+        <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">Experian</span></div>
+        <span class="tick-score num">507</span>
+      </div>
+      <div class="c3e-cell b-tu">
+        <div class="tick-top"><i class="tick-dot"></i><span class="tick-name">TransUnion</span></div>
+        <span class="tick-score num">544</span>
+      </div>
+    </div>
+  </div></div>
+  <p class="opt-d">One continuous pill floating in the header. Ultra compact, seamless radius edges matching iOS control center elements.</p>
+</div>
+
+</body>
+</html>

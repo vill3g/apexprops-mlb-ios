@@ -277,7 +277,7 @@ def test_sports_bridge_settle_kx_trades_both_sides(monkeypatch):
     TradeStore.insert_trade(test_uid, trade_no)
 
     # Mock settlement as YES won
-    monkeypatch.setattr(executor_module, "_check_kalshi_settlement", lambda ticker: {"status": "determined", "result": "YES"})
+    monkeypatch.setattr(executor_module, "_check_kalshi_settlement", lambda ticker, **kwargs: {"status": "determined", "result": "YES"})
 
     exec_inst = SportsBridgeExecutor()
     exec_inst._settle_open_trades({"id": test_uid})

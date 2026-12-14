@@ -1,0 +1,125 @@
+3021:     if (rsi_val >= 60.0 and bb_pct >= 0.65) or rsi_val >= 64.0 or bb_pct >= 0.82 or (upper_wick >= 45.0 and upper_wick >= lower_wick * 1.4 and rsi_val >= 54.0):
+3022:         is_strong_bull_trend = (
+3023:             rsi_val < 75.0
+3024:             and bb_pct < 0.92
+3025:             and ema9_val > ema21_val
+3026:             and upper_wick < 30.0
+3027:             and s_val >= k_val
+3028:             and bb_slope_val <= 0.08
+3029:             and (cvd_val >= 0 or adx_val >= 25.0 or roc_15m >= 0.05)
+3030:         )
+3031:         if is_strong_bull_trend:
+3032:             return {
+3033:                 "direction": "YES",
+3034:                 "decision": "EXECUTE",
+3035:                 "confidence": 78.0,
+3036:                 "tier": 2,
+3037:                 "tier_name": "Tier 2: Bullish Momentum Expansion",
+3038:                 "reason": f"[Singularity Tier 2 Momentum Expansion] High RSI {rsi_val:.1f} & BB %B {bb_pct:.2f} driven by un-exhausted bullish trend (ADX {adx_val:.1f}, EMA9>EMA21, Spot>=Strike, ROC {roc_15m:+.2f}%). Mandates YES trend continuation.",
+3039:                 "brownian": brownian,
+3040:                 "playbook": "TREND_EXPANSION",
+3041:                 "model": "singularity-tier2-microstructure",
+3042:                 "timestamp": time.time(),
+3043:             }
+3044:         has_real_upper_rejection = (
+3045:             (upper_wick >= 35.0 and upper_wick >= lower_wick * 1.2)
+3046:             or (cvd_val < 0 and rsi_val >= 60.0)
+3047:             or (rsi_val >= 75.0 and bb_pct >= 0.88)
+3048:             or (ema9_val <= ema21_val)
+3049:         )
+3050:         if has_real_upper_rejection:
+3051:             return {
+3052:                 "direction": "NO",
+3053:                 "decision": "EXECUTE",
+3054:                 "confidence": 76.0,
+3055:                 "tier": 2,
+3056:                 "tier_name": "Tier 2: Exhaustion & Wick Rejection",
+3057:                 "reason": f"[Singularity Tier 2 Exhaustion Rejection] Overextended upper regime (RSI {rsi_val:.1f}, BB %B {bb_pct:.2f}, BB Slope {bb_slope_val:+.2f}, Upper Wick {upper_wick:.0f}%). Mean-reversion mandates NO.",
+3058:                 "brownian": brownian,
+3059:                 "playbook": "EXHAUSTION_COUNTER",
+3060:                 "model": "singularity-tier2-microstructure",
+3061:                 "timestamp": time.time(),
+3062:             }
+3063: 
+3064:     # Oversold lower regime check: Reversion to YES UNLESS un-exhausted bearish trend expansion
+3065:     # Guard against calling a counter-trend YES bounce with zero buyer absorption (e.g., Lower Wick 3%, EMA9 < EMA21).
+3066:     if (rsi_val <= 40.0 and bb_pct <= 0.35) or rsi_val <= 36.0 or bb_pct <= 0.18 or (lower_wick >= 35.0 and lower_wick >= upper_wick * 1.2 and rsi_val <= 46.0) or (cvd_val > 0 and rsi_val <= 42.0):
+3067:         is_strong_bear_trend = (
+3068:             rsi_val > 25.0
+3069:             and bb_pct > 0.08
+3070:             and ema9_val < ema21_val
+3071:             and lower_wick < 25.0
+3072:             and s_val <= k_val
+3073:             and bb_slope_val >= -0.08
+3074:             and (cvd_val <= 0 or adx_val >= 25.0 or roc_15m <= -0.02)
+3075:         )
+3076:         if is_strong_bear_trend:
+3077:             return {
+3078:                 "direction": "NO",
+3079:                 "decision": "EXECUTE",
+3080:                 "confidence": 78.0,
+3081:                 "tier": 2,
+3082:                 "tier_name": "Tier 2: Bearish Momentum Expansion",
+3083:                 "reason": f"[Singularity Tier 2 Momentum Expansion] Low RSI {rsi_val:.1f} & BB %B {bb_pct:.2f} driven by un-exhausted bearish trend (ADX {adx_val:.1f}, EMA9<EMA21, Spot<=Strike, ROC {roc_15m:+.2f}%). Mandates NO trend continuation.",
+3084:                 "brownian": brownian,
+3085:                 "playbook": "TREND_EXPANSION",
+3086:                 "model": "singularity-tier2-microstructure",
+3087:                 "timestamp": time.time(),
+3088:             }
+3089:         has_real_lower_absorption = (
+3090:             (lower_wick >= 35.0 and lower_wick >= upper_wick * 1.2)
+3091:             or (cvd_val > 0 and rsi_val <= 42.0)
+3092:             or (rsi_val <= 25.0 and bb_pct <= 0.12)
+3093:             or (ema9_val >= ema21_val)
+3094:         )
+3095:         if has_real_lower_absorption:
+3096:             return {
+3097:                 "direction": "YES",
+3098:                 "decision": "EXECUTE",
+3099:                 "confidence": 76.0,
+3100:                 "tier": 2,
+3101:                 "tier_name": "Tier 2: Exhaustion & Wick Absorption",
+3102:                 "reason": f"[Singularity Tier 2 Exhaustion Absorption] Oversold lower regime (RSI {rsi_val:.1f}, BB %B {bb_pct:.2f}, BB Slope {bb_slope_val:+.2f}, Lower Wick {lower_wick:.0f}%). Mean-reversion mandates YES.",
+3103:                 "brownian": brownian,
+3104:                 "playbook": "EXHAUSTION_COUNTER",
+3105:                 "model": "singularity-tier2-microstructure",
+3106:                 "timestamp": time.time(),
+3107:             }
+3108: 
+3109:     # TIER 2.5: 1-Bar Bollinger %B Spike Exhaustion Fade while Out-Of-The-Money (62.2% empirical WR when fading BB %B spikes vs 38.1% when chasing)
+3110:     if bb_slope_val > 0.08 and s_val < k_val and rsi_val >= 54.0:
+3111:         return {
+3112:             "direction": "NO",
+3113:             "decision": "EXECUTE",
+3114:             "confidence": 75.0,
+3115:             "tier": 2,
+3116:             "tier_name": "Tier 2: OTM Bollinger Spike Exhaustion Fade",
+3117:             "reason": f"[Singularity Tier 2 BB Spike Fade] 1-bar BB %B spiked {bb_slope_val:+.2f} while Spot (${s_val:,.2f}) remains below Strike (${k_val:,.2f}). Fading OTM spike exhaustion -> Mandates NO.",
+3118:             "brownian": brownian,
+3119:             "playbook": "EXHAUSTION_COUNTER",
+3120:             "model": "singularity-tier2-microstructure",
+3121:             "timestamp": time.time(),
+3122:         }
+3123:     if bb_slope_val < -0.08 and s_val > k_val and rsi_val <= 46.0:
+3124:         return {
+3125:             "direction": "YES",
+3126:             "decision": "EXECUTE",
+3127:             "confidence": 75.0,
+3128:             "tier": 2,
+3129:             "tier_name": "Tier 2: OTM Bollinger Flush Exhaustion Fade",
+3130:             "reason": f"[Singularity Tier 2 BB Flush Fade] 1-bar BB %B flushed {bb_slope_val:+.2f} while Spot (${s_val:,.2f}) holds above Strike (${k_val:,.2f}). Fading OTM flush exhaustion -> Mandates YES.",
+3131:             "brownian": brownian,
+3132:             "playbook": "EXHAUSTION_COUNTER",
+3133:             "model": "singularity-tier2-microstructure",
+3134:             "timestamp": time.time(),
+3135:         }
+3136: 
+3137: 
+3138: 
+3139:     # TIER 3: Tape Aggressor VPIN & Orderbook Trap Fade (EIT Real-Volume Confluence)
+3140:     # Institutional CVD Absorption & Liquidity Sweep Integration
+3141:     d_cvd_abs = d.get("cvd_divergence_absorption", {}) if isinstance(d, dict) else {}
+3142:     if d_cvd_abs.get("veto_counter_trend"):
+3143:         rec_cvd = d_cvd_abs.get("recommended_side")
+3144:         if rec_cvd in ("YES", "NO"):
+3145:             return {

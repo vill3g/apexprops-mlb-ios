@@ -50,7 +50,7 @@ def run_sports_executor():
         min_edge = float(user.get("min_sports_edge", 0.0))
         max_wager = float(user.get("sports_trade_size_dollars") or user.get("sports_max_wager") or 10.0)
         include_live = bool(user.get("sports_include_live", False))
-        mode = user.get("trading_mode", "PAPER").upper()
+        mode = (user.get("sports_trading_mode") or user.get("trading_mode", "PAPER")).upper()
 
         if mode != "PAPER":
             # For now, only PAPER execution is supported based on requirements

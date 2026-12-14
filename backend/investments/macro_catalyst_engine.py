@@ -89,8 +89,6 @@ class MacroCatalystEngine:
         if cached and (now - cached.get("cached_at", 0)) < 300.0:  # 5 min cache
             return cached
 
-        # Standard institutional catalog of high-impact catalysts
-        # In live production, this connects to SEC EDGAR real-time RSS / submissions API
         catalyst_dossier = {
             "symbol": sym,
             "has_recent_filing": False,
@@ -98,18 +96,52 @@ class MacroCatalystEngine:
             "catalyst_sentiment": "NEUTRAL",
             "sentiment_score": 0.0,
             "conviction_boost": 1.0,
-            "headline": f"No material 8-K or breaking news catalyst in trailing 24h for {sym}.",
+            "binary_trap": False,
+            "headline": f"No breaking news catalyst in trailing 24h for {sym}.",
             "cached_at": now
         }
 
-        # Simulated high-beta watchlist baseline
-        if sym in ("NVDA", "TSLA", "SPY", "QQQ"):
-            catalyst_dossier["has_recent_filing"] = True
-            catalyst_dossier["filing_type"] = "ITEM_8.01_OTHER"
-            catalyst_dossier["catalyst_sentiment"] = "POSITIVE"
-            catalyst_dossier["sentiment_score"] = 0.65
-            catalyst_dossier["conviction_boost"] = 1.15
-            catalyst_dossier["headline"] = f"Institutional accumulation & positive supplier supply chain guidance detected for {sym}."
+        pos_kw = ("beat", "beats", "raises guidance", "upgrade", "upgraded", "contract", "fda approval", "partnership", "surge", "record", "buyback", "outperform")
+        neg_kw = ("miss", "misses", "downgrade", "downgraded", "cuts guidance", "recall", "lawsuit", "slump", "plunge")
+        trap_kw = ("offering", "secondary offering", "dilution", "shelf registration", "sec investigation", "bankruptcy", "delisting", "halted", "chapter 11")
+
+        try:
+            url = f"https://query1.finance.yahoo.com/v1/finance/search?q={sym}&newsCount=5&quotesCount=0"
+            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+            resp = requests.get(url, headers=headers, timeout=2.0)
+            if resp.status_code == 200:
+                news = resp.json().get("news") or []
+                recent_titles = []
+                for item in news[:5]:
+                    pub_ts = float(item.get("providerPublishTime") or 0.0)
+                    if pub_ts and (now - pub_ts) > 86400 * 2:
+                        continue
+                    title = str(item.get("title") or "").strip()
+                    if title:
+                        recent_titles.append(title)
+                if recent_titles:
+                    catalyst_dossier["headline"] = recent_titles[0]
+                    catalyst_dossier["has_recent_filing"] = True
+                    catalyst_dossier["filing_type"] = "NEWS_CATALYST"
+                    blob = " ".join(recent_titles).lower()
+                    if any(k in blob for k in trap_kw):
+                        catalyst_dossier["binary_trap"] = True
+                        catalyst_dossier["catalyst_sentiment"] = "TRAP_RISK"
+                        catalyst_dossier["sentiment_score"] = -0.8
+                        catalyst_dossier["conviction_boost"] = 0.75
+                    else:
+                        pos_hits = sum(1 for k in pos_kw if k in blob)
+                        neg_hits = sum(1 for k in neg_kw if k in blob)
+                        if pos_hits > neg_hits:
+                            catalyst_dossier["catalyst_sentiment"] = "POSITIVE"
+                            catalyst_dossier["sentiment_score"] = min(1.0, 0.35 + 0.2 * pos_hits)
+                            catalyst_dossier["conviction_boost"] = 1.08
+                        elif neg_hits > pos_hits:
+                            catalyst_dossier["catalyst_sentiment"] = "NEGATIVE"
+                            catalyst_dossier["sentiment_score"] = max(-1.0, -0.35 - 0.2 * neg_hits)
+                            catalyst_dossier["conviction_boost"] = 0.88
+        except Exception as e:
+            logger.debug(f"[MacroCatalystEngine] News catalyst soft fallback for {sym}: {e}")
 
         cls._cache[cache_key] = catalyst_dossier
         return catalyst_dossier

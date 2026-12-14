@@ -66,9 +66,74 @@ def market_close_epoch(ticker):
         return None
 
 
+def get_calibrated_now_et() -> datetime:
+    """Returns timezone-aware datetime in America/New_York calibrated to exchange clock."""
+    try:
+        from backend.btc.kalshi_client import get_kalshi_utc_now
+        return get_kalshi_utc_now().astimezone(_ET)
+    except Exception:
+        return datetime.now(_ET)
+
+
+def get_calibrated_epoch() -> float:
+    """Returns Unix epoch timestamp calibrated to exchange clock."""
+    try:
+        from backend.btc.kalshi_client import get_kalshi_epoch
+        return get_kalshi_epoch()
+    except Exception:
+        return time.time()
+
+
+def get_contract_timing(ticker: str, active_m: dict = None) -> dict:
+    """
+    Computes exact timing metrics for a 15-minute contract:
+    - close_epoch: epoch when contract closes
+    - start_epoch: epoch when contract window opens (close_epoch - 900)
+    - sec_until_start: seconds until window starts (> 0 if not open yet)
+    - sec_elapsed: seconds elapsed since window start (< 0 if not open yet)
+    - sec_left: seconds remaining until contract close
+    - is_window_open: bool (True if start_epoch <= now_epoch < close_epoch)
+    """
+    close_epoch = None
+    if isinstance(active_m, dict):
+        ct_str = active_m.get("close_time") or active_m.get("expiration_time")
+        if ct_str:
+            try:
+                close_epoch = datetime.fromisoformat(str(ct_str).replace("Z", "+00:00")).timestamp()
+            except Exception:
+                pass
+        if not close_epoch and active_m.get("close_epoch_ms"):
+            try:
+                close_epoch = float(active_m["close_epoch_ms"]) / 1000.0
+            except Exception:
+                pass
+
+    if not close_epoch and ticker:
+        close_epoch = market_close_epoch(ticker)
+
+    if not close_epoch:
+        return None
+
+    now_epoch = get_calibrated_epoch()
+    start_epoch = close_epoch - 900.0
+    sec_until_start = start_epoch - now_epoch
+    sec_elapsed = now_epoch - start_epoch
+    sec_left = close_epoch - now_epoch
+    is_window_open = (sec_until_start <= 0.0 and sec_left > 0.0)
+
+    return {
+        "close_epoch": close_epoch,
+        "start_epoch": start_epoch,
+        "sec_until_start": sec_until_start,
+        "sec_elapsed": sec_elapsed,
+        "sec_left": sec_left,
+        "is_window_open": is_window_open,
+    }
+
+
 def market_finished(ticker) -> bool:
     close = market_close_epoch(ticker)
-    return close is not None and time.time() >= close
+    return close is not None and get_calibrated_epoch() >= close
 
 
 def remember(ticker, result) -> None:
@@ -80,6 +145,11 @@ def remember(ticker, result) -> None:
         if res.get(ticker) != result:
             res[ticker] = result
             _save()
+    try:
+        from backend.btc.paired_rollout_logger import attach_settlement_outcome
+        attach_settlement_outcome(interval_id=ticker, settled_price=0.0, outcome=result)
+    except Exception as _e:
+        logger.debug(f"[MarketResults] attach_settlement_outcome error: {_e}")
 
 
 def _fetch(ticker):

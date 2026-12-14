@@ -1,0 +1,385 @@
+{
+  "t9": {
+    "id": "074fdcac-aad1-4796-9f57-e19a9e342291",
+    "timestamp": "2026-11-20 06:00:52 AM ET",
+    "ticker": "KXBTC15M-26NOV200615-15",
+    "direction": "YES",
+    "side": "YES",
+    "prediction_direction": "YES",
+    "probability_percent": 78.0,
+    "entry_price": 0.55,
+    "count": 20.0,
+    "requested_count": 20,
+    "cost": 11.35,
+    "strike_price": 61989.43,
+    "ml_reasoning": "{\"reason\": \"Model singularity-tier2-microstructure conviction 78.0% on YES (style=GEMINI_REASONING)\", \"model\": \"singularity-tier2-microstructure\", \"confidence\": 78.0, \"is_unanimous\": false, \"directional_confluence_score\": 8.0, \"confluence_factors\": [\"Spot +0.13 ATR > Strike (+2.0)\", \"Kalshi YES 58c (+2.0)\", \"EMA9 > EMA21 (+1.0)\", \"15m ROC +0.060% (+1.0)\", \"1h ROC +0.454% (+1.0)\", \"OB Imb +46% (+1.0)\"]}",
+    "directional_confluence_score": 8.0,
+    "confluence_factors": [
+      "Spot +0.13 ATR > Strike (+2.0)",
+      "Kalshi YES 58c (+2.0)",
+      "EMA9 > EMA21 (+1.0)",
+      "15m ROC +0.060% (+1.0)",
+      "1h ROC +0.454% (+1.0)",
+      "OB Imb +46% (+1.0)"
+    ],
+    "status": "CLOSED",
+    "mode": "PAPER",
+    "pnl": -6.62,
+    "reason": "GEMINI_REASONING (GEMINI_REASONING)",
+    "is_manual": false,
+    "is_second_entry": false,
+    "is_third_entry": false,
+    "is_profit_reentry": false,
+    "reentry_index": 1,
+    "trading_style": "GEMINI_REASONING",
+    "signal_source": "GEMINI_REASONING",
+    "model_choice": "singularity-tier2-microstructure",
+    "catalysts": [
+      "Singularity Head Trader (singularity-tier2-microstructure): YES (78%) \u2014 \ud83c\udfaf [Sovereign 5-Tier Mandate: Tier 2: Bullish Momentum Expansion] [Singularity Tier 2 Momentum Expansion] High RSI 55.8 & BB %B 0.82 driven by un-exhausted bullish trend (ADX 12.4, EMA9>EMA21, Spot>=Strike, ROC +0.06%). Mandates YES trend continuation.",
+      "Tier 1 Cushion: Spot $62,016.00 vs Strike $61,989.43 (Delta $+26.57 vs Dynamic Clearance \u00b1$132.54) \u2014 CONTESTED ZONE",
+      "Tier 2 Wick Geometry: Balanced Candle Body (Upper Wick 25% / Lower Wick 0%)",
+      "Tier 3 Institutional Order Flow: 5m CVD +54 \u2014 Institutional Accumulation (Bullish YES)",
+      "Tier 4 Local Micro-Structure: Bullish Local Micro-Trend (EMA9-EMA21 +$63.2, RSI 55.8)",
+      "Tier 5 Asymmetric Pricing Skew: YES Ask $0.59 | NO Ask $0.42 (Corridor $0.45\u2013$0.70)"
+    ],
+    "overridden_vetoes": [],
+    "edge_model": {
+      "mode": "enforced",
+      "available": true,
+      "asset": "BTC",
+      "band": "50-70",
+      "price": 0.55,
+      "asset_effect_cents": -1.8,
+      "band_effect_cents": 1.24,
+      "fee_cents": 2.0,
+      "net_edge_cents": -2.55,
+      "calibrated_win_prob": 0.5445,
+      "would_allow": false,
+      "allowed": false,
+      "model_fitted_at": "2026-11-20T03:44:59.881708-04:00"
+    },
+    "strike": 61989.43,
+    "target_limit_price": 0.58,
+    "dynamic_contracts": null,
+    "is_pin_risk": false,
+    "is_unanimous": false,
+    "market_snapshot": "{\"price\": 62023.23, \"target\": 61989.43, \"confidence\": 78.0, \"conviction_grade\": \"GRADE A SETUP [TIER 2]\", \"primary_edge\": \"Moderate Confluence Setup\", \"raw_features\": {\"rsi\": 54.86942516278901, \"bb_upper\": 62116.17050974227, \"bb_lower\": 61475.88049025774, \"ema_9\": 61864.45983417431, \"ema_21\": 61814.00925266763, \"ema_50\": 61929.98938072276, \"atr\": 265.29409542023853, \"price_vs_vwap\": 189.5463271121189, \"cvd_value\": -3907.6613812260434, \"delta_to_target\": -0.005807441688040275, \"heuristic_score\": 0.0, \"news_sentiment_score\": 0.0, \"fng_value\": 12.0, \"high_24h\": 65476.38, \"low_24h\": 61220.0, \"volume_24h\": 13563.2330657, \"orderbook_imbalance\": 46.49, \"funding_rate\": -2.6323081224e-05, \"open_interest\": 33910.58170000014, \"is_weekend\": 0.0, \"hour_of_day\": 5.0, \"volume_15m_ratio\": 0.24732644998665443, \"upper_wick_ratio\": 0.054117489270383366, \"lower_wick_ratio\": 0.18951180257511763, \"body_to_range\": 0.756370708154499, \"range_24h_pos\": 0.17992519464897452, \"trend_1h\": \"BEARISH\", \"minutes_remaining\": 14.516666666666667, \"kalshi_yes_prob\": 58.5, \"kalshi_book_imbalance\": 0.0, \"roc_15m\": 0.06033637042530761, \"roc_1h\": 0.45393029423922027, \"roc_4h\": 0.1825385211036272, \"cvd_acceleration\": 53.757365974073565, \"cvd_divergence\": -14.729544687908243, \"vol_regime_percentile\": 0.2708333333333333, \"bb_percent_b_lag_4\": 0.1902070377574882, \"rsi_lag_4\": 0.4292322165647273, \"volume_15m_ratio_lag_4\": 0.4165187015700009, \"roc_15m_lag_4\": -0.01600904559785437, \"cvd_divergence_lag_4\": -16.31414335252068, \"bb_percent_b_lag_3\": 0.4918217421072004, \"rsi_lag_3\": 0.4916478928116529, \"volume_15m_ratio_lag_3\": 0.6043239547682683, \"roc_15m_lag_3\": 0.26411035213847445, \"cvd_divergence_lag_3\": -16.1453123281541, \"bb_percent_b_lag_2\": 0.7797339905619062, \"rsi_lag_2\": 0.5426411706455396, \"volume_15m_ratio_lag_2\": 0.479421631772609, \"roc_15m_lag_2\": 0.2493887562241966, \"cvd_divergence_lag_2\": -15.672041971901466, \"bb_percent_b_lag_1\": 1.1831275502777265, \"rsi_lag_1\": 0.6253044475480429, \"volume_15m_ratio_lag_1\": 0.6588480062811218, \"roc_15m_lag_1\": 0.5080380387140286, \"cvd_divergence_lag_1\": -14.814727437833508, \"bb_percent_b_lag_0\": 0.7964352000251425, \"rsi_lag_0\": 0.5486942516278901, \"volume_15m_ratio_lag_0\": 0.24732644998665443, \"roc_15m_lag_0\": -0.3625862783991354, \"cvd_divergence_lag_0\": -14.765018635033448}}",
+    "min_seen_bid": 0.26,
+    "max_seen_bid": 0.55,
+    "bid_path": [
+      [
+        1795172454.8,
+        0.53
+      ],
+      [
+        1795172461.9,
+        0.48
+      ],
+      [
+        1795172474.6,
+        0.45
+      ],
+      [
+        1795172482.9,
+        0.4
+      ],
+      [
+        1795172494.7,
+        0.36
+      ],
+      [
+        1795172508.7,
+        0.32
+      ],
+      [
+        1795172520.3,
+        0.29
+      ],
+      [
+        1795172537.2,
+        0.31
+      ],
+      [
+        1795172567.8,
+        0.29
+      ],
+      [
+        1795172589.1,
+        0.26
+      ]
+    ],
+    "pure_ai_mode": true,
+    "ai_sl_wick_count": 6,
+    "ai_catastrophe_wick_count": 2,
+    "sl_low_bid_count": 2,
+    "exit_reason": "AI_CATASTROPHE_DISASTER_STOP (-52.7%, BTC deficit $58.33, tick #2)",
+    "exit_price": 0.25,
+    "settled_at": 1795172589.8093271,
+    "loss_analysis": {
+      "trade_id": "074fdcac-aad1-4796-9f57-e19a9e342291",
+      "ticker": "KXBTC15M-26NOV200615-15",
+      "asset": "BTC",
+      "side": "YES",
+      "category": "FALSE_BREAKOUT_OVERBOUGHT",
+      "summary": "Bullish entry at overbought level (RSI 54.9, recent high 62.5, BB %b 1.18) encountered exhaustion reversal",
+      "severity": "HIGH",
+      "rsi_at_entry": 54.9,
+      "min_rsi_lag": 42.9,
+      "max_rsi_lag": 62.5,
+      "min_bb_b": 0.19,
+      "atr_at_entry": 265.29,
+      "cvd_at_entry": -3907.7,
+      "delta_at_entry": -0.006
+    }
+  },
+  "t10": {
+    "id": "ed93e84f-21b4-4eab-ad60-fda71b6aae9e",
+    "timestamp": "2026-11-20 06:00:54 AM ET",
+    "ticker": "KXETH15M-26NOV200615-15",
+    "direction": "YES",
+    "side": "YES",
+    "prediction_direction": "YES",
+    "probability_percent": 78.0,
+    "entry_price": 0.6,
+    "count": 13,
+    "requested_count": 13,
+    "cost": 8.02,
+    "strike_price": 1755.57,
+    "ml_reasoning": "{\"reason\": \"Model singularity-tier2-microstructure conviction 78.0% on YES (style=GEMINI_REASONING)\", \"model\": \"singularity-tier2-microstructure\", \"confidence\": 78.0, \"is_unanimous\": false, \"directional_confluence_score\": 8.5, \"confluence_factors\": [\"Spot +0.07 ATR > Strike (+1.0)\", \"Kalshi YES 57c (+2.0)\", \"BB %b slope +0.13 (+1.5)\", \"EMA9 > EMA21 (+1.0)\", \"15m ROC +0.062% (+1.0)\", \"1h ROC +0.347% (+1.0)\", \"OB Imb +28% (+1.0)\"]}",
+    "directional_confluence_score": 8.5,
+    "confluence_factors": [
+      "Spot +0.07 ATR > Strike (+1.0)",
+      "Kalshi YES 57c (+2.0)",
+      "BB %b slope +0.13 (+1.5)",
+      "EMA9 > EMA21 (+1.0)",
+      "15m ROC +0.062% (+1.0)",
+      "1h ROC +0.347% (+1.0)",
+      "OB Imb +28% (+1.0)"
+    ],
+    "status": "OPEN",
+    "mode": "PAPER",
+    "pnl": 0.0,
+    "reason": "GEMINI_REASONING (GEMINI_REASONING)",
+    "is_manual": false,
+    "is_second_entry": false,
+    "is_third_entry": false,
+    "is_profit_reentry": false,
+    "reentry_index": 1,
+    "trading_style": "GEMINI_REASONING",
+    "signal_source": "GEMINI_REASONING",
+    "model_choice": "singularity-tier2-microstructure",
+    "catalysts": [
+      "Singularity Head Trader (singularity-tier2-microstructure): YES (78%) \u2014 \ud83c\udfaf [Sovereign 5-Tier Mandate: Tier 2: Bullish Momentum Expansion] [Singularity Tier 2 Momentum Expansion] High RSI 58.1 & BB %B 0.82 driven by un-exhausted bullish trend (ADX 14.4, EMA9>EMA21, Spot>=Strike, ROC -0.26%). Mandates YES trend continuation.",
+      "Tier 1 Cushion: Spot $1,755.62 vs Strike $1,755.57 (Delta $+0.05 vs Dynamic Clearance \u00b1$4.72) \u2014 CONTESTED ZONE",
+      "Tier 2 Wick Geometry: Balanced Candle Body (Upper Wick 14% / Lower Wick 26%)",
+      "Tier 3 Institutional Order Flow: 5m CVD +469 \u2014 Institutional Accumulation (Bullish YES)",
+      "Tier 4 Local Micro-Structure: Neutral Micro-Equilibrium (EMA9-EMA21 $+3.3, RSI 58.1)",
+      "Tier 5 Asymmetric Pricing Skew: YES Ask $0.53 | NO Ask $0.47 (Corridor $0.45\u2013$0.70)"
+    ],
+    "overridden_vetoes": [],
+    "edge_model": {
+      "mode": "enforced",
+      "available": true,
+      "asset": "ETH",
+      "band": "50-70",
+      "price": 0.6,
+      "asset_effect_cents": -0.09,
+      "band_effect_cents": 1.24,
+      "fee_cents": 2.0,
+      "net_edge_cents": -0.85,
+      "calibrated_win_prob": 0.6115,
+      "would_allow": false,
+      "allowed": false,
+      "model_fitted_at": "2026-11-20T03:44:59.881708-04:00"
+    },
+    "strike": 1755.57,
+    "target_limit_price": 0.56,
+    "dynamic_contracts": null,
+    "is_pin_risk": true,
+    "is_unanimous": false,
+    "market_snapshot": "{\"price\": 1756.19, \"target\": 1755.57, \"confidence\": 78.0, \"conviction_grade\": \"GRADE A SETUP [TIER 2]\", \"primary_edge\": \"Moderate Confluence Setup\", \"raw_features\": {\"rsi\": 58.08146389949467, \"bb_upper\": 1759.114438876728, \"bb_lower\": 1736.7655611232717, \"ema_9\": 1751.236834492427, \"ema_21\": 1747.920146386939, \"ema_50\": 1749.4614230466432, \"atr\": 8.619276921611007, \"price_vs_vwap\": 14.256111292860624, \"cvd_value\": -22031.358970675905, \"delta_to_target\": -0.026771931623348958, \"heuristic_score\": 0.0, \"news_sentiment_score\": 0.0, \"fng_value\": 12.0, \"high_24h\": 1842.0, \"low_24h\": 1715.85, \"volume_24h\": 189029.00301024003, \"orderbook_imbalance\": 28.5, \"funding_rate\": 1.65804028012e-05, \"open_interest\": 667657.9710000016, \"is_weekend\": 0.0, \"hour_of_day\": 5.0, \"volume_15m_ratio\": 0.20861874664501198, \"upper_wick_ratio\": 0.13896103896102988, \"lower_wick_ratio\": 0.2597402597402582, \"body_to_range\": 0.6012987012987119, \"range_24h_pos\": 0.3111375346809352, \"trend_1h\": \"BEARISH\", \"minutes_remaining\": 14.116666666666667, \"kalshi_yes_prob\": 57.0, \"kalshi_book_imbalance\": 0.0, \"roc_15m\": 0.062104723377593624, \"roc_1h\": 0.34740673443384446, \"roc_4h\": 0.48693124599468957, \"cvd_acceleration\": 473.3568320536489, \"cvd_divergence\": -2556.053554202612, \"vol_regime_percentile\": 0.20833333333333334, \"bb_percent_b_lag_4\": 0.5377525421459246, \"rsi_lag_4\": 0.49344320154813126, \"volume_15m_ratio_lag_4\": 0.4639440762863533, \"roc_15m_lag_4\": -0.03209040325029629, \"cvd_divergence_lag_4\": -2679.2302235050092, \"bb_percent_b_lag_3\": 0.6936284284637845, \"rsi_lag_3\": 0.5531461694677122, \"volume_15m_ratio_lag_3\": 0.394119136765144, \"roc_15m_lag_3\": 0.3210070449581779, \"cvd_divergence_lag_3\": -2635.1196302339254, \"bb_percent_b_lag_2\": 0.6854564583600229, \"rsi_lag_2\": 0.5541566935768055, \"volume_15m_ratio_lag_2\": 0.3205695471893883, \"roc_15m_lag_2\": 0.005713926553195881, \"cvd_divergence_lag_2\": -2661.58399077863, \"bb_percent_b_lag_1\": 1.0589288593567674, \"rsi_lag_1\": 0.6380694628557955, \"volume_15m_ratio_lag_1\": 0.5210059732890879, \"roc_15m_lag_1\": 0.5439347278326591, \"cvd_divergence_lag_1\": -2513.145845380286, \"bb_percent_b_lag_0\": 0.8203740285747813, \"rsi_lag_0\": 0.5808146389949467, \"volume_15m_ratio_lag_0\": 0.20861874664501198, \"roc_15m_lag_0\": -0.2631085450608962, \"cvd_divergence_lag_0\": -2557.3063948104323, \"market_regime\": \"Compression/Mean-Reversion\", \"regime\": \"Compression/Mean-Reversion\", \"regime_code\": 0, \"regime_slug\": \"COMPRESSION_MEAN_REVERSION\"}}",
+    "min_seen_bid": 0.01,
+    "max_seen_bid": 0.6,
+    "bid_path": [
+      [
+        1795172461.9,
+        0.51
+      ],
+      [
+        1795172474.6,
+        0.52
+      ],
+      [
+        1795172482.9,
+        0.44
+      ],
+      [
+        1795172494.8,
+        0.37
+      ],
+      [
+        1795172508.7,
+        0.31
+      ],
+      [
+        1795172520.4,
+        0.3
+      ],
+      [
+        1795172537.8,
+        0.32
+      ],
+      [
+        1795172548.2,
+        0.36
+      ],
+      [
+        1795172568.9,
+        0.34
+      ],
+      [
+        1795172578.5,
+        0.36
+      ],
+      [
+        1795172591.1,
+        0.34
+      ],
+      [
+        1795172606.9,
+        0.4
+      ],
+      [
+        1795172619.1,
+        0.39
+      ],
+      [
+        1795172629.3,
+        0.4
+      ],
+      [
+        1795172639.3,
+        0.34
+      ],
+      [
+        1795172650.2,
+        0.25
+      ],
+      [
+        1795172661.2,
+        0.28
+      ],
+      [
+        1795172668.5,
+        0.27
+      ],
+      [
+        1795172681.3,
+        0.21
+      ],
+      [
+        1795172693.7,
+        0.22
+      ],
+      [
+        1795172707.2,
+        0.25
+      ],
+      [
+        1795172724.6,
+        0.28
+      ],
+      [
+        1795172733.8,
+        0.22
+      ],
+      [
+        1795172745.1,
+        0.19
+      ],
+      [
+        1795172756.4,
+        0.18
+      ],
+      [
+        1795172770.0,
+        0.16
+      ],
+      [
+        1795172781.2,
+        0.17
+      ],
+      [
+        1795172794.5,
+        0.24
+      ],
+      [
+        1795172807.4,
+        0.29
+      ],
+      [
+        1795172817.4,
+        0.26
+      ],
+      [
+        1795172832.2,
+        0.22
+      ],
+      [
+        1795172843.0,
+        0.23
+      ],
+      [
+        1795172876.1,
+        0.14
+      ],
+      [
+        1795172890.1,
+        0.1
+      ],
+      [
+        1795172899.9,
+        0.09
+      ],
+      [
+        1795172922.9,
+        0.07
+      ],
+      [
+        1795172954.0,
+        0.1
+      ],
+      [
+        1795172965.3,
+        0.09
+      ],
+      [
+        1795172988.8,
+        0.11
+      ],
+      [
+        1795172997.8,
+        0.14
+      ],
+      [
+        1795173007.1,
+        0.1
+      ],
+      [
+        1795173034.6,
+        0.04
+      ],
+      [
+        1795173040.5,
+        0.03
+      ],
+      [
+        1795173062.8,
+        0.01
+      ]
+    ],
+    "pure_ai_mode": true,
+    "sl_low_bid_count": 38,
+    "ai_sl_wick_count": 17
+  }
+}

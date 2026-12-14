@@ -1,23 +1,38 @@
-## Survey Dispatch: Explorer 3 (Frontend JS, State, Performance & UX)
+## 2026-11-10T04:06:55Z
+From: 521aabac-803b-4420-8e45-1638eb7de631
+Priority: MESSAGE_PRIORITY_HIGH
 
-**Identity**: explorer_survey_3
-**Working Directory**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3
-**Parent Conversation ID**: 269a1b7a-33d9-4136-b7da-906e573af819
-**Original User Request**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
+You are explorer_survey_3.
+Your working directory is: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3\
+Project root: C:\Users\Vill3\Desktop\kalshi-ai-trader
 
-### Objective
-Investigate `static/app.js` (and any related JavaScript files) regarding tab switching (Financial vs Sports), settings drawer interactions, API calls for settings persistence, performance/stuttering issues, and universe display handling (especially "BOTH").
+MANDATORY INSTRUCTION: You MUST read the original user request before starting work:
+Path: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
 
-### Tasks
-1. Read `ORIGINAL_REQUEST.md` (latest section timestamp 2026-10-07T22:35:21Z).
-2. Deeply inspect `static/app.js` (and any other JS assets).
-3. Investigate the tab switching logic between Financial and Sports. Identify causes of UI stutter, unnecessary re-renders, redundant network calls, or flicker.
-4. Examine how settings are loaded, populated into the DOM, and saved via API.
-5. Identify all button, toggle, and slider handlers. Check if there are any naming collisions, missing listeners, or race conditions.
-6. Check how "BOTH" is currently handled in the frontend UI, and how it should be displayed seamlessly across both the Financial and Sports settings drawers.
-7. Write your comprehensive findings and recommendations to `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3\survey_report.md`.
-8. Send a message to parent upon completion.
+Your mission:
+Survey and audit the frontend dashboard integration and test suite infrastructure:
+1. Thoroughly investigate `static/saas_dashboard.html` and any related scripts/styles for the sports universe:
+   - Check gameboard card cleanup, layout, and rendering logic.
+   - Check modal scrolling, alternate leg selection modals, swap modals, and responsive styling.
+   - Trace UI data binding to backend sports endpoints (e.g. gameboard fetch, leg candidate swap, ladder controls, status displays).
+   - Identify frontend runtime bugs, unhandled API error responses, missing DOM elements, JS console errors, and accessibility/UX friction.
+2. Investigate the test suite under `tests/`:
+   - Catalog existing tests relevant to sports universe (backend, engines, models, integration).
+   - Identify test running commands and environment requirements.
+   - Identify what test coverage currently exists for the sports universe vs. what critical paths lack tests.
+3. Map out evaluation metrics for stability, latency, arbiter accuracy, user experience, and risk controls.
+4. Provide a detailed feature inventory and bug/edge-case catalog with exact file paths and line numbers.
 
+Scope boundaries:
+- You are READ-ONLY. Do NOT modify source code or tests.
+- Produce your detailed findings in `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3\analysis.md` and a summary `handoff.md` in the same directory.
+- Update `progress.md` in your directory periodically.
+- Send a message when complete.
 
-## 2026-10-07T22:38:14Z
-You are explorer_survey_3. Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3. Read your dispatch at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3\DISPATCH.md and ORIGINAL_REQUEST.md at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md. Investigate static/app.js regarding tab switching, performance/stuttering issues, settings drawer interactions, API calls, and universe display handling (especially "BOTH"). Write your detailed survey findings to C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_3\survey_report.md. When finished, send a message to parent (ID: 269a1b7a-33d9-4136-b7da-906e573af819).
+## 2026-11-10T04:17:45Z
+From: 521aabac-803b-4420-8e45-1638eb7de631
+Priority: MESSAGE_PRIORITY_HIGH
+
+**Context**: Survey Phase - Frontend Dashboard & Test Infra Audit
+**Content**: Safety timer tick (10 min elapsed). Checking in on your audit status of `static/saas_dashboard.html`, gameboard cards, modal scrolling, and test suite discovery under `tests/`.
+**Action**: Please provide a brief status update or finalize your `analysis.md` and `handoff.md`.

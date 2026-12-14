@@ -1,42 +1,50 @@
-## Dispatch: Worker M1 (Backend "BOTH" Persistence & API Integrity)
+## 2026-11-10T04:24:53Z
+You are worker_m1.
+Your working directory is: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m1\
+Project root: C:\Users\Vill3\Desktop\kalshi-ai-trader
 
-**Identity**: worker_m1
-**Working Directory**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m1
-**Parent Conversation ID**: 269a1b7a-33d9-4136-b7da-906e573af819
-**Original User Request**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
-**Project Plan**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\orchestrator_7\PROJECT.md
-**Survey Findings**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_2\survey_report.md
+MANDATORY INSTRUCTION: You MUST read the original user request before starting work:
+Path: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
 
-### Exclusive File Ownership
-- `backend/routes/engine.py`
-- `backend/database/models.py`
-(Do NOT modify `static/saas_dashboard.html` or `static/js/app.js` — those are owned by M2/M3).
+Read the project plan and Explorer 2 findings:
+- Project Plan: C:\Users\Vill3\Desktop\kalshi-ai-trader\PROJECT.md
+- Survey 2 Report: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_2\handoff.md
+- Survey 1 Report: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1\handoff.md
 
-### Mandatory Integrity Warning
-DO NOT CHEAT. All implementations must be genuine. DO NOT hardcode test results, create dummy/facade implementations, or circumvent the intended task. A teamwork_preview_auditor will independently verify your work. Integrity violations WILL be detected and your work WILL be rejected.
+FILE OWNERSHIP:
+You EXCLUSIVELY own and may modify ONLY these files:
+- backend/sports_engine/gemini_sports_arbiter.py
+- backend/sports_engine/ladder_picker.py
+- backend/sports_engine/ladder_executor.py
+- backend/sports_engine/singles_executor.py
 
-### Objective
-Implement the backend fixes to guarantee that when a user sets their `trading_universe` to `"BOTH"`, it is never overwritten or reset by toggling auto-trading or updating financial configurations.
+DO NOT modify any other files (routes, frontend, or unrelated engines).
 
-### Specific Tasks
-1. Read `survey_report.md` from `explorer_survey_2`.
-2. In `backend/routes/engine.py` (around line 706):
-   - In `api_btc_trade_toggle`, remove `update_user_trading_universe(user_id, "SPORTS")`. Toggling auto-trade must only toggle `ai_enabled` and never alter `trading_universe`.
-3. In `backend/database/models.py` (around line 808):
-   - In `update_user_config()`, change `trading_universe: Optional[str] = None`.
-   - In the SQL UPDATE statement, use `COALESCE(?, trading_universe, 'FINANCIAL')` so omitting `trading_universe` preserves the existing database value.
-4. In `backend/routes/engine.py` (around line 916):
-   - In `api_btc_trade_config_post`, pass `trading_universe=None` (or omit) so it never forces `"FINANCIAL"` over `"BOTH"`.
-5. Run the existing test suite:
-   `python -m pytest tests/test_r2_r5_multi_universe_and_timestamps.py -v`
-   Ensure all existing tests pass, and write a test or run a verification confirming that updating config or toggling auto-trade preserves `"BOTH"` in the database.
-6. Write a complete handoff report to `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m1\handoff.md` detailing:
-   - What was changed
-   - Exact lines modified
-   - Build/test execution commands and full passing results
-   - Verification evidence
-7. Send a message to parent upon completion.
+MANDATORY INTEGRITY WARNING:
+DO NOT CHEAT. All implementations must be genuine. DO NOT hardcode test results, create dummy/facade implementations, or circumvent the intended task. A teamwork_auditor will independently verify your work. Integrity violations WILL be detected and your work WILL be rejected.
+
+Your Tasks for Milestone M1 (Sports Engines & Gemini Quota Hardening):
+1. Fix Pre-Cache Quota Burn in `backend/sports_engine/gemini_sports_arbiter.py`:
+   - In `audit_shadow_income_harvest` (lines ~303-314), check `_AUDIT_CACHE` BEFORE acquiring key or incrementing quota tracker.
+   - If cache hits and is fresh (< _CACHE_TTL_SECONDS), return cached data immediately with 0 quota burned.
+2. Implement Daily Quota Persistence & 429 Failover in `backend/sports_engine/gemini_sports_arbiter.py`:
+   - Store daily quota usage in `sports_data.db` (table `sports_gemini_quota_tracker` with columns `key_tag`, `date_str`, `call_count`, `last_called_epoch`) so server restarts/worker recycling do not reset call counts.
+   - In `call_gemini_rest`, if Key 1 encounters HTTP 429 quota exhaustion, failover to Key 2 in `SPORTS_GEMINI_SHADOW_KEY`.
+   - Implement quota refund: if an API call fails with 503/429/network error and does not produce a response, decrement or refund the usage count.
+3. Fix Rollover 90 Arbiter Key Routing in `backend/sports_engine/ladder_picker.py:2581`:
+   - Pass `"ROLLOVER_90"` to `is_sports_claude_available("ROLLOVER_90")` so that Rollover 90 correctly routes to `SPORTS_GEMINI_ROLLOVER_KEY` or falls back to available Gemini keys, rather than defaulting to empty `"STANDARD"`.
+4. Fix Daily Singles Execution Status String Check in `backend/sports_engine/singles_executor.py:58`:
+   - Update `if isinstance(res, dict) and res.get("status") == "success":` to also accept `"ok"` or `res.get("combo_executed")` as successful execution, aligning with `api_sports_combo_execute()` returns.
+5. Align Price Corridor in `backend/sports_engine/ladder_executor.py:208`:
+   - Update `_are_legs_stale`: allow valid prices up to 0.77 (`0.70 <= _p <= 0.77`), preventing premature staleness invalidation of vetted candidate legs.
 
 
-## 2026-10-07T22:54:44Z
-You are worker_m1. Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m1. Read your dispatch at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m1\DISPATCH.md, ORIGINAL_REQUEST.md at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md, and survey report at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_2\survey_report.md. Implement the backend fixes for Milestone 1 in backend/routes/engine.py and backend/database/models.py to prevent any overwriting or loss of the "BOTH" trading universe. Run existing tests and verify that "BOTH" persists under all conditions. Write your handoff report to C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\worker_m1\handoff.md and send a message to parent (ID: 269a1b7a-33d9-4136-b7da-906e573af819).
+## 2026-11-10T04:35:12Z
+**Context**: Milestone M1 Implementation (Sports Engines & Gemini Quota Hardening)
+**Content**: Safety timer tick (10 minutes elapsed). Checking in on your progress regarding:
+1. Cache-hit quota burn prevention in `gemini_sports_arbiter.py`
+2. SQLite daily quota persistence and HTTP 429 failover in `gemini_sports_arbiter.py`
+3. Rollover 90 Arbiter key routing in `ladder_picker.py`
+4. Daily singles status check in `singles_executor.py`
+5. Price corridor alignment in `ladder_executor.py`
+**Action**: Please provide a brief status update or write your progress to `progress.md`.

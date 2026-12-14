@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class PerformanceTracker:
-    DEFAULT_SETUPS = ["ORB_BREAKOUT", "VWAP_RECLAIM", "SQUEEZE_IGNITION", "MANUAL"]
+    DEFAULT_SETUPS = ["ORB_BREAKOUT", "VWAP_RECLAIM", "SQUEEZE_IGNITION", "SESSION_SWEEP_FVG", "MANUAL"]
 
     @staticmethod
     def get_setup_performance(user_id: int) -> Dict[str, Any]:

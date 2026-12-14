@@ -1,0 +1,40 @@
+2801: 
+2802:     rf = d.get("raw_features", {}) if isinstance(d.get("raw_features"), dict) else {}
+2803: 
+2804: 
+2805: 
+2806:     if not inds and df_ind is not None and len(df_ind) > 0:
+2807: 
+2808:         last_r = df_ind.iloc[-1]
+2809: 
+2810:         inds = {
+2811: 
+2812:             k: safe_float(last_r.get(k), 0.0)
+2813: 
+2814:             for k in ("atr", "vwap", "cvd", "ema_9", "ema_21", "adx", "rsi", "bb_pct_b", "roc_15m", "macd_hist", "cvd_divergence", "orderbook_imbalance")
+2815: 
+2816:         }
+2817: 
+2818: 
+2819: 
+2820:     atr_val = safe_float(inds.get("atr") or rf.get("atr"), 0.0)
+2821: 
+2822:     if atr_val <= 0:
+2823: 
+2824:         atr_val = 150.0 if asset == "BTC" else (15.0 if asset == "ETH" else max(1.0, s_val * 0.002))
+2825: 
+2826: 
+2827: 
+2828:     # Extract 5m / 3-bar CVD, CVD divergence, 15m ROC, RSI, BB %B, and L2 orderbook imbalance
+2829: 
+2830:     cvd_val = safe_float(
+2831: 
+2832:         (d.get("realtime_taker_aggressor_cvd") or {}).get("cvd_5m")
+2833: 
+2834:         or (d.get("cvd_orderflow_delta") or {}).get("cvd_3bar_delta")
+2835: 
+2836:         or (d.get("cvd_orderflow_delta") or {}).get("cvd_value")
+2837: 
+2838:         or (d.get("singularity_5_tier_telemetry") or {}).get("tier_3_institutional_cvd_orderflow", {}).get("cvd_5m_delta")
+2839: 
+2840:         or inds.get("cvd")

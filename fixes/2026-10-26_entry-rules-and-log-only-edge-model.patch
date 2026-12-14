@@ -1,0 +1,443 @@
+diff --git a/backend/auth/routes.py b/backend/auth/routes.py
+index df73e1f..2b1e17e 100644
+--- a/backend/auth/routes.py
++++ b/backend/auth/routes.py
+@@ -866,6 +866,14 @@ def get_strategy_stats():
+     return data
+ 
+ 
++def _entry_rules_ok(ticker, price):
++    try:
++        from backend.btc.edge_model import check_entry_rules
++        return check_entry_rules(ticker, price)
++    except Exception:
++        return True, ""
++
++
+ @router.get("/my_signal")
+ def get_my_signal(current_user: dict = Depends(get_current_user)):
+     """What the auto-trader sees and will do for THIS user right now, using the same
+@@ -965,6 +973,8 @@ def get_my_signal(current_user: dict = Depends(get_current_user)):
+         reason = _daily_limit(current_user)
+     elif ask is None or ask < 0.15 or ask > 0.85:
+         reason = "Price outside the 15\u201385\u00a2 entry range"
++    elif not current_user.get("one_shot_ai") and source != "RL_SCALPER" and not _entry_rules_ok(ticker, ask)[0]:
++        reason = "Blocked by entry rules: " + _entry_rules_ok(ticker, ask)[1]
+     else:
+         chart = snap.get("chart") or {}
+         strike = float(snap.get("strike") or 0)
+diff --git a/backend/btc/auto_executor/saas_broadcaster.py b/backend/btc/auto_executor/saas_broadcaster.py
+index 012df9a..f92e412 100644
+--- a/backend/btc/auto_executor/saas_broadcaster.py
++++ b/backend/btc/auto_executor/saas_broadcaster.py
+@@ -85,6 +85,15 @@ from .shared import (
+     split_overridden_vetoes,
+ )
+ 
++
++def _edge_model_verdict(ticker, side, price, user):
++    """Log-only verdict of the edge model for a placed trade (never blocks; see edge_model.py)."""
++    try:
++        from backend.btc.edge_model import shadow_evaluate
++        return shadow_evaluate(ticker, side, price, float(user.get("min_edge_cents", 0.0) or 0.0))
++    except Exception as e:
++        return {"mode": "log_only", "available": False, "error": str(e)}
++
+ # ── Per-user signal snapshot (read by the dashboard's AI Intelligence panel) ──────────
+ # The worker evaluates each (trading_style, signal_source) combination that users run.
+ # The latest result per combination is saved so the web server can show every user the
+@@ -1532,16 +1541,20 @@ class SaasBroadcasterMixin:
+                                 logger.warning(f"[SaaS Multitenant] {user.get('username')}: Global Circuit Breaker Tripped ({trip_reason}). Halting all universe execution.")
+                             return
+ 
+-                        # Edge Guard (per-user setting, on by default): only buy when the forecast
+-                        # probability beats the price after Kalshi's fee by more than the user's minimum.
+-                        # The RL scalper decides by action, not probability, so it is exempt.
+-                        if not is_auto_force and not is_one_shot and not is_gemini_every_interval and u_source != "RL_SCALPER" and False:  # EV edge gate removed: focus on winning trades only
+-                            min_edge = float(user.get("min_edge_cents", 0.0) or 0.0)
+-                            edge = calculate_realized_edge_cents(conf, market_price)
+-                            if edge <= min_edge:
+-                                logger.info(
+-                                    f"[SaaS Multitenant] Edge Guard: {user.get('username')} skipped {side.upper()} @ {market_price:.2f} "
+-                                    f"on {current_interval_id} (prob {float(conf):.1f}%, edge {edge:+.1f}c <= min {min_edge:.1f}c)")
++                        # Entry rules (audit #4): only the allowed assets, at or above the minimum entry
++                        # price - see backend/btc/edge_model.py and backend/data/entry_rules.json.
++                        # The old probability-based Edge Guard stays removed: the forecast % carries no
++                        # information beyond the price. One-shot (an explicit manual request) and the RL
++                        # scalper (exits before settlement) are exempt.
++                        if not is_one_shot and u_source != "RL_SCALPER":
++                            from backend.btc.edge_model import check_entry_rules
++                            _rules_ok, _rules_why = check_entry_rules(current_interval_id, market_price)
++                            if not _rules_ok:
++                                _log_key = (user['id'], current_interval_id, "ENTRY_RULES")
++                                if _log_key not in _daily_limit_logged:
++                                    _daily_limit_logged.add(_log_key)
++                                    logger.info(f"[SaaS Multitenant] Entry rules: {user.get('username')} skipped {side.upper()} "
++                                                f"@ {market_price:.2f} on {current_interval_id}: {_rules_why}")
+                                 return
+ 
+                         if consume_one_shot:
+@@ -1858,6 +1871,7 @@ class SaasBroadcasterMixin:
+                             "model_choice": "CLAUDE_SONNET_5_5" if (is_gemini_every_interval or gemini_authoritative) else user.get("model_choice", "RL_DQN"),
+                             "catalysts": split_overridden_vetoes(forecast.get("catalysts", []) if forecast else [])[0],
+                             "overridden_vetoes": split_overridden_vetoes(forecast.get("catalysts", []) if forecast else [])[1],
++                            "edge_model": _edge_model_verdict(current_interval_id, side, filled_price, user),
+                             "strike": strike,
+                             "target_limit_price": order_limit_price,
+                             "dynamic_contracts": dyn_contracts,
+diff --git a/backend/btc/edge_model.py b/backend/btc/edge_model.py
+new file mode 100644
+index 0000000..734e840
+--- /dev/null
++++ b/backend/btc/edge_model.py
+@@ -0,0 +1,350 @@
++"""
++Entry rules + log-only edge model (audit item #4, Oct 26 2026).
++
++WHY
++  The bot's confidence % carries no information beyond the contract price: on 1,894
++  deduplicated signals (Sep 23 - Oct 26) it scored worse than a flat guess, and with the
++  price known its weight was ~0. A walk-forward test of a data-fitted edge gate cut losses
++  mostly by trading less, not by picking better trades. The one pattern that held in both
++  halves of the data was simple: BTC/ETH contracts priced 30c or more.
++
++WHAT THIS MODULE DOES
++  1. ENTRY RULES (enforced): only trade the allowed assets, at or above a minimum entry
++     price. Both live in backend/data/entry_rules.json (created with defaults, re-read
++     whenever the file changes, so no restart is needed to adjust them):
++         {"enabled": true, "allowed_assets": ["BTC", "ETH"], "min_entry_price": 0.30}
++  2. EDGE MODEL (log-only, never blocks a trade): per-contract edge after fees estimated as
++     asset effect + price-band effect, fitted on settled bot trades (time-weighted, shrunk
++     toward zero). Each placed trade records what the model would have done ("edge_model"),
++     and every refit writes a scorecard of the last 7 days to backend/data/edge_model.json:
++     did the trades the model liked actually do better than the ones it didn't?
++     Only consider letting it gate trades once that scorecard is reliably positive.
++"""
++import collections
++import json
++import logging
++import math
++import os
++import re
++import sqlite3
++import threading
++import time
++from datetime import datetime, timedelta, timezone
++from typing import Any, Dict, Optional, Tuple
++
++logger = logging.getLogger(__name__)
++
++# ── Settings ────────────────────────────────────────────────────────────────────────
++DEFAULT_RULES = {"enabled": True, "allowed_assets": ["BTC", "ETH"], "min_entry_price": 0.30}
++
++HALF_LIFE_DAYS = 7.0       # older settled trades count less (weight halves every 7 days)
++SHRINK_K = 60.0            # pseudo-trades of "zero edge" added to every estimate
++WINDOW_DAYS = 30           # only trades from the last 30 days are used
++REFIT_EVERY_SECONDS = 6 * 3600
++SCORECARD_DAYS = 7
++EXCLUDED_STYLES = {"MANUAL_KALSHI", "SPORTS_MANUAL", "SPORTS_COMBO"}
++
++_ET = timezone(timedelta(hours=-4))
++_ASSET_RE = re.compile(r"^KX([A-Z]+?)15M-")
++
++_rules_cache: Dict[str, Any] = {"mtime": None, "rules": dict(DEFAULT_RULES)}
++_model_cache: Dict[str, Any] = {"mtime": None, "model": None}
++_refit_lock = threading.Lock()
++_refit_running = False
++
++
++def _data_dir() -> str:
++    from backend.database.models import DATA_DIR
++    return os.path.abspath(DATA_DIR)
++
++
++def _rules_path() -> str:
++    return os.path.join(_data_dir(), "entry_rules.json")
++
++
++def _model_path() -> str:
++    return os.path.join(_data_dir(), "edge_model.json")
++
++
++def _fee(price: float) -> float:
++    try:
++        from backend.btc.fees import kalshi_order_fee
++        return kalshi_order_fee(price, 1)
++    except Exception:
++        raw = 0.07 * price * (1.0 - price)
++        return math.ceil(round(raw * 100.0, 6)) / 100.0 if raw > 0 else 0.0
++
++
++def asset_of(ticker: str) -> Optional[str]:
++    m = _ASSET_RE.match(str(ticker or "").upper())
++    return m.group(1) if m else None
++
++
++def price_band(price: float) -> str:
++    p = float(price)
++    if p < 0.30:
++        return "<30"
++    if p < 0.50:
++        return "30-50"
++    if p < 0.70:
++        return "50-70"
++    if p < 0.85:
++        return "70-85"
++    return "85+"
++
++
++# ── 1. Entry rules (enforced) ───────────────────────────────────────────────────────
++def get_rules() -> Dict[str, Any]:
++    path = _rules_path()
++    try:
++        mtime = os.path.getmtime(path)
++    except OSError:
++        try:
++            with open(path, "w", encoding="utf-8") as f:
++                json.dump(DEFAULT_RULES, f, indent=2)
++            mtime = os.path.getmtime(path)
++        except OSError:
++            return dict(DEFAULT_RULES)
++    if _rules_cache["mtime"] != mtime:
++        try:
++            with open(path, "r", encoding="utf-8") as f:
++                raw = json.load(f) or {}
++            rules = dict(DEFAULT_RULES)
++            rules["enabled"] = bool(raw.get("enabled", True))
++            rules["allowed_assets"] = [str(a).upper().strip() for a in (raw.get("allowed_assets") or []) if str(a).strip()]
++            rules["min_entry_price"] = min(0.99, max(0.0, float(raw.get("min_entry_price", 0.30))))
++            _rules_cache.update(mtime=mtime, rules=rules)
++            logger.info(f"[EntryRules] Loaded {rules}")
++        except Exception as e:
++            # A broken edit must not silently remove the protection: keep the last good rules.
++            logger.error(f"[EntryRules] Could not read {path}: {e}. Keeping {_rules_cache['rules']}")
++    return dict(_rules_cache["rules"])
++
++
++def check_entry_rules(ticker: str, price: float) -> Tuple[bool, str]:
++    """(allowed, reason). Applies to automated entries on 15-minute crypto/forex markets."""
++    rules = get_rules()
++    if not rules.get("enabled", True):
++        return True, ""
++    asset = asset_of(ticker)
++    if asset is None:
++        return True, ""  # not a 15-minute market; these rules don't cover it
++    allowed = rules.get("allowed_assets") or []
++    if allowed and asset not in allowed:
++        return False, f"{asset} is not in the allowed assets ({', '.join(allowed)})"
++    try:
++        p = float(price)
++    except (TypeError, ValueError):
++        return False, "entry price unknown"
++    min_p = float(rules.get("min_entry_price", 0.0) or 0.0)
++    if p < min_p:
++        return False, f"entry {p * 100:.0f}c is below the {min_p * 100:.0f}c minimum"
++    return True, ""
++
++
++# ── 2. Edge model (log-only) ────────────────────────────────────────────────────────
++def _to_dt(v) -> Optional[datetime]:
++    """Trade timestamps come as ISO (with offset or Z), 'YYYY-MM-DD hh:mm:ss AM ET' or epoch."""
++    if v is None or v == "":
++        return None
++    if isinstance(v, (int, float)):
++        x = float(v)
++        return datetime.fromtimestamp(x / 1000.0 if x > 1e11 else x, _ET)
++    s = str(v).strip()
++    try:
++        return datetime.fromtimestamp(float(s), _ET)
++    except ValueError:
++        pass
++    s = s.replace(" ET", "").replace("Z", "+00:00")
++    for fmt in (None, "%Y-%m-%d %I:%M:%S %p", "%Y-%m-%d %H:%M:%S"):
++        try:
++            d = datetime.fromisoformat(s) if fmt is None else datetime.strptime(s, fmt)
++            return d.replace(tzinfo=_ET) if d.tzinfo is None else d
++        except ValueError:
++            continue
++    return None
++
++
++def _load_results() -> Dict[str, str]:
++    try:
++        with open(os.path.join(_data_dir(), "market_results.json"), "r") as f:
++            return {k: v for k, v in (json.load(f) or {}).items() if v in ("YES", "NO")}
++    except (OSError, ValueError):
++        return {}
++
++
++def _settled_signals(since: datetime) -> list:
++    """One observation per (market, side): bot trades only, outcome = how the market settled."""
++    from backend.database.models import DB_PATH
++    results = _load_results()
++    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=10.0)
++    try:
++        rows = conn.execute(
++            "SELECT ticker, side, entry_price, trading_style, timestamp, raw_json FROM trades").fetchall()
++    finally:
++        conn.close()
++    groups = collections.defaultdict(list)
++    for ticker, side, entry, style, ts, raw in rows:
++        if str(style or "") in EXCLUDED_STYLES:
++            continue
++        side = str(side or "").upper()
++        out = results.get(ticker)
++        if not out or side not in ("YES", "NO") or asset_of(ticker) is None:
++            continue
++        try:
++            e = float(entry)
++        except (TypeError, ValueError):
++            continue
++        if not 0.01 <= e <= 0.99:
++            continue
++        t = _to_dt(ts)
++        if t is None or t < since:
++            continue
++        em = None
++        if raw:
++            try:
++                em = (json.loads(raw) or {}).get("edge_model")
++            except ValueError:
++                em = None
++        groups[(ticker, side)].append((t, e, out == side, em))
++    obs = []
++    for (ticker, side), v in groups.items():
++        t = min(x[0] for x in v)
++        price = sum(x[1] for x in v) / len(v)
++        em = next((x[3] for x in v if isinstance(x[3], dict)), None)
++        obs.append({"ticker": ticker, "asset": asset_of(ticker), "band": price_band(price),
++                    "price": price, "win": bool(v[0][2]), "t": t, "edge_model": em})
++    return obs
++
++
++def fit(now: Optional[datetime] = None) -> Dict[str, Any]:
++    now = now or datetime.now(_ET)
++    obs = [o for o in _settled_signals(now - timedelta(days=WINDOW_DAYS)) if o["t"] < now]
++    for o in obs:
++        o["w"] = 0.5 ** (max(0.0, (now - o["t"]).total_seconds()) / 86400.0 / HALF_LIFE_DAYS)
++    asset_fx: Dict[str, float] = {}
++    band_fx: Dict[str, float] = {}
++    for _ in range(5):  # backfit the two additive effects, each shrunk toward zero
++        s, w = collections.defaultdict(float), collections.defaultdict(float)
++        for o in obs:
++            s[o["band"]] += o["w"] * (o["win"] - o["price"] - asset_fx.get(o["asset"], 0.0))
++            w[o["band"]] += o["w"]
++        band_fx = {k: s[k] / (w[k] + SHRINK_K) for k in s}
++        s, w = collections.defaultdict(float), collections.defaultdict(float)
++        for o in obs:
++            s[o["asset"]] += o["w"] * (o["win"] - o["price"] - band_fx.get(o["band"], 0.0))
++            w[o["asset"]] += o["w"]
++        asset_fx = {k: s[k] / (w[k] + SHRINK_K) for k in s}
++    model = {
++        "fitted_at": now.isoformat(),
++        "settings": {"half_life_days": HALF_LIFE_DAYS, "shrink_k": SHRINK_K, "window_days": WINDOW_DAYS},
++        "n_signals": len(obs),
++        "n_by_asset": dict(collections.Counter(o["asset"] for o in obs)),
++        "asset_effect": {k: round(v, 5) for k, v in asset_fx.items()},
++        "band_effect": {k: round(v, 5) for k, v in band_fx.items()},
++        "scorecard": _scorecard(obs, now),
++    }
++    return model
++
++
++def _scorecard(obs: list, now: datetime) -> Dict[str, Any]:
++    """For trades placed in the last SCORECARD_DAYS that recorded a log-only verdict: realized
++    per-contract edge after fees (held to settlement) of 'would allow' vs 'would block'."""
++    since = now - timedelta(days=SCORECARD_DAYS)
++    buckets = {"would_allow": [], "would_block": []}
++    for o in obs:
++        em = o.get("edge_model")
++        if o["t"] < since or not isinstance(em, dict) or "would_allow" not in em:
++            continue
++        realized = (1.0 if o["win"] else 0.0) - o["price"] - _fee(o["price"])
++        buckets["would_allow" if em["would_allow"] else "would_block"].append(realized)
++    card = {"days": SCORECARD_DAYS}
++    for k, v in buckets.items():
++        card[k] = {"n": len(v), "avg_edge_cents": round(100.0 * sum(v) / len(v), 2) if v else None}
++    a, b = card["would_allow"]["avg_edge_cents"], card["would_block"]["avg_edge_cents"]
++    card["model_adds_value"] = (a is not None and b is not None and a > b) if (a is not None and b is not None) else None
++    return card
++
++
++def _save_model(model: Dict[str, Any]) -> None:
++    path = _model_path()
++    tmp = path + ".tmp"
++    with open(tmp, "w", encoding="utf-8") as f:
++        json.dump(model, f, indent=2)
++    os.replace(tmp, path)
++
++
++def _refit_worker() -> None:
++    global _refit_running
++    try:
++        model = fit()
++        _save_model(model)
++        sc = model.get("scorecard") or {}
++        logger.info(
++            f"[EdgeModel] Refit on {model['n_signals']} settled signals. Asset effects (c): "
++            f"{ {k: round(v * 100, 1) for k, v in model['asset_effect'].items()} } | band effects (c): "
++            f"{ {k: round(v * 100, 1) for k, v in model['band_effect'].items()} } | "
++            f"last {sc.get('days')}d log-only scorecard: would-allow {sc.get('would_allow')}, "
++            f"would-block {sc.get('would_block')}, model adds value: {sc.get('model_adds_value')}")
++    except Exception as e:
++        logger.warning(f"[EdgeModel] Refit failed: {e}")
++    finally:
++        with _refit_lock:
++            _refit_running = False
++
++
++def maybe_refit_async() -> None:
++    """Cheap to call often: starts a background refit when the saved model is older than
++    REFIT_EVERY_SECONDS (or missing). Never blocks the trading loop."""
++    global _refit_running
++    try:
++        age = time.time() - os.path.getmtime(_model_path())
++    except OSError:
++        age = float("inf")
++    if age < REFIT_EVERY_SECONDS:
++        return
++    with _refit_lock:
++        if _refit_running:
++            return
++        _refit_running = True
++    threading.Thread(target=_refit_worker, name="edge-model-refit", daemon=True).start()
++
++
++def _get_model() -> Optional[Dict[str, Any]]:
++    path = _model_path()
++    try:
++        mtime = os.path.getmtime(path)
++    except OSError:
++        return None
++    if _model_cache["mtime"] != mtime:
++        try:
++            with open(path, "r", encoding="utf-8") as f:
++                _model_cache.update(mtime=mtime, model=json.load(f))
++        except (OSError, ValueError):
++            return _model_cache["model"]
++    return _model_cache["model"]
++
++
++def shadow_evaluate(ticker: str, side: str, price: float, min_edge_cents: float = 0.0) -> Dict[str, Any]:
++    """What the edge model WOULD do for this entry. Log-only: callers must not block on it."""
++    maybe_refit_async()
++    model = _get_model()
++    out: Dict[str, Any] = {"mode": "log_only"}
++    try:
++        p = float(price)
++        asset = asset_of(ticker)
++        if model is None or asset is None:
++            out.update(available=False)
++            return out
++        a = float((model.get("asset_effect") or {}).get(asset, 0.0))
++        b = float((model.get("band_effect") or {}).get(price_band(p), 0.0))
++        net = a + b - _fee(p)
++        out.update(available=True, asset=asset, band=price_band(p), price=round(p, 4),
++                   asset_effect_cents=round(a * 100, 2), band_effect_cents=round(b * 100, 2),
++                   fee_cents=round(_fee(p) * 100, 2), net_edge_cents=round(net * 100, 2),
++                   calibrated_win_prob=round(min(0.99, max(0.01, p + a + b)), 4),
++                   would_allow=bool(net * 100 > float(min_edge_cents or 0.0)),
++                   model_fitted_at=model.get("fitted_at"))
++    except Exception as e:
++        out.update(available=False, error=str(e))
++    return out

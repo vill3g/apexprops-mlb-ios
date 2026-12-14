@@ -1,0 +1,66 @@
+{
+  "BTC": {
+    "macro_regime": "NEUTRAL",
+    "side_bias": "NEUTRAL_BALANCED",
+    "min_cushion_dollars": 25.0,
+    "min_entry_price": 0.45,
+    "max_entry_price": 0.68,
+    "directive_for_gemini": "Enforce balanced YES/NO confluence, require at least $25 strike cushion on BTC, and respect EMA/CVD trend alignment.",
+    "asset": "BTC",
+    "timestamp": 1793910000.0,
+    "latency_s": 1.2,
+    "model": "claude-sonnet-5-5",
+    "loss_guards": [
+      {
+        "rule": "Loss Guard Veto: Block any entry (including SNIPER/GRADE A) when the telemetry's primary_edge flags a high-impact event (FOMC/CPI/NFP/press conference) or when |price - target| is under $10 (about 0.015%) with confidence below 60, because the trade has no cushion, the stop is certain to be tagged by headline whipsaw, and a NO entry at $2.63 distance from strike is effectively a coin flip.",
+        "category": "CHOP_DEADZONE",
+        "ticker": "KXBTC15M-26NOV051445-45",
+        "timestamp": 1793907887.1958153
+      },
+      {
+        "rule": "Loss Guard Veto: Do not enter YES (price above target) when EMA9 < EMA21 < EMA50, price is below VWAP by more than 1 ATR, CVD is negative and orderbook imbalance is below -1, unless price is already at least 0.25 ATR above the target strike, because this means buying a bounce into a confirmed bearish trend and sell-side flow.",
+        "category": "COUNTER_TREND_FADE",
+        "ticker": "KXBTC15M-26NOV051500-00",
+        "timestamp": 1793908506.7524045
+      },
+      {
+        "rule": "Loss Guard Veto: Block any YES (long/mean-reversion) entry when price is below EMA_9, EMA_21 and EMA_50 (bearish stack), price_vs_vwap is below -1000, CVD is negative and orderbook_imbalance is below -0.4, even if RSI is below 30 or the price is within ~$5 of target, because oversold readings in a trending sell-off with sell-side flow are not reversal confirmation and the cushion over strike is too thin to survive an ATR-sized move.",
+        "category": "COUNTER_TREND_FADE",
+        "ticker": "KXBTC15M-26NOV051500-00",
+        "timestamp": 1793908794.910826
+      }
+    ]
+  },
+  "ETH": {
+    "macro_regime": "NEUTRAL",
+    "side_bias": "NEUTRAL_BALANCED",
+    "min_cushion_dollars": 2.0,
+    "min_entry_price": 0.45,
+    "max_entry_price": 0.68,
+    "directive_for_gemini": "Enforce balanced YES/NO confluence, require at least $2.00 strike cushion on ETH, and respect EMA/CVD trend alignment.",
+    "asset": "ETH",
+    "timestamp": 1793910000.0,
+    "latency_s": 1.2,
+    "model": "claude-sonnet-5-5",
+    "loss_guards": [
+      {
+        "rule": "Loss Guard Veto: Reject any SNIPER entry when the spot price is within 0.1% (about $2.25 on ETH) of the strike/target, when confidence is below 60, or when the primary_edge field says entries are paused for a high-impact event (FOMC, CPI, NFP); a 'GRADE A' label must never override a pause flag or a missing cushion.",
+        "category": "CHOP_DEADZONE",
+        "ticker": "KXETH15M-26NOV051415-15",
+        "timestamp": 1793906094.0296414
+      },
+      {
+        "rule": "Loss Guard Veto: Block any new SNIPER entry (regardless of confidence or grade) when the primary_edge field flags a high-impact macro event (FOMC/CPI/NFP/press conference) in progress, or when spot is within 0.1% of the strike (here 2246.52 vs 2247.87, about 0.06%) with confidence below 65, because the entry's own telemetry said to pause and the thin cushion guarantees a stop-out on any binary shock.",
+        "category": "CHOP_DEADZONE",
+        "ticker": "KXETH15M-26NOV051445-45",
+        "timestamp": 1793907887.0014904
+      },
+      {
+        "rule": "Loss Guard Veto: Do not enter a YES (price above target) sniper trade on a 15M ETH contract when price is below EMA_9, EMA_21 and EMA_50 (stacked bearish), RSI is below 30, price_vs_vwap is deeply negative, and orderbook_imbalance is negative, unless price is at least 0.5x ATR above the target; a delta_to_target under 1 USD (about 0.04% of price) is treated as no cushion and the trade is vetoed regardless of confidence or grade.",
+        "category": "COUNTER_TREND_FADE",
+        "ticker": "KXETH15M-26NOV051500-00",
+        "timestamp": 1793908795.728215
+      }
+    ]
+  }
+}

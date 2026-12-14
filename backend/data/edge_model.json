@@ -1,0 +1,34 @@
+{
+  "fitted_at": "2026-12-14T15:16:07.143984-05:00",
+  "settings": {
+    "half_life_days": 7.0,
+    "shrink_k": 60.0,
+    "window_days": 30
+  },
+  "n_signals": 332,
+  "n_by_asset": {
+    "BTC": 332
+  },
+  "asset_effect": {
+    "BTC": -0.00759
+  },
+  "band_effect": {
+    "50-70": 0.00667,
+    "85+": -0.00098,
+    "70-85": -0.0181,
+    "<30": -0.00453,
+    "30-50": 0.00918
+  },
+  "scorecard": {
+    "days": 7,
+    "would_allow": {
+      "n": 7,
+      "avg_edge_cents": -15.64
+    },
+    "would_block": {
+      "n": 129,
+      "avg_edge_cents": -1.91
+    },
+    "model_adds_value": false
+  }
+}

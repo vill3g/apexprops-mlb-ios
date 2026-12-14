@@ -2,6 +2,45 @@
   "_help": "What's New popup and bell. Add the newest update FIRST with a new unique id; every user sees it once when they next open the app, and the bell stays in the header for 7 days. Fields: id, date (YYYY-MM-DD), title, items [{icon, title, text}]. Changes are picked up without a restart.",
   "updates": [
     {
+      "id": "2026-10-24-kalshi-security-and-portfolio-builder",
+      "date": "2026-10-24",
+      "badge": "PLATFORM UPDATE & SECURITY",
+      "title": "Account Security Notice & Wealth Portfolio Builder",
+      "summary": "Important credential reset for all accounts, plus the all-new Dividend & 13F Moat Portfolio Builder!",
+      "items": [
+        {
+          "icon": "🔐",
+          "title": "ACTION REQUIRED: Re-Enter Your Kalshi API Credentials",
+          "text": "For your security and individual account isolation, Kalshi API credentials across all user accounts have been safely reset to factory defaults. If you plan to trade LIVE, please go to Settings (⚙️) → Kalshi API Configuration and paste your Kalshi API Key ID and RSA Private Key."
+        },
+        {
+          "icon": "🥧",
+          "title": "All-New Dividend & Superinvestor 13F Portfolio Builder",
+          "text": "The Investments Universe has been completely redesigned! Build long-term wealth in dividend-paying assets (SCHD, JEPI, O, VYM) and institutional moat compounders held by top superinvestors (Berkshire Hathaway, Apple, Microsoft, Alphabet, Visa)."
+        },
+        {
+          "icon": "🎯",
+          "title": "Smart Dip-Buying & Scheduled Auto-DCA",
+          "text": "Accumulate fractional shares automatically when high-conviction compounders experience intraday RSI pullbacks. Long-term portfolio holdings are strictly exempt from end-of-day auto-flattening."
+        },
+        {
+          "icon": "⚖️",
+          "title": "Interactive Target Pie Allocation & Auto-100% Tools",
+          "text": "Customize your target allocations with real-time sliders and steppers. Use one-click 'Equal Weight' to distribute targets evenly or 'Auto-100%' to normalize custom percentages perfectly."
+        },
+        {
+          "icon": "❄️",
+          "title": "Live Dividend Snowball & DRIP Compounding Math",
+          "text": "Track your real-time portfolio dividend yield, monthly passive cashflow, and 5-Year / 10-Year compounding projections directly in the streamlined header banner."
+        },
+        {
+          "icon": "🛡️",
+          "title": "Multi-Tenant Key Deduplication Guard",
+          "text": "Added an engine-level guard that strictly prevents multiple accounts from ever executing on the same API credentials simultaneously, ensuring zero accidental duplicate trades."
+        }
+      ]
+    },
+    {
       "id": "2026-09-29-major-upgrades",
       "date": "2026-09-29",
       "badge": "MAJOR RELEASE v3.0",

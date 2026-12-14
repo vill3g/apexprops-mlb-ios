@@ -1,0 +1,44 @@
+diff --git a/backend/sports_engine/ladder_executor.py b/backend/sports_engine/ladder_executor.py
+index 6a044e2..efae51c 100644
+--- a/backend/sports_engine/ladder_executor.py
++++ b/backend/sports_engine/ladder_executor.py
+@@ -1172,30 +1172,21 @@ class LadderExecutor:
+ 
+ 
+ 
+-        if is_win:
+-
++        # Record what the step actually returned: the stake plus the real P&L from the trade
++        # ledger. Steps sold early (take-profit, manual close, reconciliation) and steps that
++        # only partly lost used to be booked as the full payout or a full loss, so ladder
++        # stats and the next step's bankroll drifted from the real money (audit Dec 14).
++        has_real_pnl = any(t.get("pnl") is not None for t in matching_trades)
++        if has_real_pnl:
++            payout = round(max(0.0, wager + total_pnl), 2)
++        elif is_win:
+             potential_payout = float(active_step.get("potential_payout") or 0.0)
+-
+             default_odds = 0.5714 if ladder_type_val == "COMPOUNDER_100" else (0.77 if ladder_type_val == "SPEEDRUN_3H" else 0.562)
+-
+             combined_odds = float(active_step.get("combined_odds") or default_odds)
+-
+-            was_early_close = any(
+-                str(t.get("exit_reason") or "").upper() in ("KALSHI_MANUAL_CLOSE", "KALSHI_POSITION_RECONCILED")
+-                or str(t.get("exit_reason") or "").upper().startswith("TAKE_PROFIT")
+-                for t in matching_trades
+-            )
+-            if was_early_close and total_pnl > 0:
+-                payout = round(max(0.0, wager + total_pnl), 2)
+-            else:
+-                payout = potential_payout if potential_payout > 0 else round(wager / max(0.01, combined_odds), 2)
+-
++            payout = potential_payout if potential_payout > 0 else round(wager / max(0.01, combined_odds), 2)
+         else:
+-
+             payout = 0.0
+ 
+-
+-
+         settlement_result = LadderManager.record_step_settlement(
+ 
+             challenge_id=challenge_id,

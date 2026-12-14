@@ -1,0 +1,80 @@
+3241:     dynamic_ema_gap = max(3.5 if asset == "BTC" else (0.35 if asset == "ETH" else 0.015), atr_val * 0.035)
+3242:     # Defer to Tier 5 Prophet EV when lagging EMA gap is contradicted by active 15m or 1h momentum reversal.
+3243:     roc_1h_t4 = safe_float(inds.get("roc_1h") or rf.get("roc_1h"), 0.0)
+3244:     if roc_1h_t4 == 0.0 and df_ind is not None and len(df_ind) > 0 and "roc_1h" in df_ind.columns:
+3245:         roc_1h_t4 = safe_float(df_ind["roc_1h"].iloc[-1], 0.0)
+3246:     ema_contradicted_by_roc = (
+3247:         (ema_gap > 0 and (roc_15m <= -0.15 or roc_1h_t4 <= -0.15))
+3248:         or (ema_gap < 0 and (roc_15m >= 0.15 or roc_1h_t4 >= 0.15))
+3249:     )
+3250:     if ema21_val > 0 and abs(ema_gap) >= dynamic_ema_gap and not ema_contradicted_by_roc:
+3251:         if ema_gap > 0:
+3252:             is_bull_exhausted = (rsi_val >= 70.0 and bb_pct >= 0.88 and roc_15m < -0.05 and cvd_val < 0)
+3253:             t4_dir = "NO" if is_bull_exhausted else "YES"
+3254:         else:
+3255:             is_bear_exhausted = (rsi_val <= 30.0 and bb_pct <= 0.12 and roc_15m > 0.05 and cvd_val > 0)
+3256:             t4_dir = "YES" if is_bear_exhausted else "NO"
+3257:         return {
+3258:             "direction": t4_dir,
+3259:             "decision": "APPROVE",
+3260:             "confidence": 68.0,
+3261:             "tier": 4,
+3262:             "tier_name": "Tier 4: Volatility-Scaled Microstructure Equilibrium",
+3263:             "reason": f"[Singularity Tier 4 EIT Microstructure] EMA9-EMA21 gap ${ema_gap:+.2f} (Adaptive Threshold: ${dynamic_ema_gap:.2f}) with ROC {roc_15m:+.2f}%. Mandates {t4_dir}.",
+3264:             "brownian": brownian,
+3265:             "playbook": "EXHAUSTION_COUNTER" if ((ema_gap > 0 and t4_dir == "NO") or (ema_gap < 0 and t4_dir == "YES")) else "TREND_EXPANSION",
+3266:             "model": "singularity-tier4-microstructure",
+3267:             "timestamp": time.time(),
+3268:         }
+3269: 
+3270:     # TIER 5: Asymmetric Positive-EV Skew & Pin-Zone Mean-Reversion Tie-Breaker (62.2% empirical accuracy) ──
+3271: 
+3272:     ob = d.get("kalshi_orderbook", {}) or {}
+3273: 
+3274:     yes_ask = safe_float(ob.get("yes_ask"), 0.0)
+3275: 
+3276:     no_ask = safe_float(ob.get("no_ask"), 0.0)
+3277: 
+3278:     if yes_ask <= 0 and no_ask <= 0:
+3279: 
+3280:         active_m = d.get("active_market", {}) or {}
+3281: 
+3282:         yes_ask = safe_float(active_m.get("yes_ask"), 0.0)
+3283: 
+3284:         no_ask = safe_float(active_m.get("no_ask"), 0.0)
+3285: 
+3286: 
+3287: 
+3288:     sec_remaining = max(1.0, 900.0 - elapsed)
+3289:     _po_t5 = (d.get("prophet_quantitative_oracle") or {}) if isinstance(d, dict) else {}
+3290:     if not _po_t5:
+3291:         try:
+3292:             from backend.btc.prophet_engine import compute_prophet_fair_value
+3293:             _po_t5 = compute_prophet_fair_value(
+3294:                 asset=asset,
+3295:                 spot=spot,
+3296:                 strike=strike,
+3297:                 sec_remaining=sec_remaining,
+3298:                 yes_ask=yes_ask,
+3299:                 no_ask=no_ask,
+3300:                 rsi_15m=rsi_val,
+3301:                 bb_b_15m=bb_pct,
+3302:             )
+3303:         except Exception:
+3304:             _po_t5 = {}
+3305: 
+3306:     _ev_y = _po_t5.get("ev_yes_cents")
+3307:     _ev_n = _po_t5.get("ev_no_cents")
+3308:     _p_yes_t5 = safe_float(_po_t5.get("p_prophet_yes_pct"), 50.0)
+3309:     _p_no_t5 = safe_float(_po_t5.get("p_prophet_no_pct"), 50.0)
+3310:     _prophet_rec = str(_po_t5.get("recommended_side") or "PASS").upper()
+3311:     _best_ev_c = safe_float(_po_t5.get("best_ev_cents"), 0.0)
+3312: 
+3313:     if _prophet_rec in ("YES", "NO") and _best_ev_c >= 1.0:
+3314:         t5_dir = _prophet_rec
+3315:         _p_dir = _p_yes_t5 if t5_dir == "YES" else _p_no_t5
+3316:         t5_reason = (
+3317:             f"[Singularity Tier 5 Prophet Fee-Adjusted EV] P({t5_dir})={_p_dir:.1f}% vs market ask "
+3318:             f"yields +{_best_ev_c:.2f}c Net EV after Kalshi fee (YES_EV={_ev_y}c, NO_EV={_ev_n}c). Mandates {t5_dir}."
+3319:         )
+3320:     elif _p_yes_t5 != _p_no_t5:

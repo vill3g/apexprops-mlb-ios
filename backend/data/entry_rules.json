@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "allowed_assets": [
+    "BTC"
+  ],
+  "min_entry_price": 0.25,
+  "max_entry_price": 0.74,
+  "sniper_authorized_floor": 0.25,
+  "chop_deadzone_floor": 0.45,
+  "chop_deadzone_ceiling": 0.51
+}

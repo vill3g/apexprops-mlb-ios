@@ -46,6 +46,23 @@ def _pass(user, bid, fresh=None):
         settler.settle_saas_trades(blocking=True)
 
 
+def test_bid_path_records_the_moves_between_passes():
+    uid = models.create_user(f"path_rec_{uuid.uuid4().hex[:6]}", "pw-hash")
+    user = {"id": uid, "username": "path_rec", "trading_mode": "PAPER", "ai_enabled": 1,
+            "stop_loss_pct": 75.0, "take_profit_pct": 200.0, "take_profit_enabled": 0,
+            "trailing_stop_enabled": 0, "second_entry_enabled": 0}
+    trade = _open(uid, entry=0.40)
+    try:
+        for bid in (0.45, 0.45, 0.52, 0.49):
+            _pass(user, bid=bid)
+        path = TradeStore.get_trade_by_id(trade["id"]).get("bid_path") or []
+        prices = [p[1] for p in path]
+        assert prices[:3] == [0.45, 0.52, 0.49]   # repeat 0.45 is not recorded again within 30s
+        assert all(isinstance(p[0], float) for p in path)
+    finally:
+        TradeStore.close_if_open(uid, trade, {"exit_reason": "TEST_CLEANUP", "exit_price": 0.0, "pnl": 0.0})
+
+
 def test_trailing_stop_exits_after_a_rise_and_fall_end_to_end():
     # Entry 0.40 -> peak 0.70 (+75%, past the 35% activation). Trail is 6% of the peak, so the stop sits
     # at 0.658. A fall to 0.60 must exit as a trailing stop, not ride down to the fixed stop-loss.

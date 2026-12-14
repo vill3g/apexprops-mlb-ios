@@ -25,9 +25,10 @@ _calibration_cache = {"mtime": None, "data": None}
 
 
 def kalshi_fee_per_contract(price: float) -> float:
-    """Kalshi taker fee approximation per contract: 0.07 * P * (1 - P)."""
+    """Ceiled Kalshi taker fee per contract: ceil(0.07 * P * (1 - P) * 100) / 100."""
     price = min(max(float(price), 0.0), 1.0)
-    return 0.07 * price * (1.0 - price)
+    raw = 0.07 * price * (1.0 - price)
+    return math.ceil(round(raw * 100.0, 6)) / 100.0 if raw > 0 else 0.0
 
 
 def load_calibration() -> Optional[dict]:
@@ -490,6 +491,11 @@ class RLAgent:
         self.epsilon_decay = float(epsilon_decay)
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if self.device.type == "cpu":
+            try:
+                torch.set_num_threads(6)
+            except Exception:
+                pass
         self.actor_critic = PPOTimeSeriesTransformer(input_dim=state_dim).to(self.device)
         self.policy_net = PolicyNetAdapter(self.actor_critic)
         self.target_net = self.policy_net

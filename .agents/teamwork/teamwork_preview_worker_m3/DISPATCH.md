@@ -1,49 +1,57 @@
-# Dispatch: Worker M3 (Final Profitability Report Synthesis)
+## 2026-10-26T22:51:33Z
 
-## Identity & Role
-- Archetype: teamwork_preview_worker
-- Role: Final Profitability Synthesis Worker
-- Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_worker_m3
-- Parent Orchestrator: orchestrator_1 (conversation ID: 69f1fc34-0f88-433d-8fc9-49626797374a)
+You are teamwork_preview_worker_m3 (Milestone M3 Worker - Trade Sizing & Strict Risk Guardrails).
+Your working directory is: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_worker_m3.
 
-## Mandatory Inputs (Read these first)
-1. C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
-2. C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\PROJECT.md
-3. C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\reports\R1_strategy_risk_assessment.md
-4. C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\reports\R2_empirical_backtest_report.md
-5. C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_worker_m1\handoff.md
-6. C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_worker_m2\handoff.md
+MANDATORY FIRST STEP:
+Read C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md before taking any action.
 
-## Objective
-Author the definitive Final Profitability Report satisfying Requirement R3 and Acceptance Criterion 3:
-"Produce a definitive, data-backed report concluding whether the application is statistically likely to be profitable. Include key metrics like expected Win Rate, Profit Factor, and Max Drawdown. Provide a definitive 'Profitable' or 'Not Profitable' conclusion based explicitly on the quantitative backtest data."
+MANDATORY INTEGRITY WARNING:
+DO NOT CHEAT. All implementations must be genuine. DO NOT hardcode test results, create dummy/facade implementations, or circumvent the intended task. An auditor will independently verify your work. Integrity violations WILL be detected and your work WILL be rejected.
 
-Write the report to:
-`C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\reports\FINAL_PROFITABILITY_REPORT.md`
+Write Ownership:
+You exclusively own:
+- backend/btc/auto_executor/remediations.py
+- backend/btc/auto_executor/executor.py
+- backend/btc/auto_executor/saas_broadcaster.py
+- backend/config.py
+- backend/database/models.py
+- backend/auth/routes.py
+- static/saas_dashboard.html
+- tests/test_trade_sizing_risk_guardrails.py
 
-Your report MUST synthesize:
-1. **Executive Summary & Definitive Verdict**:
-   - Explicit, unambiguous conclusion: **NOT PROFITABLE (NEGATIVE EXPECTANCY)**.
-   - Core metrics table: Out-of-sample Win Rate (46.97% - 48.75%), Profit Factor (0.88), Net Expected Value per trade (-$0.0325 per 50¢ contract), Brier Score (0.33084), Log Loss (0.91737), Realized Net PnL on historical live/paper trades (-$6,065.73 across 739 trades).
-2. **Strategy & Risk Mechanics (R1 Synthesis)**:
-   - Summary of trading styles (`SNIPER`, `CAPITAL_GUARD`, `AUTO`, `MOMENTUM_SURFER`, `AMBUSH`, `CHOP`, `RL_SCALPER`).
-   - Sizing: Binary Half-Kelly formula $f^* = (p - b) / (1 - b)$ and how probability overconfidence forces maximum allocation on inverted edge.
-   - Execution friction: Kalshi's 7% taker fee on risk ($0.07 \cdot P \cdot (1-P)$) plus $0.04 buffer and bid-ask spread ($0.03 - $0.06).
-   - Break-even win rate hurdles: $>52.00\%$ held to settlement; $>58.0\% - 63.3\%$ for early exits/scalping.
-3. **Market Regime Vulnerabilities (AC 2 Synthesis)**:
-   - Detail the 5 identified regime vulnerabilities: Chop deadzones, strike pinning noise, night session accuracy collapse (46.8% WR), taker fee drag on scalping, and the absence of a cumulative multi-day equity drawdown circuit breaker.
-4. **Empirical Backtesting Evidence (R2 Synthesis & AC 1)**:
-   - Walk-forward XGBoost results (46.97% accuracy, log loss 0.91737, overconfidence curve).
-   - 60-day RL walk-forward results (5,709 intervals, 48.75% WR, Profit Factor 0.88, -$185.68 loss before fees).
-   - Real historical trade replay analysis (586 settled trades at 48.3% WR; -$6,065.73 cumulative loss).
-5. **Deconstruction of Inflated In-Sample Claims**:
-   - Thorough explanation of why `evaluate_previous_trades.py` showed 72.66% win rate (in-sample training contamination, $0.00 taker fees, zero bid-ask spread on NO contracts).
-   - Verification of hardcoded static HTML strings in `backend/btc/backtester_sim.py:36-46` (71.4% WR, 2.14 PF, -11.2% Max Drawdown).
-6. **Architectural & Quantitative Remediation Roadmap**:
-   - What would be required to achieve true profitability (temperature scaling/isotonic calibration, mandatory night session PASS gate, multi-day portfolio equity drawdown halt, fee-aware reward shaping).
+Input Blueprint:
+Read the 3 Explorer handoff reports and analyses:
+- C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_explorer_m3_1\handoff.md
+- C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_explorer_m3_2\handoff.md
+- C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\teamwork_preview_explorer_m3_3\handoff.md
 
-## Integrity Warning
-DO NOT CHEAT. All implementations must be genuine. DO NOT hardcode test results, create dummy/facade implementations, or circumvent the intended task. A teamwork_preview_auditor will independently verify your work. Integrity violations WILL be detected and your work WILL be rejected.
+Your Tasks:
+1. In backend/btc/auto_executor/remediations.py:
+   - Implement calculate_contract_count(configured_size_dollars, avail_balance, contract_price, dynamic_contracts=None, max_daily_risk=None, current_daily_risk=0.0).
+   - Invariant: spendable_budget = min(configured_size_dollars, avail_balance * 0.95).
+   - If max_daily_risk is given: spendable_budget = min(spendable_budget, max(0.0, max_daily_risk - current_daily_risk)).
+   - If avail_balance < contract_price or spendable_budget < contract_price: return 0 contracts (strictly NO trade / overdraft protection).
+   - If balance allows: contracts = max(1, int(spendable_budget / contract_price)).
+   - If dynamic_contracts is provided: contracts = min(contracts, int(dynamic_contracts)) (prevents RL model from ever exceeding user budget!).
+2. In backend/btc/auto_executor/executor.py:
+   - Remove line 1306 contracts_to_buy = dc unconditional overwrite!
+   - Clamp contracts_to_buy to max_user_contracts = max(0, int(min(max_cap, avail_bal * 0.95) / unit_price_est)).
+   - Remove hardcoded 1-contract minimums that force orders when balance or budget is insufficient.
+3. In backend/config.py and backend/database/models.py:
+   - Set DEFAULT_TRADE_SIZE_DOLLARS = 2.0 and DEFAULT_PAPER_TRADE_SIZE_DOLLARS = 2.0.
+   - In models.py:144-145: Set "trade_size_dollars": "REAL DEFAULT 2.0" and "paper_trade_size_dollars": "REAL DEFAULT 2.0".
+4. In backend/auth/routes.py:
+   - Add Field(None, ge=1.0, le=250.0) validation to UserConfigRequest.
+   - Align fallbacks from 5.0/50.0 to 2.0.
+5. In backend/btc/auto_executor/saas_broadcaster.py:
+   - Attach "cost", "strike_price", "ml_reasoning", "directional_confluence_score", and "confluence_factors" to trade_record (lines 2021-2052).
+   - Always append 7-Factor Confluence factors to forecast["catalysts"].
+   - Use atomic_json_write for trades_history.json.
+6. In static/saas_dashboard.html:
+   - Update input default value="2.00" and fallbacks to 2.0.
+7. Create comprehensive test suite tests/test_trade_sizing_risk_guardrails.py and execute:
+   - pytest tests/test_trade_sizing_risk_guardrails.py -v
+   - Run full regression test suite across all crypto tests.
 
-## Completion
-Write `FINAL_PROFITABILITY_REPORT.md`, update your `progress.md`, write `handoff.md`, and send a completion message to orchestrator_1.
+Document all implementations and test command outputs in handoff.md in your working directory, and call send_message to report completion.

@@ -1928,7 +1928,7 @@
 
                       : (u.trading_universe === 'SPORTS' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30')
 
-                  }">${escapeHtml((u.trading_universe || 'FINANCIAL') === 'FINANCIAL' ? 'CRYPTO/FOREX' : (u.trading_universe || 'CRYPTO/FOREX'))}</span>
+                  }">${escapeHtml(u.trading_universe || 'CRYPTO')}</span>
 
 
 
@@ -3290,7 +3290,7 @@
 
                 <select id="edit_trading_universe" class="w-full bg-slate-950 border border-cyan-500/50 rounded-lg py-1.5 px-2 text-xs font-bold text-cyan-300 focus:border-cyan-400 focus:outline-none">
 
-                  <option value="FINANCIAL" ${u.trading_universe === "FINANCIAL" ? "selected" : ""}>CRYPTO/FOREX</option>
+                  <option value="CRYPTO" ${u.trading_universe === "CRYPTO" ? "selected" : ""}>CRYPTO</option>
 
                   <option value="SPORTS" ${u.trading_universe === "SPORTS" ? "selected" : ""}>SPORTS (Sports & Props)</option>
 
@@ -4460,7 +4460,7 @@
 
 
 
-                  <option value="GEMINI_REASONING" ${u.trading_style === "GEMINI_REASONING" ? "selected" : ""}>🧠 GEMINI REASONING (Deep Intel)</option>
+                  <option value="GEMINI_REASONING" ${u.trading_style === "GEMINI_REASONING" || u.trading_style === "QWEN_REASONING" ? "selected" : ""}>🧠 QWEN REASONING (Deep Intel)</option>
 
 
 
@@ -4556,7 +4556,7 @@
 
 
 
-                  <option value="GEMINI_REASONING" ${u.signal_source === "GEMINI_REASONING" ? "selected" : ""}>🧠 GEMINI REASONING (High Reasoning)</option>
+                  <option value="GEMINI_REASONING" ${u.signal_source === "GEMINI_REASONING" || u.signal_source === "QWEN_REASONING" ? "selected" : ""}>🧠 QWEN REASONING (High Reasoning)</option>
 
 
 
@@ -4676,7 +4676,7 @@
 
 
 
-                <input type="text" id="edit_target_asset" value="${escapeHtml(u.target_asset || 'BTC')}" placeholder="BTC,ETH,SOL,GOLD..." class="w-full bg-slate-950 border border-slate-700 rounded-lg py-1.5 px-2 text-xs font-mono font-bold text-amber-300 focus:border-cyan-500 focus:outline-none">
+                <input type="text" id="edit_target_asset" value="${escapeHtml(u.target_asset || 'BTC')}" placeholder="BTC,SOL,GOLD..." class="w-full bg-slate-950 border border-slate-700 rounded-lg py-1.5 px-2 text-xs font-mono font-bold text-amber-300 focus:border-cyan-500 focus:outline-none">
 
 
 
@@ -6800,7 +6800,7 @@
 
       const payload = {
 
-        trading_universe: document.getElementById("edit_trading_universe")?.value || "FINANCIAL",
+        trading_universe: document.getElementById("edit_trading_universe")?.value || "CRYPTO",
 
         trading_mode: document.getElementById("edit_trading_mode")?.value || "PAPER",
 

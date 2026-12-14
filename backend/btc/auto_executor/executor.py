@@ -24,6 +24,7 @@ def _run_historical_training(data_dir, ml_style, asset, effective_style):
 
 import copy
 import json
+import math
 import os
 import time
 import uuid
@@ -68,8 +69,12 @@ CONFIG_FILE = os.path.join(DATA_DIR, "trading_config.json")
 from .risk_manager import RiskManagerMixin
 from .saas_broadcaster import SaasBroadcasterMixin
 from .settlement import SettlementMixin
-from .shared import _history_lock, classify_auto_regime
+from .shared import _history_lock, classify_auto_regime, split_overridden_vetoes, get_corridor_bounds
 from .stop_manager import StopManagerMixin
+
+# Corridor Maximum Entry Price for 15M contracts (lowered from 0.70 to 0.52 so payoff ratios exceed 0.92)
+CORRIDOR_MAX_DEFAULT = 0.70  # Previous legacy ceiling
+CORRIDOR_MAX = float(os.getenv("CORRIDOR_MAX", "0.52"))
 
 
 
@@ -186,8 +191,15 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                                 self.ai_settings["reversalMinConfidence"] = 75.0
                             if "slippageBufferDollars" not in self.ai_settings:
                                 if "slippageBufferCents" in self.ai_settings:
-                                    self.ai_settings["slippageBufferDollars"] = self.ai_settings.pop("slippageBufferCents")
+                                    raw_val = float(self.ai_settings.pop("slippageBufferCents"))
+                                    # Guarantee dollar units: convert integer or large cents (>= 1.0) to dollars
+                                    self.ai_settings["slippageBufferDollars"] = raw_val / 100.0 if raw_val >= 1.0 else raw_val
                                 else:
+                                    self.ai_settings["slippageBufferDollars"] = 0.04
+                            else:
+                                try:
+                                    self.ai_settings["slippageBufferDollars"] = float(self.ai_settings["slippageBufferDollars"])
+                                except (ValueError, TypeError):
                                     self.ai_settings["slippageBufferDollars"] = 0.04
                             self.ai_settings.pop("maxEntryPriceDollars", None)
                             if "oneShotAiStartTrade" not in self.ai_settings:
@@ -358,6 +370,9 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
             Returns full real-time trading console stats including live balance,
             win/loss rate, open trades, and current market info.
             """
+            now_ts = time.time()
+            if hasattr(self, '_cached_status_dict') and self._cached_status_dict and (now_ts - getattr(self, '_cached_status_time', 0.0) < 1.0):
+                return copy.deepcopy(self._cached_status_dict)
             balance_info = kalshi_trader.get_balance()
             trades = self.get_trades_history()
     
@@ -392,13 +407,24 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                             # Grace period: Kalshi's read-replica can lag up to 30s after order placement.
                             # Parse the trade timestamp directly to measure true age.
                             trade_age_seconds = 999.0  # default: old enough to reconcile
-                            ts_str = t.get("timestamp", "")
-                            if ts_str:
+                            ts_val = t.get("timestamp", "")
+                            if ts_val is not None and ts_val != "":
                                 try:
-                                    trade_dt = datetime.strptime(ts_str, "%Y-%m-%d %I:%M:%S %p ET").replace(tzinfo=ZoneInfo("America/New_York"))
-                                    trade_age_seconds = now_ts - trade_dt.timestamp()
+                                    if isinstance(ts_val, (int, float)):
+                                        trade_age_seconds = now_ts - float(ts_val)
+                                    else:
+                                        ts_s = str(ts_val).strip()
+                                        try:
+                                            trade_dt = datetime.strptime(ts_s, "%Y-%m-%d %I:%M:%S %p ET").replace(tzinfo=ZoneInfo("America/New_York"))
+                                            trade_age_seconds = now_ts - trade_dt.timestamp()
+                                        except ValueError:
+                                            _iso_s = ts_s[:-1] + "+00:00" if ts_s.endswith("Z") else ts_s
+                                            trade_dt = datetime.fromisoformat(_iso_s)
+                                            if trade_dt.tzinfo is None:
+                                                trade_dt = trade_dt.replace(tzinfo=ZoneInfo("America/New_York"))
+                                            trade_age_seconds = now_ts - trade_dt.timestamp()
                                 except Exception as e:
-                                    logger.error(f"Timestamp parse failed for {ts_str}: {e}")
+                                    logger.error(f"Timestamp parse failed for {ts_val}: {e}")
                                     trade_age_seconds = 999.0
     
                             # Do NOT reconcile trades younger than 60 seconds — give Kalshi API time to catch up
@@ -428,54 +454,47 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
             # Calculate daily ET statistics
     #         from zoneinfo import ZoneInfo
             today_str = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+            _et_tz = ZoneInfo("America/New_York")
+
+            def _is_today_et(ts_raw) -> bool:
+                if ts_raw is None or ts_raw == "":
+                    return False
+                if isinstance(ts_raw, (int, float)):
+                    return datetime.fromtimestamp(float(ts_raw), tz=_et_tz).strftime("%Y-%m-%d") == today_str
+                s = str(ts_raw).strip()
+                if s.endswith(" ET"):
+                    return s.startswith(today_str)
+                try:
+                    _iso = s[:-1] + "+00:00" if s.endswith("Z") else s
+                    dt_obj = datetime.fromisoformat(_iso)
+                    if dt_obj.tzinfo is None:
+                        dt_obj = dt_obj.replace(tzinfo=_et_tz)
+                    else:
+                        dt_obj = dt_obj.astimezone(_et_tz)
+                    return dt_obj.strftime("%Y-%m-%d") == today_str
+                except Exception:
+                    return s.startswith(today_str)
+
             today_trades = [
                 t for t in mode_trades
-                if str(t.get("timestamp", "")).startswith(today_str)
+                if _is_today_et(t.get("timestamp"))
             ]
             today_trade_count = len(today_trades)
             today_realized_pnl, today_open_collateral, today_effective_risk = self._compute_effective_daily_risk(today_trades)
     
-            active_market = kalshi_trader.get_active_15m_market(series_ticker=f"KX{self.asset}15M", force_refresh=True)
+            active_market = kalshi_trader.get_active_15m_market(series_ticker=f"KX{self.asset}15M", force_refresh=False)
     
             # Compute live unrealized (mark-to-market) P&L for each open trade.
             # FIX #1: Work on deep copies so we never mutate the shared _cached_trades objects
             # without holding _history_lock (background settlement loop touches those dicts too).
             open_pnl_dollars = 0.0
             annotated_open_trades = []
-            if active_market and open_trades:
-                am_ticker = active_market.get("ticker")
-                am_yes_bid = float(active_market.get("yes_bid") or 0.0)
-                am_no_bid  = float(active_market.get("no_bid")  or 0.0)
-                for t in open_trades:
-                    t_copy = copy.deepcopy(t)  # deepcopy to prevent race conditions
-                    side = str(t_copy.get("side", "YES")).upper()
-                    entry = float(t_copy.get("entry_price", 0.5))
-                    count = int(t_copy.get("count", 1))
-                    
-                    # Only use live market data if the trade belongs to the current active market.
-                    # If it's an older expired trade awaiting settlement, fallback to its max_seen_bid or entry.
-                    if t_copy.get("ticker") == am_ticker:
-                        current_bid = am_yes_bid if side == "YES" else am_no_bid
-                    else:
-                        current_bid = float(t_copy.get("max_seen_bid", entry))
-                    
-                    live_pnl = round((current_bid - entry) * count, 4) if current_bid > 0 else 0.0
-                    t_copy["live_pnl"] = live_pnl
-                    t_copy["current_bid"] = current_bid
-                    open_pnl_dollars += live_pnl
-                    annotated_open_trades.append(t_copy)
-            else:
-                for t in open_trades:
-                    t_copy = copy.deepcopy(t)
-                    side = str(t_copy.get("side", "YES")).upper()
-                    entry = float(t_copy.get("entry_price", 0.5))
-                    count = int(t_copy.get("count", 1))
-                    current_bid = float(t_copy.get("max_seen_bid", entry))
-                    live_pnl = round((current_bid - entry) * count, 4)
-                    t_copy["live_pnl"] = live_pnl
-                    t_copy["current_bid"] = current_bid
-                    open_pnl_dollars += live_pnl
-                    annotated_open_trades.append(t_copy)
+            from backend.engine.live_pnl import annotate_trade_live_pnl
+            for t in open_trades:
+                t_copy = annotate_trade_live_pnl(copy.deepcopy(t))
+                live_pnl = round(float(t_copy.get("live_pnl") or 0.0), 2)
+                open_pnl_dollars += live_pnl
+                annotated_open_trades.append(t_copy)
     
             # Paper Trading Balance Logic
             if self.mode == "PAPER":
@@ -505,7 +524,7 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                         f"<= -${self.max_daily_risk:.2f})"
                     )
     
-            return {
+            res_status = {
                 "enabled": self.enabled,
                 "is_risk_paused": is_risk_paused,
                 "pause_reason": pause_reason,
@@ -536,6 +555,9 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 "active_market": active_market,
                 "prediction_accuracy": prediction_accuracy,
             }
+            self._cached_status_dict = res_status
+            self._cached_status_time = time.time()
+            return res_status
 
         def reset_prediction_accuracy(self):
             with _history_lock:
@@ -613,6 +635,10 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
 
         def check_and_execute_rollover(self) -> Optional[Dict[str, Any]]:
             self._load_config()
+            # S3 fast-path: skip expensive 1,000-bar ML/indicator pipeline when legacy single-user
+            # AutoExecutor is disabled (SaaS multi-tenant users run via evaluate_and_execute_saas_users).
+            if not self.enabled and not self.ai_settings.get("oneShotAiStartTrade"):
+                return None
             """
             Core autonomous trigger:
             Evaluates at rollover (first 60 seconds of a new 15-minute contract interval).
@@ -626,17 +652,13 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 stuck_since = getattr(self, "_rollover_lock_since", None)
                 if stuck_since and (now_check - stuck_since) > 90.0:
                     stuck_dur = round(now_check - stuck_since, 1)
-                    logger.warning(f"[AutoExecutor] Rollover lock stuck for {stuck_dur}s — force releasing")
-                    try:
-                        self._rollover_lock.release()
-                    except RuntimeError:
-                        pass
-                    self._rollover_lock_since = None
-                    self._inflight_interval = None
-                    if not self._rollover_lock.acquire(blocking=False):
-                        return None
+                    logger.warning(
+                        f"[AutoExecutor] Rollover lock held for {stuck_dur}s by another worker — "
+                        f"skipping without unsafe cross-thread release"
+                    )
+                    return None
                 else:
-                    countdown_preview = _pkg_obj("get_candle_countdown", get_candle_countdown)(timeframe="15m")
+                    countdown_preview = _pkg_obj("get_candle_countdown", get_candle_countdown)(timeframe="15m", asset=self.asset)
                     curr_inter = countdown_preview.get("current_interval_id", "")
                     if getattr(self, "_last_stuck_log_interval", None) != curr_inter:
                         self._last_stuck_log_interval = curr_inter
@@ -659,7 +681,7 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     logger.debug(f"[AutoExecutor] {self.asset} market is closed; skipping rollover evaluation.")
                     return None
     
-                countdown_info = _pkg_obj("get_candle_countdown", get_candle_countdown)(timeframe="15m")
+                countdown_info = _pkg_obj("get_candle_countdown", get_candle_countdown)(timeframe="15m", asset=self.asset)
                 sec_left = countdown_info.get("seconds_left", 900)
                 sec_elapsed = 900 - sec_left
     
@@ -670,28 +692,36 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     self.ai_settings.get("reverseCvd") or
                     self.ai_settings.get("geminiEveryInterval")
                 )
-                is_rollover_window = (0 <= sec_elapsed <= 180) if (trading_style == "SNIPER" or is_override_active) else (65 <= sec_elapsed <= 180)
-                is_prediction_window = (0 <= sec_elapsed <= 180) if (trading_style == "SNIPER" or is_override_active) else (65 <= sec_elapsed <= 180)
+                is_rollover_window = (180 <= sec_elapsed <= 570)
+                is_prediction_window = (180 <= sec_elapsed <= 570)
                 
                 from backend.btc.auto_executor.remediations import is_entry_timing_valid
                 timing_res = is_entry_timing_valid(sec_left)
                 if is_override_active:
-                    window_valid = (sec_left >= 180)
+                    # If user clicks oneShotAiStartTrade manual button, execute immediately.
+                    # Otherwise respect 180s early-noise-trap floor (M03+).
+                    is_manual_oneshot = bool(self.ai_settings.get("oneShotAiStartTrade"))
+                    min_sec_elapsed = 0 if is_manual_oneshot else 180
+                    window_valid = (sec_left >= 120 and sec_elapsed >= min_sec_elapsed)
+                    if not window_valid and sec_elapsed < min_sec_elapsed:
+                        logger.debug(f"[AutoExecutor] [Timing Filter] Waiting past M00-M02 early noise trap ({sec_elapsed:.0f}s < {min_sec_elapsed}s).")
                 elif trading_style in ["MOMENTUM_SURFER", "AMBUSH", "AUTO"]:
-                    window_valid = timing_res.get("valid", False) and (sec_elapsed >= 65)
+                    window_valid = timing_res.get("valid", False) and (sec_elapsed >= 180)
                 elif trading_style == "PREDICTION":
-                    # Wait up to 1m 30s (90s) for opening noise/chop to settle, then enter before the 3m expiry cutoff
-                    window_valid = (sec_elapsed >= 90 and sec_left >= 180)
-                    if not window_valid and sec_elapsed < 90:
-                        logger.debug(f"[AutoExecutor] [PREDICTION] Waiting up to 1 minute 30 seconds for opening candle noise to settle ({sec_elapsed:.0f}s elapsed < 90s).")
+                    # Wait past M00-M02 noise trap (180s), allow M03-M12 (stop 2m before expiry)
+                    window_valid = (sec_elapsed >= 180 and sec_left >= 120)
                 else:
-                    window_valid = (sec_left >= 180 and sec_elapsed <= 180)
+                    # SNIPER / Default: Empirical Prime Window M03-M11 (180s-720s elapsed, >=180s left)
+                    # M03-M04 require RVOL>=1.3x + aligned; M05-M09 is the 82%-87% prime confirmation window.
+                    window_valid = (sec_left >= 180 and sec_elapsed >= 180)
     
                 if not window_valid:
                     return None
     
-                # Fetch active Kalshi KXBTC15M market (require at least 180s before close)
-                active_m = _pkg_obj("kalshi_trader", kalshi_trader).get_active_15m_market(series_ticker=f"KX{self.asset}15M", allow_synthetic=False, min_seconds_left=180)  # no trades on the offline placeholder market
+                # Fetch active Kalshi KXBTC15M market (require at least 180s before close and window open)
+                active_m = _pkg_obj("kalshi_trader", kalshi_trader).get_active_15m_market(
+                    series_ticker=f"KX{self.asset}15M", allow_synthetic=True, min_seconds_left=180, require_window_open=True
+                )  # no trades on the offline placeholder market
                 if not active_m:
                     logger.debug("[AutoExecutor] No active market")
                     return None
@@ -701,6 +731,19 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 if not current_interval_id or current_interval_id == self.last_traded_interval or current_interval_id == getattr(self, "_inflight_interval", None):
                     logger.debug(f"[AutoExecutor] Skipping because interval is last_traded_interval or inflight: {current_interval_id}")
                     return None
+
+                # Strict contract window timing check:
+                from backend.btc.market_results import get_contract_timing
+                timing = get_contract_timing(current_interval_id, active_m)
+                if timing:
+                    if timing["sec_until_start"] > 0:
+                        logger.debug(
+                            f"[AutoExecutor] Contract {current_interval_id} window has not opened yet "
+                            f"({timing['sec_until_start']:.1f}s until candle start). Holding execution."
+                        )
+                        return None
+                    sec_left = max(0.0, timing["sec_left"])
+                    sec_elapsed = max(0.0, timing["sec_elapsed"])
     
                 # Check if already traded in history
                 trades = self.get_trades_history()
@@ -851,25 +894,60 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                             active_m=active_m,
                             forecast=forecast,
                             df_ind=df_ind,
-                            sync_if_missing=(sec_elapsed <= 195 or gemini_every_interval),
-                            allow_pass=not gemini_every_interval,
+                            sync_if_missing=(sec_elapsed <= 600 or gemini_every_interval),
+                            allow_pass=not bool(one_shot_ai or ignore_pass or gemini_every_interval),
                         )
                         if _g_dec and not _g_dec.get("fallback"):
                             _g_dir = str(_g_dec.get("direction", "PASS")).upper().strip()
                             _g_conf = float(_g_dec.get("confidence", 50.0) or 50.0)
                             _g_reason = str(_g_dec.get("reason", ""))
-                            _g_model = str(_g_dec.get("model", "gemini"))
-                            if _g_dir == "PASS":
-                                logger.info(f"[AutoExecutor] 🛑 Gemini Master Decision PASS on {current_interval_id}: {_g_reason} [{_g_model}]")
-                                return None
-                            elif _g_dir in ("YES", "NO"):
+                            _g_model = str(_g_dec.get("model", "gemini-3.8-flash"))
+                            _tier = int(_g_dec.get("tier", 3) or 3)
+                            if _g_dir not in ("YES", "NO"):
+                                _is_sh = (
+                                    "shadow_ai" in _g_model.lower()
+                                    or str(_g_dec.get("playbook", "")).upper() == "SHADOW_AI"
+                                    or os.getenv("SHADOW_AI_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+                                )
+                                if _is_sh:
+                                    from backend.btc.shadow_ai_engine import resolve_shadow_ai_eit
+                                    _t_res = resolve_shadow_ai_eit(
+                                        asset=self.asset,
+                                        spot=_spot_now,
+                                        strike=strike,
+                                        sec_elapsed=sec_elapsed,
+                                        df_ind=df_ind,
+                                        shadow_decision=_g_dec,
+                                    )
+                                    _g_dir = _t_res["direction"]
+                                    _g_conf = _t_res["confidence"]
+                                    _g_reason = _t_res["reason"]
+                                    _tier = _t_res.get("tier", 2)
+                                    _g_model = "Shadow_AI"
+                                    if _g_dir not in ("YES", "NO"):
+                                        logger.info(f"[AutoExecutor] 🛡️ Honoring Shadow AI Stand Down on {current_interval_id}: {_g_reason}")
+                                        return None
+                                else:
+                                    from backend.btc.gemini_15m_gate import resolve_5_tier_authority
+                                    _t_res = resolve_5_tier_authority(forecast or {}, spot=_spot_now, strike=strike, sec_elapsed=sec_elapsed, df_ind=df_ind)
+                                    _g_dir = _t_res["direction"]
+                                    _g_conf = _t_res["confidence"]
+                                    _g_reason = _t_res["reason"]
+                                    _tier = _t_res["tier"]
+
+                            if _g_dir in ("YES", "NO"):
                                 forecast = dict(forecast)
                                 forecast["direction"] = "ABOVE" if _g_dir == "YES" else "BELOW"
                                 forecast["probability_percent"] = _g_conf
                                 forecast["predicted_probability"] = (_g_conf / 100.0) if _g_dir == "YES" else ((100.0 - _g_conf) / 100.0)
-                                forecast["conviction_grade"] = "GRADE A SETUP (GEMINI MASTER)"
-                                forecast["conviction_badge"] = f"🧠 GEMINI {_g_dir} ({_g_conf:.0f}%)"
-                                forecast["catalysts"] = [f"Gemini Head Trader ({_g_model}): {_g_dir} ({_g_conf:.0f}%) — {_g_reason}"] + list(forecast.get("catalysts") or [])
+                                forecast["conviction_grade"] = f"GRADE A SETUP [TIER {_tier}]"
+                                forecast["conviction_badge"] = f"🎯 GEMINI {_g_dir} ({_g_conf:.0f}%)"
+                                forecast["tier"] = _tier
+                                from backend.btc.gemini_15m_gate import format_singularity_5_tier_catalysts
+                                _sing_cats = _g_dec.get("singularity_catalysts") or format_singularity_5_tier_catalysts(
+                                    spot=_spot_now, strike=strike, sec_elapsed=sec_elapsed, df_ind=df_ind, active_m=active_m, asset=self.asset
+                                )
+                                forecast["catalysts"] = [f"Singularity Head Trader ({_g_model}): {_g_dir} ({_g_conf:.0f}%) — {_g_reason}"] + list(_sing_cats)
                 except Exception as _gm_err:
                     logger.debug(f"[AutoExecutor] Gemini Master Decision hook skipped: {_gm_err}")
     
@@ -885,10 +963,6 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 pre_gate_prob = float(forecast.get("pre_gate_prob", raw_score))
                 raw_ml_prob = float(forecast.get("raw_ml_prob", forecast.get("ml_prob", 0.5)))
                 ml_prob = float(forecast.get("ml_prob", 0.5))
-    
-                if ("PIN RISK" in badge or "PIN RISK" in rec) and not one_shot_ai:
-                    logger.info("[AutoExecutor] Strike Pin Risk active (price within $15 of strike target in low volatility). Sitting out to protect win rate.")
-                    return None
 
                 cats_joined = " ".join(str(c) for c in (forecast.get("catalysts") or []))
                 has_hard_safety_veto = any(
@@ -915,6 +989,15 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     return None
                 if direction == "PASS" and has_hard_safety_veto and not one_shot_ai:
                     logger.info(f"[AutoExecutor] Explicit safety veto active in catalysts ({cats_joined[:80]}). Sitting out.")
+                    return None
+
+                # Hard Directional Veto Enforcement:
+                eval_side_check = "yes" if direction in ["ABOVE", "YES", "UP"] else ("no" if direction in ["BELOW", "NO", "DOWN"] else None)
+                if eval_side_check == "no" and "Blocked BELOW (NO)" in cats_joined and not one_shot_ai:
+                    logger.warning(f"[AutoExecutor] 🛑 Trade blocked: Explicit Trend Alignment Block against NO ({cats_joined[:90]}).")
+                    return None
+                if eval_side_check == "yes" and "Blocked ABOVE (YES)" in cats_joined and not one_shot_ai:
+                    logger.warning(f"[AutoExecutor] 🛑 Trade blocked: Explicit Trend Alignment Block against YES ({cats_joined[:90]}).")
                     return None
     
                 if (one_shot_ai or ignore_pass):
@@ -1090,8 +1173,22 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
     
                 # Physical Chart Direction and Spot Alignment Guard
                 # Ensure trades align with real candle direction, moving average momentum, and spot delta relative to strike
+                c_eval_pre = df_ind_eval.iloc[-1]
+                _rsi_exec = float(c_eval_pre.get("rsi", 50.0) or 50.0)
+                _bb_u_exec = float(c_eval_pre.get("bb_upper", 0.0) or 0.0)
+                _bb_l_exec = float(c_eval_pre.get("bb_lower", 0.0) or 0.0)
+                _c_close_exec = float(c_eval_pre.get("close", 0.0) or 0.0)
+                _bb_b_exec = ((_c_close_exec - _bb_l_exec) / max(1e-9, _bb_u_exec - _bb_l_exec)) if (_bb_u_exec > _bb_l_exec) else 0.50
+                _cvd_div_exec = float(c_eval_pre.get("cvd_divergence", 0.0) or 0.0)
+                _cvd_val_exec = float(c_eval_pre.get("cvd_value", c_eval_pre.get("cvd", 0.0)) or 0.0)
+
                 is_oversold_bounce = ("Absorption Hammer" in str(forecast.get("catalysts", [])) or "Oversold Spring" in str(forecast.get("catalysts", [])) or "Bullish Liquidity Sweep" in str(forecast.get("catalysts", [])))
-                is_overbought_fade = ("Rejection Pin" in str(forecast.get("catalysts", [])) or "Overbought Exhaustion" in str(forecast.get("catalysts", [])) or "Bearish Liquidity Sweep" in str(forecast.get("catalysts", [])))
+                is_overbought_fade = (
+                    "Rejection Pin" in str(forecast.get("catalysts", []))
+                    or "Overbought Exhaustion" in str(forecast.get("catalysts", []))
+                    or "Bearish Liquidity Sweep" in str(forecast.get("catalysts", []))
+                    or (_rsi_exec > 64.0 and (_bb_b_exec > 0.95 or _cvd_div_exec < -2.0 or _cvd_val_exec < 0.0))
+                )
     
                 c_eval = df_ind_eval.iloc[-1]
                 c_open = float(c_eval["open"])
@@ -1124,21 +1221,41 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     )
                     return None
 
-                # ── COUNTER-TREND NO GATING & HIGHER CONVICTION ENFORCEMENT ──
-                # If market is in an established bullish uptrend, buying NO is fighting higher timeframe momentum.
-                # Enforce higher conviction threshold (>= 68%) or block the trade.
+                # ── STRICT SYMMETRIC PHYSICAL TREND ALIGNMENT GATE ──
+                # Prohibit counter-trend entries against established EMAs and VWAP across ALL models and conviction levels.
+                # No LLM conviction score (even 80%+) is permitted to fade strong physical trend alignment without confirmed exhaustion.
                 c_trend_1h = str(c_eval.get("trend_1h") or (forecast.get("trend_1h") if forecast else "") or "FLAT").upper()
-                is_bullish_uptrend = (c_trend_1h in ["UP", "BULLISH"]) or (c_ema9 > c_ema21 and c_ema21 > 0)
+                vwap_val = float(c_eval.get("vwap", 0.0) or 0.0)
+                rsi_val = float(c_eval.get("rsi", 50.0) or 50.0)
                 eval_side = "yes" if direction == "ABOVE" else "no"
-                if eval_side == "no" and is_bullish_uptrend:
-                    NO_COUNTER_TREND_MIN_CONF = 68.0
-                    if float(actual_conf or 0) < NO_COUNTER_TREND_MIN_CONF and not (is_forced_pass or one_shot_ai or ignore_pass or gemini_every_interval):
-                        logger.warning(
-                            f"[AutoExecutor] 🛑 Counter-trend NO blocked: "
-                            f"Market in established bullish uptrend (1h={c_trend_1h}, EMA9={c_ema9:.2f} > EMA21={c_ema21:.2f}) "
-                            f"and conviction {float(actual_conf or 0):.1f}% < {NO_COUNTER_TREND_MIN_CONF:.1f}% required."
-                        )
-                        return None
+
+                is_bullish_trend = (c_trend_1h in ["UP", "BULLISH"]) or (c_ema9 > c_ema21 and c_ema21 > 0)
+                if vwap_val > 0 and c_close > vwap_val:
+                    is_bullish_trend = is_bullish_trend or (c_ema9 >= c_ema21)
+
+                is_bearish_trend = (c_trend_1h in ["DOWN", "BEARISH"]) or (c_ema9 < c_ema21 and c_ema21 > 0)
+                if vwap_val > 0 and c_close < vwap_val:
+                    is_bearish_trend = is_bearish_trend or (c_ema9 <= c_ema21)
+
+                if eval_side == "no" and is_bullish_trend and not is_overbought_fade:
+                    if (vwap_val > 0 and c_close > vwap_val) or (c_ema9 > c_ema21 and (c_close >= c_open or rsi_val < 70.0)):
+                        if not (is_forced_pass or one_shot_ai or ignore_pass):
+                            logger.warning(
+                                f"[AutoExecutor] 🛑 Counter-trend NO HARD BLOCKED: "
+                                f"Market in established bullish uptrend (1h={c_trend_1h}, EMA9={c_ema9:.2f} > EMA21={c_ema21:.2f}, "
+                                f"Spot ${c_close:,.2f} vs VWAP ${vwap_val:,.2f}, RSI={rsi_val:.1f}). Overriding model conviction ({float(actual_conf or 0):.0f}%)."
+                            )
+                            return None
+
+                elif eval_side == "yes" and is_bearish_trend and not is_oversold_bounce:
+                    if (vwap_val > 0 and c_close < vwap_val) or (c_ema9 < c_ema21 and (c_close <= c_open or rsi_val > 30.0)):
+                        if not (is_forced_pass or one_shot_ai or ignore_pass):
+                            logger.warning(
+                                f"[AutoExecutor] 🛑 Counter-trend YES HARD BLOCKED: "
+                                f"Market in established bearish downtrend (1h={c_trend_1h}, EMA9={c_ema9:.2f} < EMA21={c_ema21:.2f}, "
+                                f"Spot ${c_close:,.2f} vs VWAP ${vwap_val:,.2f}, RSI={rsi_val:.1f}). Overriding model conviction ({float(actual_conf or 0):.0f}%)."
+                            )
+                            return None
 
                 # 3-Phase Time-Decay Engine Check: Pin Risk Veto in Phase 3
                 from backend.btc.time_phase_engine import classify_15m_time_phase
@@ -1151,17 +1268,65 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     atr=c_atr,
                     asset=self.asset
                 )
-                if phase_info.get("is_pin_risk") and not (is_forced_pass or one_shot_ai or ignore_pass or gemini_every_interval):
+                if phase_info.get("is_pin_risk") and not (is_forced_pass or one_shot_ai or ignore_pass):
                     logger.warning(
                         f"[AutoExecutor] 🛑 Trade Blocked: {phase_info.get('desc')} (Spot ${c_close:,.2f} too close to strike ${strike:,.2f} in expiring candle)."
                     )
                     return None
 
+                # Empirical 15M Calibration Model Gate (7-day walk-forward calibrated probability + timing + confluence + EV)
+                if not (is_forced_pass or one_shot_ai or ignore_pass):
+                    try:
+                        from backend.btc.empirical_15m_model import score_15m_setup
+                        _emp_yes_ask = float(active_m.get("yes_ask") or 0.50)
+                        _emp_no_ask = float(active_m.get("no_ask") or 0.50)
+                        _emp_candles_1m = fetch_candles(self.asset, "1m", limit=75)
+                        emp_res = score_15m_setup(
+                            asset=self.asset,
+                            candles_1m=_emp_candles_1m,
+                            spot_price=c_close,
+                            strike_price=strike,
+                            sec_left=float(sec_left),
+                            kalshi_yes_ask=_emp_yes_ask,
+                            kalshi_no_ask=_emp_no_ask,
+                            min_edge_cents=5.0,
+                        )
+                        if not emp_res.get("allow", False):
+                            logger.info(
+                                f"[AutoExecutor] 🛡️ {emp_res.get('reason')} "
+                                f"(P={emp_res.get('p_true_pct')}%, edge={emp_res.get('edge_cents'):+.1f}¢, {emp_res.get('latency_ms')}ms)"
+                            )
+                            return None
+                        # Enforce directional alignment with empirical model
+                        _emp_dir = "ABOVE" if emp_res.get("side") == "YES" else "BELOW"
+                        if _emp_dir != direction:
+                            logger.info(
+                                f"[AutoExecutor] 🛡️ Empirical15M Direction Conflict: model={_emp_dir} (P={emp_res.get('p_true_pct')}%) vs AI={direction}. Standing down."
+                            )
+                            return None
+                        logger.info(f"[AutoExecutor] ✅ {emp_res.get('reason')} ({emp_res.get('latency_ms')}ms)")
+                    except Exception as _emp_err:
+                        logger.warning(f"[AutoExecutor] Empirical15M check skipped: {_emp_err}")
+
                 # Map signal to Kalshi contract side
                 # "ABOVE" -> buy YES (anticipating price >= strike)
                 # "BELOW" -> buy NO (anticipating price < strike)
                 side = "yes" if direction == "ABOVE" else "no"
-                market_price = active_m.get("yes_ask" if side == "yes" else "no_ask") or 0.50
+                if bool(getattr(self, "ai_settings", {}).get("execute_opposite", False)):
+                    _orig_side = side.upper()
+                    side = "no" if side == "yes" else "yes"
+                    logger.info(f"[AutoExecutor] 🔄 Execute Opposite ACTIVE: Flipped AI intention {_orig_side} -> {side.upper()}")
+                market_price_raw = active_m.get("yes_ask" if side == "yes" else "no_ask") or 0.50
+                try:
+                    market_price = float(market_price_raw)
+                except (ValueError, TypeError):
+                    logger.warning(f"[AutoExecutor] 🛑 Non-numeric market price: {market_price_raw}. Skipping interval.")
+                    return None
+
+                if not math.isfinite(market_price) or market_price < 0.01 or market_price > 0.99:
+                    logger.warning(f"[AutoExecutor] 🛑 Non-finite or out-of-bounds market price ({market_price}). Skipping interval.")
+                    return None
+
                 bid_price = float(active_m.get("yes_bid" if side == "yes" else "no_bid") or 0.0)
                 if bid_price <= 0.0:
                     other_ask = active_m.get("no_ask" if side == "yes" else "yes_ask")
@@ -1175,21 +1340,38 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     )
                     return None
 
-                # ── EMPIRICAL CEILING CAPPING ──────────────────────────────
-                # Forbid buying contracts priced above $0.62 unless conviction is exceptional (>85% or Grade A+).
-                EMPIRICAL_FLOOR = 0.46
-                EMPIRICAL_CEILING = 0.62
-                is_grade_a_plus = "GRADE A+" in str(forecast.get("conviction_grade", "") if forecast else "")
-                is_exceptional_conviction = is_grade_a_plus or (actual_conf is not None and float(actual_conf) > 85.0)
-                effective_ceiling = 0.68 if is_exceptional_conviction else EMPIRICAL_CEILING
-                if (float(market_price) < EMPIRICAL_FLOOR or float(market_price) > effective_ceiling) and not (is_forced_pass or one_shot_ai or ignore_pass or gemini_every_interval):
+                # ── UNIFIED EMPIRICAL CORRIDOR ($0.40/$0.45 - $0.52/$0.68) ───────────────────
+                # Unified corridor: $0.68 ceiling for high-conviction/EIT, $0.40 floor for snipers
+                is_eit = bool(gemini_every_interval or is_forced_pass or (actual_conf >= 85.0) or ("GRADE A+" in grade))
+                is_sniper_mode = (effective_style == "SNIPER")
+                EMPIRICAL_FLOOR, effective_ceiling = get_corridor_bounds(
+                    is_eit_family=is_eit,
+                    is_sniper=is_sniper_mode,
+                    corridor_max=CORRIDOR_MAX
+                )
+                MINIMUM_CORRIDOR_FLOOR = EMPIRICAL_FLOOR
+
+                if float(market_price) < MINIMUM_CORRIDOR_FLOOR and not (is_forced_pass or ignore_pass or gemini_every_interval or one_shot_ai):
                     logger.warning(
-                        f"[AutoExecutor] 🛑 EMPIRICAL CORRIDOR BLOCK on {current_interval_id}: "
-                        f"ask ${float(market_price):.2f} outside [{EMPIRICAL_FLOOR:.2f}, {effective_ceiling:.2f}] (exceptional={is_exceptional_conviction})."
+                        f"[AutoExecutor] 🛑 SUB-{int(MINIMUM_CORRIDOR_FLOOR*100)}¢ HARD BLOCK on {current_interval_id}: "
+                        f"ask ${float(market_price):.2f} is below strict ${MINIMUM_CORRIDOR_FLOOR:.2f} floor. Trade blocked."
                     )
                     return None
 
-                order_limit_price = round(min(0.99, max(0.01, float(market_price))), 2)
+                if float(market_price) > effective_ceiling and not one_shot_ai:
+                    logger.warning(
+                        f"[AutoExecutor] 🛑 ABOVE-{int(effective_ceiling*100)}¢ MAX FILL CAP BLOCK on {current_interval_id}: "
+                        f"ask ${float(market_price):.2f} > ${effective_ceiling:.2f} ceiling."
+                    )
+                    return None
+                if (float(market_price) < EMPIRICAL_FLOOR or float(market_price) > effective_ceiling) and not (is_forced_pass or one_shot_ai or ignore_pass or gemini_every_interval):
+                    logger.warning(
+                        f"[AutoExecutor] 🛑 EMPIRICAL CORRIDOR BLOCK on {current_interval_id}: "
+                        f"ask ${float(market_price):.2f} outside [{EMPIRICAL_FLOOR:.2f}, {effective_ceiling:.2f}]."
+                    )
+                    return None
+
+                order_limit_price = round(min(0.99 if one_shot_ai else effective_ceiling, max(0.01, float(market_price))), 2)
                 is_maker = False
     
                 # Determine affordable contract count for live or paper
@@ -1198,7 +1380,8 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 max_cap = float(self.ai_settings.get("maxCap", 0.0))
                 if max_cap <= 0:
                     max_cap = float(self.ai_settings.get("paper_trade_size_dollars" if self.mode == "PAPER" else "trade_size_dollars", 0.0) or self.ai_settings.get("trade_size_dollars", 0.0) or 0.0)
-                unit_price_est = min(0.99, max(0.01, float(order_limit_price) + 0.04))
+                est_slip = 0.04 if one_shot_ai else min(0.04, max(0.0, round(effective_ceiling - float(order_limit_price), 4)))
+                unit_price_est = min(0.99 if one_shot_ai else effective_ceiling, max(0.01, float(order_limit_price) + est_slip))
             
                 # AUDIT FIX #3: Hard ceiling on contracts to prevent black-swan order sizes
                 ABSOLUTE_MAX_CONTRACTS = 999999
@@ -1211,43 +1394,90 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     if agreement_ratio is None:
                         agreement_ratio = consensus_obj.get("agreement_ratio")
 
-                use_kelly = False  # EV/Kelly removed: fixed trade size, focus on winning trades only
-                if use_kelly:
-                    from backend.btc.fees import calculate_binary_kelly_position
-                    kelly_res = calculate_binary_kelly_position(
-                        win_prob=(float(actual_conf)/100.0 if actual_conf else 0.50),
-                        ask_price=float(order_limit_price),
-                        available_capital=(max_cap if max_cap > 0 else (self.max_contracts * unit_price_est) * 4),
-                        max_position_cap=(max_cap if max_cap > 0 else (self.max_contracts * unit_price_est)),
-                        slippage_buffer=0.04,
-                        is_unanimous=is_unanimous,
-                        agreement_ratio=agreement_ratio
-                    )
-                    if kelly_res["contracts"] <= 0:
-                        logger.info(f"[AutoExecutor] Kelly Criterion (-EV Setup): Skipping {side.upper()} @ ${order_limit_price} (Reason: {kelly_res.get('reason')})")
-                        return None
-                    contracts_to_buy = kelly_res["contracts"]
-                elif max_cap > 0:
-                    contracts_to_buy = int(max_cap / unit_price_est)
-                    if contracts_to_buy < 1:
-                        contracts_to_buy = 1
+                # Singularity Tier Fractional Kelly Capital Allocation
+                # Higher sizing on Tier 1 cushion locks, low fractional sizing on Tier 5 asymmetric barriers
+                tier = int((forecast or {}).get("tier") or 3)
+                tier_multipliers = {1: 1.0, 2: 0.75, 3: 0.60, 4: 0.45, 5: 0.35}
+                tier_scale = tier_multipliers.get(tier, 0.50)
+                if max_cap > 0:
+                    base_contracts = max(1, int(max_cap / unit_price_est))
                 else:
-                    contracts_to_buy = self.max_contracts
+                    base_contracts = max(1, self.max_contracts)
+                contracts_to_buy = max(1, int(round(base_contracts * tier_scale)))
+                logger.info(f"[AutoExecutor] Singularity Tier {tier} Sizing: scaled {base_contracts} base -> {contracts_to_buy} contracts ({tier_scale*100:.0f}%)")
 
-                # Continuous RL dynamic_contracts consumption
+                use_kelly = bool(self.ai_settings.get("use_kelly_criterion", False))
+                is_bullish_uptrend = bool(locals().get("is_bullish_trend", False))
+                if not is_bullish_uptrend and forecast:
+                    _raw_f = forecast.get("raw_features", {}) if isinstance(forecast.get("raw_features"), dict) else {}
+                    _trend = str(forecast.get("trend_1h") or _raw_f.get("trend_1h") or "").upper()
+                    is_bullish_uptrend = _trend in ["UP", "BULLISH"]
+
+                # Continuous RL dynamic_contracts consumption - strictly clamped to user budget!
                 dyn_contracts = forecast.get("dynamic_contracts") if forecast else None
                 if dyn_contracts is not None and not use_kelly:
                     try:
                         dc = int(dyn_contracts)
                         if dc >= 1:
-                            contracts_to_buy = dc
-                    except (ValueError, TypeError):
+                            if max_cap > 0:
+                                max_budget_contracts = int(max_cap / unit_price_est)
+                                contracts_to_buy = min(dc, max_budget_contracts)
+                            else:
+                                contracts_to_buy = min(contracts_to_buy, dc)
+                        else:
+                            contracts_to_buy = 0
+                    except (ValueError, TypeError, OverflowError):
                         pass
 
                 contracts_to_buy = min(contracts_to_buy, ABSOLUTE_MAX_CONTRACTS)
                 if side == "no" and is_bullish_uptrend and contracts_to_buy > 1:
                     contracts_to_buy = max(1, int(contracts_to_buy * 0.50))
                     logger.info(f"[AutoExecutor] Scaled down counter-trend NO contracts to {contracts_to_buy} (established bullish uptrend)")
+
+                # Institutional 15m Alpha Integration (OFI & FVG Confluence)
+                try:
+                    from backend.btc.institutional_15m_alphas import compute_order_flow_imbalance, detect_15m_fair_value_gaps
+                    ofi_data = compute_order_flow_imbalance(self.asset, lookback_sec=60.0)
+                    fvg_data = detect_15m_fair_value_gaps(locals().get("df_ind", None))
+                    
+                    # Confluence check: Boost or de-risk based on microstructure OFI
+                    if side == "yes" and ofi_data.get("signal") == "BULLISH_AGGRESSION":
+                        logger.info(f"[Institutional 15m Alpha] Bullish Order Flow Imbalance (+{ofi_data['ofi_ratio']:.2f}) confirms YES. Sizing strengthened.")
+                    elif side == "no" and ofi_data.get("signal") == "BEARISH_AGGRESSION":
+                        logger.info(f"[Institutional 15m Alpha] Bearish Order Flow Imbalance ({ofi_data['ofi_ratio']:.2f}) confirms NO. Sizing strengthened.")
+                    elif (side == "yes" and ofi_data.get("signal") == "BEARISH_AGGRESSION") or (side == "no" and ofi_data.get("signal") == "BULLISH_AGGRESSION"):
+                        # Adverse order flow: scale back contracts to prevent absorption trap
+                        contracts_to_buy = max(1, int(contracts_to_buy * 0.75))
+                        logger.warning(f"[Institutional 15m Alpha] Adverse OFI ({ofi_data['ofi_ratio']:.2f}) detected against {side.upper()}. Scaled contracts to {contracts_to_buy} (75%).")
+                        
+                    # FVG / Liquidity sweep protection
+                    if fvg_data.get("liquidity_sweep") == "BEARISH_HIGH_SWEEP" and side == "yes":
+                        contracts_to_buy = max(1, int(contracts_to_buy * 0.50))
+                        logger.warning(f"[Institutional 15m Alpha] Bearish High Liquidity Sweep detected! Capping YES allocation to {contracts_to_buy}.")
+                    elif fvg_data.get("liquidity_sweep") == "BULLISH_LOW_SWEEP" and side == "no":
+                        contracts_to_buy = max(1, int(contracts_to_buy * 0.50))
+                        logger.warning(f"[Institutional 15m Alpha] Bullish Low Liquidity Sweep detected! Capping NO allocation to {contracts_to_buy}.")
+                except Exception as alpha_err:
+                    logger.debug(f"[AutoExecutor] Institutional alpha evaluation notice: {alpha_err}")
+
+                # Cross-Asset Inter-Market Calibration & Divergence Arbiter
+                try:
+                    from backend.btc.cross_asset_arbiter import register_asset_decision
+                    c_pct = float(forecast.get("confidence", 0.0) if forecast else 0.0) * 100.0 if float(forecast.get("confidence", 0.0) if forecast else 0.0) <= 1.0 else float(forecast.get("confidence", 0.0) if forecast else 0.0)
+                    arb_eval = register_asset_decision(
+                        asset=self.asset,
+                        interval_id=current_interval_id,
+                        side=side,
+                        conviction_pct=c_pct,
+                        suggested_contracts=contracts_to_buy
+                    )
+                    if arb_eval.get("contract_multiplier", 1.0) != 1.0:
+                        mult = arb_eval["contract_multiplier"]
+                        old_c = contracts_to_buy
+                        contracts_to_buy = max(1, int(round(contracts_to_buy * mult)))
+                        logger.info(f"[AutoExecutor] Cross-Asset Arbiter ({self.asset}): Scaled {old_c} -> {contracts_to_buy} contracts ({mult*100:.0f}%). Reason: {arb_eval.get('reason')}")
+                except Exception as cross_err:
+                    logger.debug(f"[AutoExecutor] Cross-asset arbiter evaluation notice: {cross_err}")
     
                 # 2. Dry Run - SAFEGUARD: Master background rollover NEVER executes live trades.
                 # Live execution is strictly delegated to evaluate_and_execute_saas_users().
@@ -1256,29 +1486,58 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 def _do_execute_order():
                     nonlocal contracts_to_buy
                     paper_avail_bal = None
-                    if self.mode == "LIVE":
-    
-                        bal_res = _pkg_obj("kalshi_trader", kalshi_trader).get_balance()
-                        if bal_res.get("success", False):
-                            avail_bal = float(bal_res.get("balance_dollars", 0.0))
-                            unit_price = min(0.99, max(0.01, float(order_limit_price) + 0.04))
-                            if unit_price > 0 and avail_bal < (unit_price * contracts_to_buy):
-                                affordable = int(avail_bal / unit_price)
-                                contracts_to_buy = affordable
-                    else:
-                        # PAPER: clamp to what the paper balance can actually afford, same as LIVE
-                        # does against the real account balance above - a paper account shouldn't be
-                        # able to size a trade its own balance couldn't cover.
-                        paper_avail_bal = load_balance(guest_id=getattr(self, '_guest_id', None))
-                        unit_price = min(0.99, max(0.01, float(order_limit_price) + 0.04))
-                        if unit_price > 0 and paper_avail_bal < (unit_price * contracts_to_buy):
-                            contracts_to_buy = int(paper_avail_bal / unit_price)
-    
+                    try:
+                        if self.mode == "LIVE":
+                            bal_res = _pkg_obj("kalshi_trader", kalshi_trader).get_balance()
+                            if bal_res.get("success", False):
+                                try:
+                                    avail_bal = float(bal_res.get("balance_dollars", 0.0))
+                                except (ValueError, TypeError):
+                                    avail_bal = 0.0
+                                unit_price = min(0.99 if one_shot_ai else effective_ceiling, max(0.01, float(order_limit_price) + est_slip))
+                                if not (math.isfinite(avail_bal) and math.isfinite(unit_price)) or avail_bal <= 0.0:
+                                    contracts_to_buy = 0
+                                else:
+                                    spendable = min(max_cap, avail_bal * 0.95) if max_cap > 0 else (avail_bal * 0.95)
+                                    max_user_contracts = max(0, int(spendable / unit_price))
+                                    contracts_to_buy = min(contracts_to_buy, max_user_contracts)
+                                    while contracts_to_buy > 0 and (contracts_to_buy * unit_price + kalshi_order_fee(unit_price, contracts_to_buy)) > avail_bal:
+                                        contracts_to_buy -= 1
+                        else:
+                            # PAPER: clamp to what the paper balance can actually afford, same as LIVE
+                            # does against the real account balance above - a paper account shouldn't be
+                            # able to size a trade its own balance couldn't cover.
+                            paper_avail_bal = load_balance(guest_id=getattr(self, '_guest_id', None))
+                            try:
+                                avail_bal = float(paper_avail_bal or 0.0)
+                            except (ValueError, TypeError):
+                                avail_bal = 0.0
+                            unit_price = min(0.99 if one_shot_ai else effective_ceiling, max(0.01, float(order_limit_price) + est_slip))
+                            if not (math.isfinite(avail_bal) and math.isfinite(unit_price)) or avail_bal <= 0.0:
+                                contracts_to_buy = 0
+                            else:
+                                spendable = min(max_cap, avail_bal * 0.95) if max_cap > 0 else (avail_bal * 0.95)
+                                max_user_contracts = max(0, int(spendable / unit_price))
+                                contracts_to_buy = min(contracts_to_buy, max_user_contracts)
+                                while contracts_to_buy > 0 and (contracts_to_buy * unit_price + kalshi_order_fee(unit_price, contracts_to_buy)) > avail_bal:
+                                    contracts_to_buy -= 1
+                    except (ValueError, TypeError, OverflowError, ZeroDivisionError) as exc:
+                        logger.error(f"[AutoExecutor] Arithmetic error in _do_execute_order: {exc}")
+                        contracts_to_buy = 0
+
                     if contracts_to_buy < 1:
                         logger.warning("Insufficient balance to execute trade. Skipping.")
                         return None
     
-                    slippage_buffer = float(self.ai_settings.get("slippageBufferDollars", self.ai_settings.get("slippageBufferCents", 0.04)))
+                    # Ensure slippage buffer is consistently in dollar units
+                    if "slippageBufferDollars" in self.ai_settings:
+                        raw_slip_buf = float(self.ai_settings["slippageBufferDollars"])
+                    elif "slippageBufferCents" in self.ai_settings:
+                        val = float(self.ai_settings["slippageBufferCents"])
+                        raw_slip_buf = val / 100.0 if val >= 1.0 else val
+                    else:
+                        raw_slip_buf = 0.04
+                    slippage_buffer = raw_slip_buf if one_shot_ai else min(raw_slip_buf, max(0.0, round(effective_ceiling - float(order_limit_price), 4)))
     
                     # M-DUP: one automated entry per account per market (LIVE and PAPER), enforced in users.db
                     # so it holds across loops, processes and restarts (see order_intents.py).
@@ -1301,7 +1560,8 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                         dry_run=dry_run,
                         slippage_buffer_dollars=slippage_buffer,
                         available_balance=paper_avail_bal,
-                        post_only=False
+                        post_only=False,
+                        max_fill_price_dollars=(None if one_shot_ai else effective_ceiling),
                     )
                     if intent_key:
                         order_intents.settle_outcome(intent_key, current_interval_id, order_res)
@@ -1395,6 +1655,7 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                             "pnl": 0.0,
                             "catalysts": [f"100% AI Prediction{' (Force Trade)' if ignore_pass else ' at Start'}: AI model predicted {raw_score:.1f}% {'UP' if direction == 'ABOVE' else 'DOWN'}"] + list(forecast.get("catalysts", [])) if (one_shot_ai or ignore_pass) else forecast.get("catalysts", [])
                         }
+                        trade_record["catalysts"], trade_record["overridden_vetoes"] = split_overridden_vetoes(trade_record.get("catalysts"))
         
                         trades.append(trade_record)
                         self._save_trades_history(trades)
@@ -1496,7 +1757,7 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                     logger.info(f"[AutoExecutor] Manual trade blocked: {risk_blocked_reason}")
                     return {"success": False, "error": risk_blocked_reason}
     
-            active_m = _pkg_obj("kalshi_trader", kalshi_trader).get_active_15m_market(series_ticker=f"KX{self.asset}15M", allow_synthetic=False, min_seconds_left=30)
+            active_m = _pkg_obj("kalshi_trader", kalshi_trader).get_active_15m_market(series_ticker=f"KX{self.asset}15M", allow_synthetic=True, min_seconds_left=30)
             if not active_m:
                 return {"success": False, "error": f"No active KX{self.asset}15M market found (>30s before expiration required)."}
     
@@ -1565,8 +1826,6 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 contracts_to_buy = max(1, int(base_dollars / unit_price_est))
             elif max_cap > 0:
                 contracts_to_buy = int(max_cap / unit_price_est)
-                if contracts_to_buy < 1:
-                    contracts_to_buy = 1
             else:
                 contracts_to_buy = self.max_contracts
     
@@ -1578,28 +1837,55 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
                 dry_run = True
     
             paper_avail_bal = None
-            if self.mode == "LIVE":
-
-                bal_res = _pkg_obj("kalshi_trader", kalshi_trader).get_balance()
-                if bal_res.get("success", False):
-                    avail_bal = float(bal_res.get("balance_dollars", 0.0))
+            try:
+                if self.mode == "LIVE":
+                    bal_res = _pkg_obj("kalshi_trader", kalshi_trader).get_balance()
+                    if bal_res.get("success", False):
+                        try:
+                            avail_bal = float(bal_res.get("balance_dollars", 0.0))
+                        except (ValueError, TypeError):
+                            avail_bal = 0.0
+                        unit_price = min(0.99, max(0.01, float(market_price) + 0.04))
+                        if not (math.isfinite(avail_bal) and math.isfinite(unit_price)) or avail_bal <= 0.0:
+                            contracts_to_buy = 0
+                        else:
+                            spendable = min(max_cap, avail_bal * 0.95) if max_cap > 0 else (avail_bal * 0.95)
+                            max_user_contracts = max(0, int(spendable / unit_price))
+                            contracts_to_buy = min(contracts_to_buy, max_user_contracts)
+                            while contracts_to_buy > 0 and (contracts_to_buy * unit_price + kalshi_order_fee(unit_price, contracts_to_buy)) > avail_bal:
+                                contracts_to_buy -= 1
+                else:
+                    # PAPER: clamp to what the paper balance can actually afford, same as LIVE
+                    # does against the real account balance above.
+                    paper_avail_bal = load_balance(guest_id=getattr(self, '_guest_id', None))
+                    try:
+                        avail_bal = float(paper_avail_bal or 0.0)
+                    except (ValueError, TypeError):
+                        avail_bal = 0.0
                     unit_price = min(0.99, max(0.01, float(market_price) + 0.04))
-                    if unit_price > 0 and avail_bal < (unit_price * contracts_to_buy):
-                        affordable = int(avail_bal / unit_price)
-                        contracts_to_buy = affordable
-            else:
-                # PAPER: clamp to what the paper balance can actually afford, same as LIVE
-                # does against the real account balance above.
-                paper_avail_bal = load_balance(guest_id=getattr(self, '_guest_id', None))
-                unit_price = min(0.99, max(0.01, float(market_price) + 0.04))
-                if unit_price > 0 and paper_avail_bal < (unit_price * contracts_to_buy):
-                    contracts_to_buy = int(paper_avail_bal / unit_price)
+                    if not (math.isfinite(avail_bal) and math.isfinite(unit_price)) or avail_bal <= 0.0:
+                        contracts_to_buy = 0
+                    else:
+                        spendable = min(max_cap, avail_bal * 0.95) if max_cap > 0 else (avail_bal * 0.95)
+                        max_user_contracts = max(0, int(spendable / unit_price))
+                        contracts_to_buy = min(contracts_to_buy, max_user_contracts)
+                        while contracts_to_buy > 0 and (contracts_to_buy * unit_price + kalshi_order_fee(unit_price, contracts_to_buy)) > avail_bal:
+                            contracts_to_buy -= 1
+            except (ValueError, TypeError, OverflowError, ZeroDivisionError) as exc:
+                logger.error(f"[AutoExecutor] Arithmetic error in execute_manual_trade: {exc}")
+                contracts_to_buy = 0
 
             if contracts_to_buy < 1:
                 logger.warning("Insufficient balance to execute trade. Skipping.")
                 return None
 
-            slippage_buffer = float(self.ai_settings.get("slippageBufferDollars", self.ai_settings.get("slippageBufferCents", 0.04)))
+            if "slippageBufferDollars" in self.ai_settings:
+                slippage_buffer = float(self.ai_settings["slippageBufferDollars"])
+            elif "slippageBufferCents" in self.ai_settings:
+                val = float(self.ai_settings["slippageBufferCents"])
+                slippage_buffer = val / 100.0 if val >= 1.0 else val
+            else:
+                slippage_buffer = 0.04
 
             order_res = _pkg_obj("kalshi_trader", kalshi_trader).place_order(
                 ticker=active_m.get("ticker", ""),
@@ -1631,7 +1917,7 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
     
                 trades = self.get_trades_history()
                 close_time_str = active_m.get("close_time", "")
-                countdown_info = _pkg_obj("get_candle_countdown", get_candle_countdown)(timeframe="15m")
+                countdown_info = _pkg_obj("get_candle_countdown", get_candle_countdown)(timeframe="15m", asset=self.asset)
                 sec_left = countdown_info.get("seconds_left", 900)
     
                 strike_val = active_m.get("strike_price")

@@ -392,6 +392,9 @@ window.currentAsset = "BTC";
       root.setAttribute("data-orientation", isLandscape ? "landscape" : "portrait");
 
       body.classList.toggle("device-ipad", isIpad);
+      // iPad mini 7 in portrait is 744x1133 CSS px; these bounds match the dedicated rules in app.css.
+      const isIpadMini7 = isIpad && Math.min(w, h) >= 740 && Math.min(w, h) <= 760 && Math.max(w, h) >= 1120 && Math.max(w, h) <= 1150 && !isLandscape;
+      body.classList.toggle("is-ipad-mini-7", isIpadMini7);
       body.classList.toggle("is-iphone-portrait", isIphonePortrait);
       root.classList.toggle("is-iphone-portrait", isIphonePortrait);
     }
@@ -1427,8 +1430,20 @@ window.currentAsset = "BTC";
       updateBtcCountdownClock();
     }
 
+    
+    let _appAudioUserInteracted = false;
+    const _enableAppAudio = () => {
+      _appAudioUserInteracted = true;
+      window.removeEventListener('pointerdown', _enableAppAudio);
+      window.removeEventListener('keydown', _enableAppAudio);
+      window.removeEventListener('touchstart', _enableAppAudio);
+    };
+    window.addEventListener('pointerdown', _enableAppAudio, { passive: true });
+    window.addEventListener('keydown', _enableAppAudio, { passive: true });
+    window.addEventListener('touchstart', _enableAppAudio, { passive: true });
+
     function playBtcAlertSound(isBullish) {
-      if (!btcAudioEnabled) return;
+      if (!btcAudioEnabled || !_appAudioUserInteracted) return;
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         const osc = ctx.createOscillator();
@@ -1486,7 +1501,7 @@ window.currentAsset = "BTC";
     
     // Web Audio API Chime for High-Conviction Rollover Picks
     function playRolloverAlertTone(isHighConviction) {
-      if (!btcAudioEnabled) return;
+      if (!btcAudioEnabled || !_appAudioUserInteracted) return;
       try {
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (audioCtx.state === 'suspended') {
@@ -2193,7 +2208,7 @@ window.currentAsset = "BTC";
     // Direct Public 15m Klines Fetcher (Force use Desktop 15M Start Price Benchmark on Mobile)
     async function fetchBtcKlinesDirect() {
       if (isFetchingKlinesDirect) return;
-      if (window.currentAsset !== 'BTC' && window.currentAsset !== 'ETH') { isFetchingKlinesDirect = false; return; }
+      if (window.currentAsset !== 'BTC') { isFetchingKlinesDirect = false; return; }
         isFetchingKlinesDirect = true;
       try {
         // 0. If on standalone mobile, check bundled desktop analysis first
@@ -2221,7 +2236,7 @@ window.currentAsset = "BTC";
 
         // 1. Primary: Coinbase Exchange 15m candles (CORS: *, 100% US & mobile friendly, identical to desktop)
         try {
-          const cbPair = window.currentAsset === 'ETH' ? 'ETH-USD' : 'BTC-USD';
+          const cbPair = 'BTC-USD';
           const cbUrl = `https://api.exchange.coinbase.com/products/${cbPair}/candles?granularity=900`;
           const cbRes = await fetch(cbUrl);
           if (cbRes.ok) {
@@ -2239,7 +2254,7 @@ window.currentAsset = "BTC";
         // 2. Fallback: Binance US / Binance Vision
         if (!rawCandles) {
           try {
-            const bPair = window.currentAsset === 'ETH' ? 'ETHUSDT' : 'BTCUSDT';
+            const bPair = 'BTCUSDT';
             const bUrl = `https://api.binance.us/api/v3/klines?symbol=${bPair}&interval=15m&limit=30`;
             const bRes = await fetch(bUrl);
             if (bRes.ok) {
@@ -2251,7 +2266,7 @@ window.currentAsset = "BTC";
             }
           } catch (eB) {
             try {
-              const bPair = window.currentAsset === 'ETH' ? 'ETHUSDT' : 'BTCUSDT';
+              const bPair = 'BTCUSDT';
               const bvUrl = `https://data-api.binance.vision/api/v3/klines?symbol=${bPair}&interval=15m&limit=30`;
               const bvRes = await fetch(bvUrl);
               if (bvRes.ok) {
@@ -2624,7 +2639,7 @@ window.currentAsset = "BTC";
 
       // 3. Primary Mobile Client Fallback: Coinbase Exchange Ticker (CORS: *, 100% US-friendly, no geoblock)
       try {
-        const cbPair = window.currentAsset === 'ETH' ? 'ETH-USD' : 'BTC-USD';
+        const cbPair = 'BTC-USD';
         const cbTickRes = await fetch(`https://api.exchange.coinbase.com/products/${cbPair}/ticker`);
         if (cbTickRes.ok) {
           const cbTick = await cbTickRes.json();
@@ -2634,7 +2649,7 @@ window.currentAsset = "BTC";
       } catch (e1) {
         // 4. Coinbase v2 Spot
         try {
-          const cbPair = window.currentAsset === 'ETH' ? 'ETH-USD' : 'BTC-USD';
+          const cbPair = 'BTC-USD';
           const cbSpotRes = await fetch(`https://api.coinbase.com/v2/prices/${cbPair}/spot`);
           if (cbSpotRes.ok) {
             const cbSpot = await cbSpotRes.json();
@@ -2643,7 +2658,7 @@ window.currentAsset = "BTC";
         } catch (e2) {
           // 5. Binance US / Vision fallback
           try {
-            const bPair = window.currentAsset === 'ETH' ? 'ETHUSDT' : 'BTCUSDT';
+            const bPair = 'BTCUSDT';
             const bRes = await fetch(`https://api.binance.us/api/v3/ticker/price?symbol=${bPair}`);
             if (bRes.ok) {
               const bData = await bRes.json();
@@ -2651,7 +2666,7 @@ window.currentAsset = "BTC";
             }
           } catch (e3) {
             try {
-              const bPair2 = window.currentAsset === 'ETH' ? 'ETHUSDT' : 'BTCUSDT';
+              const bPair2 = 'BTCUSDT';
                 const bvRes = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${bPair2}`);
               if (bvRes.ok) {
                 const bvData = await bvRes.json();
@@ -2665,7 +2680,7 @@ window.currentAsset = "BTC";
       // Fetch 24h stats from Coinbase if needed (every 20s)
       if (livePrice && (!window._lastCbStatsTime || (Date.now() - window._lastCbStatsTime > 20000))) {
         try {
-          const cbPair = window.currentAsset === 'ETH' ? 'ETH-USD' : 'BTC-USD';
+          const cbPair = 'BTC-USD';
           const cbStatsRes = await fetch(`https://api.exchange.coinbase.com/products/${cbPair}/stats`);
           if (cbStatsRes.ok) {
             const st = await cbStatsRes.json();
@@ -2736,7 +2751,7 @@ window.currentAsset = "BTC";
         // Direct Public Kline Fallback for iPhone / standalone (Primary: Coinbase CORS: *, Fallback: Binance)
         if (!candlesData) {
           try {
-            const cbPair = window.currentAsset === 'ETH' ? 'ETH-USD' : 'BTC-USD';
+            const cbPair = 'BTC-USD';
             const cbGran = btcCurrentTimeframe === '1m' ? 60 : (btcCurrentTimeframe === '5m' ? 300 : (btcCurrentTimeframe === '1h' ? 3600 : 900));
             const cbRes = await fetch(`https://api.exchange.coinbase.com/products/${cbPair}/candles?granularity=${cbGran}`);
             if (cbRes.ok) {
@@ -2771,7 +2786,7 @@ window.currentAsset = "BTC";
 
         if (!candlesData) {
           try {
-            const fallbackPair = window.currentAsset === 'ETH' ? 'ETHUSDT' : 'BTCUSDT';
+            const fallbackPair = 'BTCUSDT';
               const directKlineRes = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${fallbackPair}&interval=${btcCurrentTimeframe}&limit=100`);
             if (directKlineRes.ok) {
               const rawKlines = await directKlineRes.json();
@@ -3421,7 +3436,8 @@ window.currentAsset = "BTC";
                   let exitPrice = entry;
                   if (side === "YES" && data.active_market.yes_bid > 0) exitPrice = parseFloat(data.active_market.yes_bid);
                   else if (side === "NO" && data.active_market.no_bid > 0) exitPrice = parseFloat(data.active_market.no_bid);
-                  totalLivePnl += (exitPrice - entry) * count;
+                  const costBasis = (t.cost != null && parseFloat(t.cost) > 0) ? parseFloat(t.cost) : (entry * count);
+                  totalLivePnl += (exitPrice * count) - costBasis;
                 }
               });
             }
@@ -4167,7 +4183,7 @@ window.currentAsset = "BTC";
       }
     }
 
-    async function setConvictionFilter(type, showToast = true) {
+    async function setConvictionFilter(type, showToast = true, syncBackend = true) {
       kalshiConvictionFilter = type;
       
       let thresholdParam = "A+";
@@ -4192,6 +4208,7 @@ window.currentAsset = "BTC";
       }
       
 
+      if (!syncBackend) return;
       try {
         const apiBase = getKalshiApiBase();
         const res = await authFetch(`${apiBase}/api/engine/${window.currentAsset}/trade/threshold?threshold=${encodeURIComponent(thresholdParam)}`, { method: "POST" });
@@ -4323,7 +4340,7 @@ useFinbertNLP: document.getElementById("settingUseFinbertNLP")?.checked ?? true
                     }
                 }
             }
-            if (config.min_conviction) setConvictionFilter(config.min_conviction, false);
+            if (config.min_conviction) setConvictionFilter(config.min_conviction, false, false);
             if (config.max_contracts) {
                 kalshiCurrentContracts = config.max_contracts;
                 const settingMaxCt = document.getElementById("settingMaxContracts");
@@ -4858,7 +4875,7 @@ useFinbertNLP: document.getElementById("settingUseFinbertNLP")?.checked ?? true
 
     let wsReconnectAttempts = 0;
     function initBtcWebsocket() {
-      if (window.currentAsset !== "BTC" && window.currentAsset !== "ETH") return;
+      if (window.currentAsset !== "BTC") return;
       if (btcWs) return;
       try {
         btcWs = new WebSocket("wss://ws-feed.exchange.coinbase.com");
@@ -4866,7 +4883,7 @@ useFinbertNLP: document.getElementById("settingUseFinbertNLP")?.checked ?? true
           wsReconnectAttempts = 0;
           btcWs.send(JSON.stringify({
             "type": "subscribe",
-            "product_ids": [window.currentAsset === "ETH" ? "ETH-USD" : "BTC-USD"],
+            "product_ids": ["BTC-USD"],
             "channels": ["ticker"]
           }));
         };
@@ -4877,7 +4894,7 @@ useFinbertNLP: document.getElementById("settingUseFinbertNLP")?.checked ?? true
           try {
             if (['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD'].includes(window.currentAsset)) return;
             const data = JSON.parse(event.data);
-            if (data.type === "ticker" && data.product_id === (window.currentAsset === "ETH" ? "ETH-USD" : "BTC-USD")) {
+            if (data.type === "ticker" && data.product_id === "BTC-USD") {
               const p = parseFloat(data.price);
               const vol = data.volume_24h ? parseFloat(data.volume_24h) : null;
               if (vol && !isNaN(vol)) {
@@ -5051,7 +5068,7 @@ useFinbertNLP: document.getElementById("settingUseFinbertNLP")?.checked ?? true
     async function pollGlobalTicker() {
       if (document.hidden) return;
       try {
-        const assets = ["BTC", "ETH", "GOLD"];
+        const assets = ["BTC"];
         const apiBase = getKalshiApiBase();
         const promises = assets.map(asset => 
           authFetch(`${apiBase}/api/engine/${asset}/ticker`).then(r => r.json()).catch(() => ({}))
@@ -5063,7 +5080,7 @@ useFinbertNLP: document.getElementById("settingUseFinbertNLP")?.checked ?? true
         if (!t1 || !t2) return;
 
         let html = '';
-        const symbols = { "BTC": "₿", "ETH": "Ξ", "GOLD": "🥇" };
+        const symbols = { "BTC": "₿", "GOLD": "🥇" };
         
         assets.forEach((asset, idx) => {
            const price = results[idx]?.price || 0;
@@ -5329,7 +5346,6 @@ window.switchAsset = function(asset) {
     const activeTab = document.getElementById('tab_' + asset);
     if (activeTab) {
         if (asset === 'BTC') activeTab.className = "asset-tab active rounded-full px-4 py-1.5 text-xs font-black border border-amber-500/50 bg-amber-500/20 text-amber-400 transition-all hover:bg-amber-500/30";
-        if (asset === 'ETH') activeTab.className = "asset-tab active rounded-full px-4 py-1.5 text-xs font-black border border-blue-500/50 bg-blue-500/20 text-blue-400 transition-all hover:bg-blue-500/30";
         if (asset === 'GOLD') activeTab.className = "asset-tab active rounded-full px-4 py-1.5 text-xs font-black border border-yellow-500/50 bg-yellow-500/20 text-yellow-400 transition-all hover:bg-yellow-500/30";
         if (asset === 'EURUSD' || asset === 'GBPUSD' || asset === 'USDJPY') activeTab.className = "asset-tab active rounded-full px-4 py-1.5 text-xs font-black border border-emerald-500/50 bg-emerald-500/20 text-emerald-400 transition-all hover:bg-emerald-500/30";
     }
@@ -5518,7 +5534,7 @@ if(window.matrixTelemetryIntervalId) clearInterval(window.matrixTelemetryInterva
                 forecast.catalysts.forEach((c, idx) => {
                     const p = document.createElement("div");
                     p.className = "truncate opacity-0 transition-opacity duration-500 ease-in-out";
-                    p.innerHTML = `> <span class="text-emerald-400">SYS:</span> ${c}`;
+                    p.innerHTML = `> <span class="text-emerald-400">SYS:</span> ${escapeHtml(c)}`;
                     consoleEl.appendChild(p);
                     setTimeout(() => { p.classList.remove("opacity-0"); p.classList.add("opacity-100"); }, 100 * idx);
                 });
@@ -5750,17 +5766,35 @@ window.refreshWalletBalances = async function refreshWalletBalances() {
         });
     }
 };
-// --- Dock Asset Selector Bar ---
-window.addEventListener('load', () => {
-    const header = document.getElementById('main-header');
-    const assetBar = document.getElementById('assetSelectorBar');
-    if (header && assetBar) {
+// --- Dock Asset Selector Bar & Sync Safe-Area Header Height ---
+(function setupHeaderDockSync() {
+    function syncHeaderMetrics() {
+        const header = document.getElementById('main-header');
+        if (!header) return;
         const h = header.getBoundingClientRect().height;
-        assetBar.style.top = h + 'px';
-        
-        // Update on resize too
-        window.addEventListener('resize', () => {
-            assetBar.style.top = header.getBoundingClientRect().height + 'px';
-        });
+        if (!(h > 0)) return;
+        const px = (Math.round(h * 100) / 100) + 'px';
+        document.documentElement.style.setProperty('--actual-header-h', px);
+        const mainEl = document.querySelector('main');
+        if (mainEl) mainEl.style.paddingTop = px;
+        const assetBar = document.getElementById('assetSelectorBar');
+        if (assetBar) assetBar.style.top = px;
+        const profileDd = document.getElementById('profileDropdown');
+        if (profileDd) profileDd.style.top = (Math.round(h * 100) / 100 + 4) + 'px';
     }
-});
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', syncHeaderMetrics);
+    } else {
+        syncHeaderMetrics();
+    }
+    window.addEventListener('load', () => {
+        syncHeaderMetrics();
+        const header = document.getElementById('main-header');
+        if (header && typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(syncHeaderMetrics).observe(header);
+        }
+    });
+    window.addEventListener('resize', syncHeaderMetrics, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(syncHeaderMetrics, 80), { passive: true });
+    window.addEventListener('pageshow', syncHeaderMetrics, { passive: true });
+})();

@@ -96,7 +96,7 @@ class LatencyArbitrageSniper:
         distance_pct = (spot_distance_to_strike / strike) * 100.0
 
         # Scale velocity threshold relative to asset volatility
-        min_velocity = 8.0 if asset_norm == "BTC" else (0.8 if asset_norm == "ETH" else 0.05)
+        min_velocity = 8.0 if asset_norm == "BTC" else (0.05)
 
         # CASE 1: Bullish Breakout Lag
         # Spot surged past the strike with strong positive velocity, but Kalshi YES ask is still underpriced

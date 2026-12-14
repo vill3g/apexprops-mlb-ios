@@ -1,23 +1,31 @@
-## Survey Dispatch: Explorer 1 (Frontend HTML & Settings Drawers)
+# Explorer Survey 1 Task Assignment
+Survey Backend routes and API layer in `backend/routes/engine_sports.py`, database models/schemas, endpoints, quota tracking, error handling, edge cases.
 
-**Identity**: explorer_survey_1
-**Working Directory**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1
-**Parent Conversation ID**: 269a1b7a-33d9-4136-b7da-906e573af819
-**Original User Request**: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
 
-### Objective
-Investigate `saas_dashboard.html` and any related static files (CSS/HTML templates) to survey the current settings drawer structure and all elements for Financial vs Sports settings.
+## 2026-11-10T04:06:36Z
+You are explorer_survey_1.
+Your working directory is: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1\
+Project root: C:\Users\Vill3\Desktop\kalshi-ai-trader
 
-### Tasks
-1. Read `ORIGINAL_REQUEST.md` (latest section timestamp 2026-10-07T22:35:21Z).
-2. Deeply inspect `static/saas_dashboard.html` (or wherever the dashboard HTML is located).
-3. Identify how the current settings drawer is structured, how it is opened/closed, and what elements/toggles/inputs currently live inside it (crypto/forex vs sports/props).
-4. Detail exactly how to decouple this into two dedicated, independently toggleable UI components:
-   - Financial Universe Settings Drawer (strictly crypto/forex options)
-   - Sports Universe Settings Drawer (strictly sports/props options)
-5. Identify all IDs, classes, buttons, toggles, backdrop overlays, and animations involved.
-6. Write your comprehensive findings and recommendations to `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1\survey_report.md`.
-7. Send a message to parent upon completion.
+MANDATORY INSTRUCTION: You MUST read the original user request before starting work:
+Path: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md
 
-## 2026-10-07T22:38:14Z
-You are explorer_survey_1. Working directory: C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1. Read your dispatch at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1\DISPATCH.md and ORIGINAL_REQUEST.md at C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\ORIGINAL_REQUEST.md. Investigate saas_dashboard.html and related UI files to survey the settings drawer structure and all elements for Financial vs Sports settings. Write your detailed survey findings to C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1\survey_report.md. When finished, send a message to parent (ID: 269a1b7a-33d9-4136-b7da-906e573af819).
+Your mission:
+Survey and audit the backend routes and API layer of the Kalshi sports universe:
+1. Thoroughly investigate `backend/routes/engine_sports.py`, associated database schemas/models, routes registration, and how the sports universe API is structured.
+2. Investigate recent updates: alternate leg candidate selection and swap endpoints (`/swap`, candidate selection, leg replacement logic), error handling, input validation, and edge cases.
+3. Investigate quota tracking and API limitations at the route layer, including rate limits, session management, and authentication/authorization.
+4. Enumerate all endpoints, their parameters, data models, error modes, potential bugs, syntax issues, unhandled exceptions, and missing tests.
+5. Provide a detailed feature inventory and bug/edge-case catalog with exact file paths and line numbers.
+
+Scope boundaries:
+- You are READ-ONLY. Do NOT modify source code or tests.
+- Produce your detailed findings in `C:\Users\Vill3\Desktop\kalshi-ai-trader\.agents\teamwork\explorer_survey_1\analysis.md` and a summary `handoff.md` in the same directory.
+- Update `progress.md` in your directory periodically.
+- Send a message when complete.
+
+
+## 2026-11-10T04:17:41Z
+**Context**: Survey Phase - Backend Routes & API Audit
+**Content**: Safety timer tick (10 min elapsed). Checking in on your audit status of `backend/routes/engine_sports.py`, database schemas, and swap endpoints.
+**Action**: Please provide a brief status update or finalize your `analysis.md` and `handoff.md`.

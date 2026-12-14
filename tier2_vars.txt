@@ -1,0 +1,40 @@
+2881: 
+2882:         if inds.get("bb_pct_b") is not None
+2883: 
+2884:         else (rf.get("bb_percent_b_lag_0") if rf.get("bb_percent_b_lag_0") is not None else rf.get("bb_pct_b")),
+2885: 
+2886:         0.50,
+2887: 
+2888:     )
+2889: 
+2890:     if bb_pct == 0.50 and df_ind is not None and len(df_ind) > 0:
+2891: 
+2892:         row_b = df_ind.iloc[-1]
+2893: 
+2894:         bb_u = safe_float(row_b.get("bb_upper"), 0.0)
+2895: 
+2896:         bb_l = safe_float(row_b.get("bb_lower"), 0.0)
+2897: 
+2898:         if bb_u > bb_l:
+2899: 
+2900:             bb_pct = (s_val - bb_l) / max(1e-9, bb_u - bb_l)
+2901: 
+2902: 
+2903: 
+2904:     ema9_val = safe_float(inds.get("ema_9") or rf.get("ema_9"), s_val)
+2905: 
+2906:     ema21_val = safe_float(inds.get("ema_21") or rf.get("ema_21"), s_val)
+2907:     adx_val = safe_float(inds.get("adx") or rf.get("adx"), 20.0)
+2908:     bb_slope_val = safe_float(
+2909:         inds.get("bb_b_slope")
+2910:         if inds.get("bb_b_slope") is not None
+2911:         else (inds.get("bb_slope") if inds.get("bb_slope") is not None else rf.get("bb_b_slope")),
+2912:         0.0,
+2913:     )
+2914: 
+2915: 
+2916: 
+2917:     ob_imb = safe_float(
+2918: 
+2919:         rf.get("orderbook_imbalance")
+2920: 

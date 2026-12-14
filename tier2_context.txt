@@ -1,0 +1,50 @@
+2981:         0.0,
+2982: 
+2983:     )
+2984: 
+2985:     upper_wick = safe_float(
+2986: 
+2987:         curr_candle.get("upper_wick_pct")
+2988: 
+2989:         or candle_sum.get("upper_wick_pct")
+2990: 
+2991:         or (d.get("singularity_5_tier_telemetry") or {}).get("tier_2_wick_absorption_geometry", {}).get("upper_wick_pct")
+2992: 
+2993:         or (safe_float(rf.get("upper_wick_ratio"), 0.0) * 100.0),
+2994: 
+2995:         0.0,
+2996: 
+2997:     )
+2998: 
+2999:     if (lower_wick == 0.0 and upper_wick == 0.0) and df_ind is not None and len(df_ind) > 0:
+3000: 
+3001:         row = df_ind.iloc[-1]
+3002: 
+3003:         h = safe_float(row.get("high"), s_val)
+3004: 
+3005:         l = safe_float(row.get("low"), s_val)
+3006: 
+3007:         o = safe_float(row.get("open"), s_val)
+3008: 
+3009:         c = safe_float(row.get("close"), s_val)
+3010: 
+3011:         rng = max(h - l, 1e-6)
+3012: 
+3013:         upper_wick = ((h - max(o, c)) / rng) * 100.0
+3014: 
+3015:         lower_wick = ((min(o, c) - l) / rng) * 100.0
+3016: 
+3017: 
+3018: 
+3019:     # Overbought upper regime check: Reversion to NO UNLESS un-exhausted bullish trend expansion
+3020:     # Empirical Audit Guardrail: Never chase YES above RSI >= 64.0 or when 1-bar BB %B slope > +0.08 while Out-Of-The-Money (38.1% settled WR when chasing BB spikes)
+3021:     if (rsi_val >= 60.0 and bb_pct >= 0.65) or rsi_val >= 64.0 or bb_pct >= 0.82 or (upper_wick >= 45.0 and upper_wick >= lower_wick * 1.4 and rsi_val >= 54.0):
+3022:         is_strong_bull_trend = (
+3023:             rsi_val < 75.0
+3024:             and bb_pct < 0.92
+3025:             and ema9_val > ema21_val
+3026:             and upper_wick < 30.0
+3027:             and s_val >= k_val
+3028:             and bb_slope_val <= 0.08
+3029:             and (cvd_val >= 0 or adx_val >= 25.0 or roc_15m >= 0.05)
+3030:         )
