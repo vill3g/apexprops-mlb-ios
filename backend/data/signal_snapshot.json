@@ -1,182 +1,180 @@
 {
-  "updated": 1797282503.4463136,
+  "updated": 1797282575.7085629,
   "results": {
     "AUTO|BLEND": {
-      "ts": 1797282503.4463136,
+      "ts": 1797282575.7085629,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141615-15",
       "strike": 46496.07,
-      "sec_left": 342.4363763332367,
+      "sec_left": 270.4112195968628,
       "effective_style": "SNIPER",
       "direction": "NO",
-      "probability_percent": 57,
-      "ml_prob": 0.4726,
+      "probability_percent": 58,
+      "ml_prob": 0.4727,
       "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 57.24,
+      "pre_gate_prob": 58.44,
       "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: -2%)",
         "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
-        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%"
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 58.4%"
       ],
       "chart": {
         "open": 46479.67,
-        "close": 46373.52,
-        "ema9": 46559.41181944677,
-        "ema21": 46654.95148363859,
-        "flow": -0.284
+        "close": 46425.66,
+        "ema9": 46569.83981944677,
+        "ema21": 46659.6914836386,
+        "flow": -0.233
       }
     },
     "BTC|AUTO|BLEND": {
-      "ts": 1797282503.4463136,
+      "ts": 1797282575.7085629,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141615-15",
       "strike": 46496.07,
-      "sec_left": 342.4363763332367,
+      "sec_left": 270.4112195968628,
       "effective_style": "SNIPER",
       "direction": "NO",
-      "probability_percent": 57,
-      "ml_prob": 0.4726,
+      "probability_percent": 58,
+      "ml_prob": 0.4727,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 58.44,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 58.4%"
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46425.66,
+        "ema9": 46569.83981944677,
+        "ema21": 46659.6914836386,
+        "flow": -0.233
+      }
+    },
+    "AUTO|AUTO": {
+      "ts": 1797282575.7085629,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 270.4112195968628,
+      "effective_style": "SNIPER",
+      "direction": "NO",
+      "probability_percent": 61,
+      "ml_prob": 0.4727,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 58.44,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 58.4%",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+7 edge points)."
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46425.66,
+        "ema9": 46569.83981944677,
+        "ema21": 46659.6914836386,
+        "flow": -0.233
+      }
+    },
+    "BTC|AUTO|AUTO": {
+      "ts": 1797282575.7085629,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 270.4112195968628,
+      "effective_style": "SNIPER",
+      "direction": "NO",
+      "probability_percent": 61,
+      "ml_prob": 0.4727,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 58.44,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udd3b Microstructure Confluence: Order book depth confirms heavy institutional supply.",
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 58.4%",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+7 edge points)."
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46425.66,
+        "ema9": 46569.83981944677,
+        "ema21": 46659.6914836386,
+        "flow": -0.233
+      }
+    },
+    "GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1797282575.7085629,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 270.4112195968628,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "NO",
+      "probability_percent": 60,
+      "ml_prob": 0.4727,
       "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
       "pre_gate_prob": 57.24,
       "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: -2%)",
         "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
-        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%"
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+7 edge points)."
       ],
       "chart": {
         "open": 46479.67,
-        "close": 46373.52,
-        "ema9": 46559.41181944677,
-        "ema21": 46654.95148363859,
-        "flow": -0.284
-      }
-    },
-    "AUTO|AUTO": {
-      "ts": 1797282503.4463136,
-      "asset": "BTC",
-      "ticker": "KXBTC15M-26DEC141615-15",
-      "strike": 46496.07,
-      "sec_left": 342.4363763332367,
-      "effective_style": "SNIPER",
-      "direction": "PASS",
-      "probability_percent": 50,
-      "ml_prob": 0.4726,
-      "conviction_grade": "GRADE C / PASS",
-      "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 57.24,
-      "pre_gate_grade": "GRADE B+ SETUP",
-      "catalysts": [
-        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (Adverse Selection: Candidate is shorting directly into an institutional BID WALL.).",
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: -2%)",
-        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
-        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
-        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%"
-      ],
-      "chart": {
-        "open": 46479.67,
-        "close": 46373.52,
-        "ema9": 46559.41181944677,
-        "ema21": 46654.95148363859,
-        "flow": -0.284
-      }
-    },
-    "BTC|AUTO|AUTO": {
-      "ts": 1797282503.4463136,
-      "asset": "BTC",
-      "ticker": "KXBTC15M-26DEC141615-15",
-      "strike": 46496.07,
-      "sec_left": 342.4363763332367,
-      "effective_style": "SNIPER",
-      "direction": "PASS",
-      "probability_percent": 50,
-      "ml_prob": 0.4726,
-      "conviction_grade": "GRADE C / PASS",
-      "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 57.24,
-      "pre_gate_grade": "GRADE B+ SETUP",
-      "catalysts": [
-        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (Adverse Selection: Candidate is shorting directly into an institutional BID WALL.).",
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: -2%)",
-        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
-        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
-        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%"
-      ],
-      "chart": {
-        "open": 46479.67,
-        "close": 46373.52,
-        "ema9": 46559.41181944677,
-        "ema21": 46654.95148363859,
-        "flow": -0.284
-      }
-    },
-    "GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797282503.4463136,
-      "asset": "BTC",
-      "ticker": "KXBTC15M-26DEC141615-15",
-      "strike": 46496.07,
-      "sec_left": 342.4363763332367,
-      "effective_style": "GEMINI_REASONING",
-      "direction": "PASS",
-      "probability_percent": 50,
-      "ml_prob": 0.4726,
-      "conviction_grade": "GRADE C / PASS",
-      "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 57.24,
-      "pre_gate_grade": "GRADE B+ SETUP",
-      "catalysts": [
-        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (Adverse Selection: Candidate is shorting directly into an institutional BID WALL.).",
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: -2%)",
-        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
-        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
-        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%"
-      ],
-      "chart": {
-        "open": 46479.67,
-        "close": 46373.52,
-        "ema9": 46559.41181944677,
-        "ema21": 46654.95148363859,
-        "flow": -0.284
+        "close": 46425.66,
+        "ema9": 46569.83981944677,
+        "ema21": 46659.6914836386,
+        "flow": -0.233
       }
     },
     "BTC|GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797282503.4463136,
+      "ts": 1797282575.7085629,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141615-15",
       "strike": 46496.07,
-      "sec_left": 342.4363763332367,
+      "sec_left": 270.4112195968628,
       "effective_style": "GEMINI_REASONING",
-      "direction": "PASS",
-      "probability_percent": 50,
-      "ml_prob": 0.4726,
-      "conviction_grade": "GRADE C / PASS",
+      "direction": "NO",
+      "probability_percent": 60,
+      "ml_prob": 0.4727,
+      "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
       "pre_gate_prob": 57.24,
       "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (Adverse Selection: Candidate is shorting directly into an institutional BID WALL.).",
-        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: -2%)",
         "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
-        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.8%)",
         "Institutional Order Flow: Net ask depth imbalance (0.0%)",
-        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%"
+        "\ud83e\udde0 ML Confirmation: Model agrees with BID NO (BELOW TARGET) (52.7%), blended confidence 57.2%",
+        "\ud83c\udf0c Swarm Debate Consensus: Swarm Consensus: Robust multi-agent agreement (+7 edge points)."
       ],
       "chart": {
         "open": 46479.67,
-        "close": 46373.52,
-        "ema9": 46559.41181944677,
-        "ema21": 46654.95148363859,
-        "flow": -0.284
+        "close": 46425.66,
+        "ema9": 46569.83981944677,
+        "ema21": 46659.6914836386,
+        "flow": -0.233
       }
     }
   }
