@@ -1,0 +1,14 @@
+2026/12/06-15:16:20.495 317c Reusing MANIFEST C:\Users\Vill3\Desktop\kalshi-ai-trader\backend\data\browser_profiles\experian_profile\Default\IndexedDB\https_usa.experian.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/12/06-15:16:20.496 317c Recovering log #154
+2026/12/06-15:16:20.496 317c Reusing old log C:\Users\Vill3\Desktop\kalshi-ai-trader\backend\data\browser_profiles\experian_profile\Default\IndexedDB\https_usa.experian.com_0.indexeddb.leveldb/000154.log 
+2026/12/06-15:16:20.497 317c Delete type=2 #152
+2026/12/06-15:16:20.586 724c Level-0 table #159: started
+2026/12/06-15:16:20.588 724c Level-0 table #159: 493 bytes OK
+2026/12/06-15:16:20.589 724c Delete type=0 #154
+2026/12/06-15:16:20.590 317c Manual compaction at level-0 from '\x00*\x00\x00\x00' @ 72057594037927935 : 1 .. '\x00+\x00\x00\x00' @ 0 : 0; will stop at '\x00*\x00\x00\x05' @ 837 : 1
+2026/12/06-15:16:20.590 317c Compacting 1@0 + 1@1 files
+2026/12/06-15:16:20.592 317c Generated table #160@0: 9 keys, 465 bytes
+2026/12/06-15:16:20.592 317c Compacted 1@0 + 1@1 files => 465 bytes
+2026/12/06-15:16:20.593 317c compacted to: files[ 0 1 1 0 0 0 0 ]
+2026/12/06-15:16:20.594 317c Delete type=2 #159
+2026/12/06-15:16:20.595 317c Manual compaction at level-0 from '\x00*\x00\x00\x05' @ 837 : 1 .. '\x00+\x00\x00\x00' @ 0 : 0; will stop at (end)

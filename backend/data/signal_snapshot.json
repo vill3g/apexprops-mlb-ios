@@ -1,104 +1,184 @@
 {
-  "updated": 1791330950.8782492,
+  "updated": 1797282202.3548293,
   "results": {
-    "AUTO|RL_DQN": {
-      "ts": 1791330949.7325141,
-      "asset": "USDJPY",
-      "ticker": "KXUSDJPY15M-26OCT062000-30",
-      "strike": 158.26,
-      "sec_left": 251,
-      "effective_style": "CAPITAL_GUARD",
-      "direction": "PASS",
-      "probability_percent": 50.0,
-      "ml_prob": 0.5,
-      "conviction_grade": "PASS / CHOP DEADZONE (CAPITAL GUARD)",
-      "pre_gate_direction": "PASS",
-      "pre_gate_prob": 50.0,
-      "pre_gate_grade": "GRADE C / PASS",
-      "catalysts": [
-        "Capital Guard active: zero edge detected"
-      ],
-      "chart": {
-        "open": 158.26300048828125,
-        "close": 158.26800537109375,
-        "ema9": 158.19796772878317,
-        "ema21": 158.16313965521212,
-        "flow": 0.0
-      }
-    },
-    "AUTO|ML_ENSEMBLE": {
-      "ts": 1791330949.7325141,
-      "asset": "USDJPY",
-      "ticker": "KXUSDJPY15M-26OCT062000-30",
-      "strike": 158.26,
-      "sec_left": 251,
-      "effective_style": "CAPITAL_GUARD",
-      "direction": "PASS",
-      "probability_percent": 50.0,
-      "ml_prob": 0.5,
-      "conviction_grade": "PASS / CHOP DEADZONE (CAPITAL GUARD)",
-      "pre_gate_direction": "PASS",
-      "pre_gate_prob": 50.0,
-      "pre_gate_grade": "GRADE C / PASS",
-      "catalysts": [
-        "Capital Guard active: zero edge detected"
-      ],
-      "chart": {
-        "open": 158.26300048828125,
-        "close": 158.26800537109375,
-        "ema9": 158.19796772878317,
-        "ema21": 158.16313965521212,
-        "flow": 0.0
-      }
-    },
-    "CAPITAL_GUARD|AI_ONLY": {
-      "ts": 1791330950.8782492,
-      "asset": "AUDUSD",
-      "ticker": "KXAUDUSD15M_SYNTH",
-      "strike": 85556.64,
-      "sec_left": 250,
-      "effective_style": "CAPITAL_GUARD",
-      "direction": "PASS",
-      "probability_percent": 50.0,
-      "ml_prob": 0.5,
-      "conviction_grade": "PASS / CHOP DEADZONE (CAPITAL GUARD)",
-      "pre_gate_direction": "PASS",
-      "pre_gate_prob": 50.0,
-      "pre_gate_grade": "GRADE C / PASS",
-      "catalysts": [
-        "Capital Guard active: zero edge detected"
-      ],
-      "chart": {
-        "open": 0.6982752084732056,
-        "close": 0.6982752084732056,
-        "ema9": 0.6983817499450385,
-        "ema21": 0.6984559280822388,
-        "flow": 0.0
-      }
-    },
     "AUTO|BLEND": {
-      "ts": 1791330949.7325141,
-      "asset": "USDJPY",
-      "ticker": "KXUSDJPY15M-26OCT062000-30",
-      "strike": 158.26,
-      "sec_left": 251,
-      "effective_style": "CAPITAL_GUARD",
-      "direction": "PASS",
-      "probability_percent": 50.0,
-      "ml_prob": 0.5,
-      "conviction_grade": "PASS / CHOP DEADZONE (CAPITAL GUARD)",
-      "pre_gate_direction": "PASS",
-      "pre_gate_prob": 50.0,
-      "pre_gate_grade": "GRADE C / PASS",
+      "ts": 1797282202.3548293,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 643.5576231479645,
+      "effective_style": "SNIPER",
+      "direction": "NO",
+      "probability_percent": 55,
+      "ml_prob": 0.4735,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.19,
+      "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "Capital Guard active: zero edge detected"
+        "\ud83e\uddf1 Microstructure Wall: BID WALL detected at $46,227.17 (10.3x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: +98%)",
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability."
       ],
       "chart": {
-        "open": 158.26300048828125,
-        "close": 158.26800537109375,
-        "ema9": 158.19796772878317,
-        "ema21": 158.16313965521212,
-        "flow": 0.0
+        "open": 46479.67,
+        "close": 46226.78,
+        "ema9": 46530.06381944677,
+        "ema21": 46641.6114836386,
+        "flow": -0.387
+      }
+    },
+    "BTC|AUTO|BLEND": {
+      "ts": 1797282202.3548293,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 643.5576231479645,
+      "effective_style": "SNIPER",
+      "direction": "NO",
+      "probability_percent": 55,
+      "ml_prob": 0.4735,
+      "conviction_grade": "GRADE B+ SETUP",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.19,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "\ud83e\uddf1 Microstructure Wall: BID WALL detected at $46,227.17 (10.3x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: +98%)",
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability."
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46226.78,
+        "ema9": 46530.06381944677,
+        "ema21": 46641.6114836386,
+        "flow": -0.387
+      }
+    },
+    "AUTO|AUTO": {
+      "ts": 1797282202.3548293,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 643.5576231479645,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4735,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.19,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.69).).",
+        "\ud83e\uddf1 Microstructure Wall: BID WALL detected at $46,227.17 (10.3x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: +98%)",
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)"
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46226.78,
+        "ema9": 46530.06381944677,
+        "ema21": 46641.6114836386,
+        "flow": -0.387
+      }
+    },
+    "BTC|AUTO|AUTO": {
+      "ts": 1797282202.3548293,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 643.5576231479645,
+      "effective_style": "SNIPER",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4735,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 55.19,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.69).).",
+        "\ud83e\uddf1 Microstructure Wall: BID WALL detected at $46,227.17 (10.3x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: +98%)",
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)"
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46226.78,
+        "ema9": 46530.06381944677,
+        "ema21": 46641.6114836386,
+        "flow": -0.387
+      }
+    },
+    "GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1797282202.3548293,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 643.5576231479645,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4735,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 57.19,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.69).).",
+        "\ud83e\uddf1 Microstructure Wall: BID WALL detected at $46,227.17 (10.3x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: +98%)",
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)"
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46226.78,
+        "ema9": 46530.06381944677,
+        "ema21": 46641.6114836386,
+        "flow": -0.387
+      }
+    },
+    "BTC|GEMINI_REASONING|GEMINI_REASONING": {
+      "ts": 1797282202.3548293,
+      "asset": "BTC",
+      "ticker": "KXBTC15M-26DEC141615-15",
+      "strike": 46496.07,
+      "sec_left": 643.5576231479645,
+      "effective_style": "GEMINI_REASONING",
+      "direction": "PASS",
+      "probability_percent": 50,
+      "ml_prob": 0.4735,
+      "conviction_grade": "GRADE C / PASS",
+      "pre_gate_direction": "BELOW",
+      "pre_gate_prob": 57.19,
+      "pre_gate_grade": "GRADE B+ SETUP",
+      "catalysts": [
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.69).).",
+        "\ud83e\uddf1 Microstructure Wall: BID WALL detected at $46,227.17 (10.3x depth ratio)",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +99%, Skew: +98%)",
+        "Dual Red Trend Alignment: Bearish continuation with 1H Macro",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.9%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)"
+      ],
+      "chart": {
+        "open": 46479.67,
+        "close": 46226.78,
+        "ema9": 46530.06381944677,
+        "ema21": 46641.6114836386,
+        "flow": -0.387
       }
     }
   }

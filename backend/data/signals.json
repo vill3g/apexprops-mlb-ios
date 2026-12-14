@@ -1,0 +1,12 @@
+{
+  "BTC": {
+    "asset": "BTC",
+    "interval_id": "KXBTC15M-26DEC141615-15",
+    "recommended_direction": "PASS",
+    "confidence": 50.0,
+    "playbook": "SHADOW_AI",
+    "reason": "Shadow AI Stand Down: YES ask ($0.10) outside validated [$0.35, $0.68] corridor",
+    "timestamp": 1797282202.4288507,
+    "disclaimer": "AI trade signals are experimental informational summaries and not financial advice."
+  }
+}
