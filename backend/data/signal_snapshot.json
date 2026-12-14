@@ -1,162 +1,180 @@
 {
-  "updated": 1797281645.4335961,
+  "updated": 1797281692.8675,
   "results": {
     "AUTO|BLEND": {
-      "ts": 1797281645.4335961,
+      "ts": 1797281692.8675,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 300.7341787815094,
+      "sec_left": 253.17435026168823,
       "effective_style": "SNIPER",
-      "direction": "PASS",
-      "probability_percent": 50,
-      "ml_prob": 0.4827,
-      "conviction_grade": "GRADE C / PASS",
+      "direction": "NO",
+      "probability_percent": 58,
+      "ml_prob": 0.4829,
+      "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 55.0,
-      "pre_gate_grade": "GRADE C / ML MODEL",
+      "pre_gate_prob": 58.63,
+      "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "Model edge too weak. Sitting out."
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%",
+        "\ud83d\udcc8 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples)."
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46559.5,
-        "ema9": 46622.020774308454,
-        "ema21": 46690.429177457,
-        "flow": 0.023
+        "close": 46517.08,
+        "ema9": 46613.53677430845,
+        "ema21": 46686.57281382064,
+        "flow": -0.083
       }
     },
     "BTC|AUTO|BLEND": {
-      "ts": 1797281645.4335961,
+      "ts": 1797281692.8675,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 300.7341787815094,
+      "sec_left": 253.17435026168823,
       "effective_style": "SNIPER",
-      "direction": "PASS",
-      "probability_percent": 50,
-      "ml_prob": 0.4827,
-      "conviction_grade": "GRADE C / PASS",
+      "direction": "NO",
+      "probability_percent": 58,
+      "ml_prob": 0.4829,
+      "conviction_grade": "GRADE B+ SETUP",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 55.0,
-      "pre_gate_grade": "GRADE C / ML MODEL",
+      "pre_gate_prob": 58.63,
+      "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "Model edge too weak. Sitting out."
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%",
+        "\ud83d\udcc8 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples)."
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46559.5,
-        "ema9": 46622.020774308454,
-        "ema21": 46690.429177457,
-        "flow": 0.023
+        "close": 46517.08,
+        "ema9": 46613.53677430845,
+        "ema21": 46686.57281382064,
+        "flow": -0.083
       }
     },
     "AUTO|AUTO": {
-      "ts": 1797281645.4335961,
+      "ts": 1797281692.8675,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 300.7341787815094,
+      "sec_left": 253.17435026168823,
       "effective_style": "SNIPER",
       "direction": "PASS",
       "probability_percent": 50,
-      "ml_prob": 0.4827,
+      "ml_prob": 0.4829,
       "conviction_grade": "GRADE C / PASS",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 55.0,
-      "pre_gate_grade": "GRADE C / ML MODEL",
+      "pre_gate_prob": 58.63,
+      "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "Model edge too weak. Sitting out."
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.50).).",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46559.5,
-        "ema9": 46622.020774308454,
-        "ema21": 46690.429177457,
-        "flow": 0.023
+        "close": 46517.08,
+        "ema9": 46613.53677430845,
+        "ema21": 46686.57281382064,
+        "flow": -0.083
       }
     },
     "BTC|AUTO|AUTO": {
-      "ts": 1797281645.4335961,
+      "ts": 1797281692.8675,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 300.7341787815094,
+      "sec_left": 253.17435026168823,
       "effective_style": "SNIPER",
       "direction": "PASS",
       "probability_percent": 50,
-      "ml_prob": 0.4827,
+      "ml_prob": 0.4829,
       "conviction_grade": "GRADE C / PASS",
       "pre_gate_direction": "BELOW",
-      "pre_gate_prob": 55.0,
-      "pre_gate_grade": "GRADE C / ML MODEL",
+      "pre_gate_prob": 58.63,
+      "pre_gate_grade": "GRADE B+ SETUP",
       "catalysts": [
-        "Model edge too weak. Sitting out."
+        "\ud83d\uded1 Swarm Debate Veto: Red-Team Veto: Chief Risk Officer vetoed BID NO (BELOW TARGET) (High order-flow toxicity detected (VPIN 0.50).).",
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\u26a0\ufe0f Microstructure Warning: Institutional bids absorbing sellers. Trimming probability.",
+        "\u2696\ufe0f ML Neutral: Model has no directional edge (51.7%), diluting non-A+ chart setup (59%) to blended 54.6%"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46559.5,
-        "ema9": 46622.020774308454,
-        "ema21": 46690.429177457,
-        "flow": 0.023
+        "close": 46517.08,
+        "ema9": 46613.53677430845,
+        "ema21": 46686.57281382064,
+        "flow": -0.083
       }
     },
     "GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797281645.4335961,
+      "ts": 1797281692.8675,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 300.7341787815094,
+      "sec_left": 253.17435026168823,
       "effective_style": "GEMINI_REASONING",
       "direction": "PASS",
       "probability_percent": 50,
       "ml_prob": 0.6079,
       "conviction_grade": "GRADE C / PASS",
-      "pre_gate_direction": "ABOVE",
-      "pre_gate_prob": 56.0,
-      "pre_gate_grade": "GRADE C / ML MODEL",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
       "catalysts": [
-        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
-        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -95%, Skew: -46%)",
-        "ML Conviction: No chart setup fired, falling back to ML signal (60.0%).",
-        "Primary Driver: Voting Ensemble predicts UP (60% Edge). ML Reasoning: Prediction driven primarily by Cvd Divergence Lag 0, Volume 15M Ratio Lag 0, Bb Percent B. [Voting Ensemble: dir=YES, agree=67%, unanimous=NO]",
-        "\ud83d\udcc9 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples). (conflicts with this setup - confidence trimmed)"
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (64%) but ML model disagrees (39.2%). The ML Engine has vetoed this trade."
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46559.5,
-        "ema9": 46622.020774308454,
-        "ema21": 46690.429177457,
-        "flow": 0.023
+        "close": 46517.08,
+        "ema9": 46613.53677430845,
+        "ema21": 46686.57281382064,
+        "flow": -0.083
       }
     },
     "BTC|GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797281645.4335961,
+      "ts": 1797281692.8675,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 300.7341787815094,
+      "sec_left": 253.17435026168823,
       "effective_style": "GEMINI_REASONING",
       "direction": "PASS",
       "probability_percent": 50,
       "ml_prob": 0.6079,
       "conviction_grade": "GRADE C / PASS",
-      "pre_gate_direction": "ABOVE",
-      "pre_gate_prob": 56.0,
-      "pre_gate_grade": "GRADE C / ML MODEL",
+      "pre_gate_direction": "PASS",
+      "pre_gate_prob": 50.0,
+      "pre_gate_grade": "GRADE C / PASS",
       "catalysts": [
-        "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
-        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -95%, Skew: -46%)",
-        "ML Conviction: No chart setup fired, falling back to ML signal (60.0%).",
-        "Primary Driver: Voting Ensemble predicts UP (60% Edge). ML Reasoning: Prediction driven primarily by Cvd Divergence Lag 0, Volume 15M Ratio Lag 0, Bb Percent B. [Voting Ensemble: dir=YES, agree=67%, unanimous=NO]",
-        "\ud83d\udcc9 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples). (conflicts with this setup - confidence trimmed)"
+        "\ud83c\udf0a Depth Microstructure: HEAVY BID (Top 5 Depth Imbalance: +100%, Skew: +58%)",
+        "Market Implied Bearish Edge: Order book odds favor NO (0.7%)",
+        "Institutional Order Flow: Net ask depth imbalance (0.0%)",
+        "\ud83d\udeab ML Veto (Conflict): Chart setup favors BID NO (BELOW TARGET) (64%) but ML model disagrees (39.2%). The ML Engine has vetoed this trade."
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46559.5,
-        "ema9": 46622.020774308454,
-        "ema21": 46690.429177457,
-        "flow": 0.023
+        "close": 46517.08,
+        "ema9": 46613.53677430845,
+        "ema21": 46686.57281382064,
+        "flow": -0.083
       }
     }
   }
