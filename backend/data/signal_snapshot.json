@@ -1,12 +1,12 @@
 {
-  "updated": 1797281634.0098605,
+  "updated": 1797281645.4335961,
   "results": {
     "AUTO|BLEND": {
-      "ts": 1797281634.0098605,
+      "ts": 1797281645.4335961,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 311.98185110092163,
+      "sec_left": 300.7341787815094,
       "effective_style": "SNIPER",
       "direction": "PASS",
       "probability_percent": 50,
@@ -20,18 +20,18 @@
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46566.06,
-        "ema9": 46623.33277430845,
-        "ema21": 46691.02554109337,
-        "flow": 0.045
+        "close": 46559.5,
+        "ema9": 46622.020774308454,
+        "ema21": 46690.429177457,
+        "flow": 0.023
       }
     },
     "BTC|AUTO|BLEND": {
-      "ts": 1797281634.0098605,
+      "ts": 1797281645.4335961,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 311.98185110092163,
+      "sec_left": 300.7341787815094,
       "effective_style": "SNIPER",
       "direction": "PASS",
       "probability_percent": 50,
@@ -45,18 +45,18 @@
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46566.06,
-        "ema9": 46623.33277430845,
-        "ema21": 46691.02554109337,
-        "flow": 0.045
+        "close": 46559.5,
+        "ema9": 46622.020774308454,
+        "ema21": 46690.429177457,
+        "flow": 0.023
       }
     },
     "AUTO|AUTO": {
-      "ts": 1797281634.0098605,
+      "ts": 1797281645.4335961,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 311.98185110092163,
+      "sec_left": 300.7341787815094,
       "effective_style": "SNIPER",
       "direction": "PASS",
       "probability_percent": 50,
@@ -70,18 +70,18 @@
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46566.06,
-        "ema9": 46623.33277430845,
-        "ema21": 46691.02554109337,
-        "flow": 0.045
+        "close": 46559.5,
+        "ema9": 46622.020774308454,
+        "ema21": 46690.429177457,
+        "flow": 0.023
       }
     },
     "BTC|AUTO|AUTO": {
-      "ts": 1797281634.0098605,
+      "ts": 1797281645.4335961,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 311.98185110092163,
+      "sec_left": 300.7341787815094,
       "effective_style": "SNIPER",
       "direction": "PASS",
       "probability_percent": 50,
@@ -95,18 +95,18 @@
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46566.06,
-        "ema9": 46623.33277430845,
-        "ema21": 46691.02554109337,
-        "flow": 0.045
+        "close": 46559.5,
+        "ema9": 46622.020774308454,
+        "ema21": 46690.429177457,
+        "flow": 0.023
       }
     },
     "GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797281634.0098605,
+      "ts": 1797281645.4335961,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 311.98185110092163,
+      "sec_left": 300.7341787815094,
       "effective_style": "GEMINI_REASONING",
       "direction": "PASS",
       "probability_percent": 50,
@@ -117,24 +117,25 @@
       "pre_gate_grade": "GRADE C / ML MODEL",
       "catalysts": [
         "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -95%, Skew: -46%)",
         "ML Conviction: No chart setup fired, falling back to ML signal (60.0%).",
         "Primary Driver: Voting Ensemble predicts UP (60% Edge). ML Reasoning: Prediction driven primarily by Cvd Divergence Lag 0, Volume 15M Ratio Lag 0, Bb Percent B. [Voting Ensemble: dir=YES, agree=67%, unanimous=NO]",
         "\ud83d\udcc9 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples). (conflicts with this setup - confidence trimmed)"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46566.06,
-        "ema9": 46623.33277430845,
-        "ema21": 46691.02554109337,
-        "flow": 0.045
+        "close": 46559.5,
+        "ema9": 46622.020774308454,
+        "ema21": 46690.429177457,
+        "flow": 0.023
       }
     },
     "BTC|GEMINI_REASONING|GEMINI_REASONING": {
-      "ts": 1797281634.0098605,
+      "ts": 1797281645.4335961,
       "asset": "BTC",
       "ticker": "KXBTC15M-26DEC141600-00",
       "strike": 46555.99,
-      "sec_left": 311.98185110092163,
+      "sec_left": 300.7341787815094,
       "effective_style": "GEMINI_REASONING",
       "direction": "PASS",
       "probability_percent": 50,
@@ -145,16 +146,17 @@
       "pre_gate_grade": "GRADE C / ML MODEL",
       "catalysts": [
         "\ud83d\uded1 Trend Alignment Block: Blocked ABOVE (YES) prediction because EMA9 is below EMA21 and price is under VWAP, and RSI is not oversold.",
+        "\ud83c\udf0a Depth Microstructure: HEAVY ASK (Top 5 Depth Imbalance: -95%, Skew: -46%)",
         "ML Conviction: No chart setup fired, falling back to ML signal (60.0%).",
         "Primary Driver: Voting Ensemble predicts UP (60% Edge). ML Reasoning: Prediction driven primarily by Cvd Divergence Lag 0, Volume 15M Ratio Lag 0, Bb Percent B. [Voting Ensemble: dir=YES, agree=67%, unanimous=NO]",
         "\ud83d\udcc9 Pattern Watch: the 15:00 ET close has resolved YES 40% of the time historically (63 samples). (conflicts with this setup - confidence trimmed)"
       ],
       "chart": {
         "open": 46552.72,
-        "close": 46566.06,
-        "ema9": 46623.33277430845,
-        "ema21": 46691.02554109337,
-        "flow": 0.045
+        "close": 46559.5,
+        "ema9": 46622.020774308454,
+        "ema21": 46690.429177457,
+        "flow": 0.023
       }
     }
   }
