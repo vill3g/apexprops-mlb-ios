@@ -1,23 +1,36 @@
 #!/bin/sh
 # Safety-net hook (audit 2026-12-18): refuse any commit that breaks the live-order
 # safety tests in backend/tests (entry-corridor guard, WRONG-MARKET guard,
-# entry_rules.json auto-revert, Gemini Decision 2 calibration).
+# entry_rules.json auto-revert, Gemini Decision 2 calibration, broadcaster error
+# visibility).
+#
+# Tests run against the STAGED versions of backend/btc and backend/tests, exported
+# to a temp folder, so what is checked is exactly what gets committed (not whatever
+# happens to be on disk).
 # Bypass in an emergency with: git commit --no-verify
 
-cd "$(git rev-parse --show-toplevel)" || exit 1
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+cd "$ROOT" || exit 1
 
-if [ -x ".venv/Scripts/python.exe" ]; then
-  PY=".venv/Scripts/python.exe"
-elif [ -x ".venv/bin/python" ]; then
-  PY=".venv/bin/python"
+if [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
+  PY="$ROOT/.venv/Scripts/python.exe"
+elif [ -x "$ROOT/.venv/bin/python" ]; then
+  PY="$ROOT/.venv/bin/python"
 else
   PY="python"
 fi
 
-echo "[pre-commit] running safety tests: $PY -m pytest backend/tests -q"
-if ! "$PY" -m pytest backend/tests -q; then
+TMP="$(mktemp -d 2>/dev/null || mktemp -d -t precommit)"
+trap 'rm -rf "$TMP"' EXIT
+
+# Export the staged (index) copies of the code the tests exercise.
+git ls-files -z -- backend/btc backend/tests | xargs -0 git checkout-index --prefix="$TMP/" -- || {
+  echo "[pre-commit] could not export staged files"; exit 1; }
+
+echo "[pre-commit] running safety tests on STAGED files: pytest backend/tests -q"
+if ! (cd "$TMP" && "$PY" -m pytest backend/tests -q -p no:cacheprovider); then
   echo ""
-  echo "[pre-commit] BLOCKED: safety tests failed. A change broke a live-order guard."
+  echo "[pre-commit] BLOCKED: safety tests failed on the staged files. A change broke a live-order guard."
   echo "[pre-commit] Review with: git diff --cached backend/btc/"
   exit 1
 fi

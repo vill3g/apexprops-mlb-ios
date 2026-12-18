@@ -23,6 +23,27 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger(__name__)
 
 
+# ── Swallowed-error reporting (audit fix #5, 2026-12-18) ─────────────────────────────────
+# Handlers below used to `except Exception: pass`, which hid failures such as a skipped
+# pre-trade balance check, a vanished veto, or a failed fill push notification. They still
+# continue exactly as before; this only reports why, at most once per key every 5 minutes.
+_SWALLOWED_LAST: dict = {}
+
+
+def _log_swallowed(key: str, err: BaseException, level: str = "warning") -> None:
+    try:
+        import time as _t
+        now = _t.time()
+        if now - _SWALLOWED_LAST.get(key, 0.0) < 300.0:
+            return
+        _SWALLOWED_LAST[key] = now
+        getattr(logger, level, logger.warning)(
+            f"[SaaS Broadcast] swallowed error in {key}: {type(err).__name__}: {err}"
+        )
+    except Exception:
+        pass
+
+
 def _resolve_1h_exhaustion(cur_side: str, roc60: float, roc15: float, yes_ask: Any, no_ask: Any, asset: str = "BTC") -> tuple:
     """
     28,234-interval Kalshi calibration: chasing stretched 1H+15m moves (|1H| >= 0.30%, |15m| >= 0.20%)
@@ -41,8 +62,8 @@ def _resolve_1h_exhaustion(cur_side: str, roc60: float, roc15: float, yes_ask: A
                 _r15_t = float(_lv.get("roc15m_threshold", 0.15) or 0.15)
                 is_stretched_chase = (s == "NO" and roc60 <= -_r60_t and roc15 <= -_r15_t) or (s == "YES" and roc60 >= _r60_t and roc15 >= _r15_t)
                 break
-    except Exception:
-        pass
+    except Exception as _swallowed_e:
+        _log_swallowed("loss_veto_1h_exhaustion", _swallowed_e, "warning")
     if not is_stretched_chase:
         return ("KEEP", s, 0.0)
     opp = "YES" if s == "NO" else "NO"
@@ -65,8 +86,8 @@ def _detect_dynamic_mean_reversion_regime(df_ind: Any, df_1m: Any, adx_threshold
             _raw = df_ind["adx"].iloc[-1]
             if _raw is not None and str(_raw) != "nan":
                 adx_val = float(_raw)
-    except Exception:
-        pass
+    except Exception as _swallowed_e:
+        _log_swallowed("mean_reversion_adx_read", _swallowed_e, "debug")
 
     rev_count = 0
     checked = 0
@@ -109,8 +130,8 @@ def _detect_dynamic_mean_reversion_regime(df_ind: Any, df_1m: Any, adx_threshold
                 checked += 1
                 if _mid_flipped or _p15_reverted:
                     rev_count += 1
-    except Exception:
-        pass
+    except Exception as _swallowed_e:
+        _log_swallowed("mean_reversion_1m_features", _swallowed_e, "debug")
 
     is_mr = (adx_val < adx_threshold) and (adx_val < 18.0 or rev_count >= 1 or checked == 0)
     return (is_mr, round(adx_val, 1), rev_count, checked)
@@ -852,8 +873,8 @@ class SaasBroadcasterMixin:
                                 f"{self.asset} {side.upper()} Filled",
                                 f"Entry @ ${_ep:.2f} • Conf {_conf_pct}% • {user_mode}",
                             )
-                        except Exception:
-                            pass
+                        except Exception as _swallowed_e:
+                            _log_swallowed("fill_push_notification", _swallowed_e, "warning")
 
                     except Exception as e:
 
@@ -990,8 +1011,8 @@ class SaasBroadcasterMixin:
                         if live_tk_init and float(live_tk_init.get("price") or 0.0) > 0:
                             strike = float(live_tk_init["price"])
                             active_m["strike_price"] = strike
-                    except Exception:
-                        pass
+                    except Exception as _swallowed_e:
+                        _log_swallowed("strike_from_live_ticker_init", _swallowed_e, "debug")
 
                 if strike <= 0: return
 
@@ -1720,9 +1741,9 @@ class SaasBroadcasterMixin:
 
                                 c_close_top = float(live_tk["price"])
 
-                        except Exception:
+                        except Exception as _swallowed_e:
 
-                            pass
+                            _log_swallowed("close_from_live_ticker", _swallowed_e, "debug")
 
                         if c_close_top > 0 and (strike <= 0.0 or strike < 0.2 * c_close_top or strike > 5.0 * c_close_top):
                             logger.warning(
@@ -2091,8 +2112,8 @@ class SaasBroadcasterMixin:
                                                             f"90s aggressive CVD={_cvd_r_all:+.2f} ({_cvd_m_all.get('trade_count')} trades, threshold ±0.55) strongly opposes {g_dir}."
                                                         )
                                                         if not _nb_bypass("L2078 CVD Divergence Veto blocked"): return
-                                            except Exception:
-                                                pass
+                                            except Exception as _swallowed_e:
+                                                _log_swallowed("cvd_divergence_veto_a", _swallowed_e, "warning")
                                             _exh_act, _exh_side, _exh_ask = _resolve_1h_exhaustion(g_dir, _emp_roc60, _emp_roc15, yes_ask, no_ask, asset=self.asset)
                                             if _exh_act == "FLIP" and not _is_decision_model:
                                                 logger.info(
@@ -2127,8 +2148,8 @@ class SaasBroadcasterMixin:
                                                         and ((_emp_side == "YES" and _cvd_val_c >= 0.25) or (_emp_side == "NO" and _cvd_val_c <= -0.25))
                                                     ):
                                                         _cvd_consensus = True
-                                                except Exception:
-                                                    pass
+                                                except Exception as _swallowed_e:
+                                                    _log_swallowed("cvd_consensus_check", _swallowed_e, "warning")
                                                 if _cvd_consensus and not _is_decision_model:
                                                     logger.info(
                                                         f"[SaaS Multitenant] 🚀 Empirical15M + Live CVD Consensus Override for {user.get('username')} on {self.asset}: "
@@ -2179,8 +2200,8 @@ class SaasBroadcasterMixin:
                                                             f"90s aggressive CVD={_cvd_r:+.2f} ({_cvd_m.get('trade_count')} trades, threshold ±0.55) strongly opposes {g_dir}."
                                                         )
                                                         if not _nb_bypass("L2166 CVD Divergence Veto blocked"): return
-                                            except Exception:
-                                                pass
+                                            except Exception as _swallowed_e:
+                                                _log_swallowed("cvd_divergence_veto_b", _swallowed_e, "warning")
                                             if _is_extended_a_plus_window and not _emp_is_a_plus:
                                                 logger.debug(
                                                     f"[SaaS Multitenant] 🛡️ M4/M10 A+ Window Gate blocked {user.get('username')} {self.asset} {g_dir}: "
@@ -4969,8 +4990,8 @@ class SaasBroadcasterMixin:
                                                         _wd_lw_thr = float(_lv.get("lw_threshold", 0.35) or 0.35)
                                                         _wd_uw_thr = float(_lv.get("uw_threshold", 0.30) or 0.30)
                                                         break
-                                            except Exception:
-                                                pass
+                                            except Exception as _swallowed_e:
+                                                _log_swallowed("loss_veto_wick_depth", _swallowed_e, "warning")
                                             _fight_no_bottom = (side.upper() == "NO" and _lw_r >= _wd_lw_thr and _d5_imb >= _wd_depth_thr)
                                             _fight_yes_top = (side.upper() == "YES" and _d5_imb <= -_wd_depth_thr and (_uw_r >= 0.60 or (_uw_r >= _wd_uw_thr and _lw_r <= 0.05)))
                                             if _fight_no_bottom or _fight_yes_top:
@@ -5067,8 +5088,8 @@ class SaasBroadcasterMixin:
                                                 f"balance (${float(_pre_bal):.2f}) < $0.50 minimum"
                                             )
                                             return
-                            except Exception:
-                                pass
+                            except Exception as _swallowed_e:
+                                _log_swallowed("pre_trade_live_balance_check", _swallowed_e, "warning")
                             # ── SHADOW-ONLY ENFORCEMENT (Dec 15) ──────────────────────────────────────────────
                             # Whatever flipped or replaced the side above (other models, reversal/flip rules,
                             # "execute opposite"), the order goes on Shadow AI's own call or not at all.
@@ -5188,8 +5209,8 @@ class SaasBroadcasterMixin:
                                         _c15 = float(df_ind_base["close"].iloc[-2])
                                         if _o15 > 0:
                                             _eth_r15 = ((_c15 - _o15) / _o15) * 100.0
-                                except Exception:
-                                    pass
+                                except Exception as _swallowed_e:
+                                    _log_swallowed("eth_r15_fallback", _swallowed_e, "debug")
                                 if abs(_eth_r15) < 0.35:
                                     logger.info(
                                         f"[SaaS Multitenant] 🛡️ FINAL ETH 45c-49c GUARD: Blocked {user.get('username')} on ETH {side.upper()} @ ${_fin_ask:.2f} "
@@ -6134,8 +6155,8 @@ class SaasBroadcasterMixin:
                                     f"{self.asset} {side.upper()} Filled",
                                     f"Entry @ ${_ep:.2f} • Conf {_conf_pct}% • {user_mode}",
                                 )
-                            except Exception:
-                                pass
+                            except Exception as _swallowed_e:
+                                _log_swallowed("fill_push_notification_2", _swallowed_e, "warning")
 
                         except Exception as _ts_err:
 
@@ -6163,9 +6184,9 @@ class SaasBroadcasterMixin:
 
                                         hist = json.load(f)
 
-                                except Exception:
+                                except Exception as _swallowed_e:
 
-                                    pass
+                                    _log_swallowed("trade_history_read", _swallowed_e, "debug")
 
                             json_record = dict(trade_record)
 
