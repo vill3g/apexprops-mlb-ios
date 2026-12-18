@@ -185,7 +185,7 @@ def set_rules(new_values: Dict[str, Any], source: str = "admin") -> Dict[str, An
         _atomic_write_json(path, base)
         _write_sanctioned(base, source=source)
         try:
-            _rules_cache.update(mtime=os.path.getmtime(path), rules=_coerce_rules(base))
+            _rules_cache.update(mtime=_rules_signature(path), rules=_coerce_rules(base))
         except OSError:
             pass
         logger.warning(f"[EntryRules] set_rules by {source}: {base}")
@@ -240,10 +240,24 @@ def _reconcile_rules_file(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return raw_clean
 
 
+def _rules_signature(path: str) -> Optional[str]:
+    """Content hash of the rules file. Used instead of mtime because Windows stamps file
+    times from a coarse (~16ms) clock, so two writes in the same tick share an mtime and
+    an mtime check would miss the second one -- exactly the edit this guard must catch."""
+    import hashlib
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
 def get_rules() -> Dict[str, Any]:
     path = _rules_path()
     try:
-        mtime = os.path.getmtime(path)
+        mtime = _rules_signature(path)
+        if mtime is None:
+            raise OSError("rules file missing")
     except OSError:
         # File missing: recreate it from the sanctioned snapshot if we have one, else defaults.
         with _rules_write_lock:
@@ -253,7 +267,7 @@ def get_rules() -> Dict[str, Any]:
                 _atomic_write_json(path, seed)
                 if sanctioned is None:
                     _write_sanctioned(seed, source="bootstrap-default")
-                mtime = os.path.getmtime(path)
+                mtime = _rules_signature(path)
             except OSError:
                 return dict(seed)
             _rules_cache.update(mtime=mtime, rules=_coerce_rules(seed))
@@ -265,7 +279,7 @@ def get_rules() -> Dict[str, Any]:
                 effective = _reconcile_rules_file(raw)
                 rules = _coerce_rules(effective)
                 try:
-                    new_mtime = os.path.getmtime(path)
+                    new_mtime = _rules_signature(path)
                 except OSError:
                     new_mtime = mtime
                 _rules_cache.update(mtime=new_mtime, rules=rules)

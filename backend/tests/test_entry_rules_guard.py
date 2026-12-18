@@ -125,3 +125,24 @@ def test_stable_config_causes_no_repeated_writes(edge_model, data_dir):
 
     rev_after = _read(sanctioned_path)["rev"]
     assert rev_after == rev_before, "an unchanged config must not advance the sanctioned snapshot's revision"
+
+
+def test_same_timestamp_edit_is_still_detected(edge_model, data_dir):
+    """Regression (found on Windows 2026-12-18): Windows stamps file times from a coarse
+    ~16ms clock, so two writes in the same tick share an mtime. A guard keyed on mtime
+    skipped the second write. Force an identical mtime to reproduce that on any OS: the
+    rogue edit must still be detected and reverted."""
+    rules_path = os.path.join(data_dir, "entry_rules.json")
+    _write(rules_path, {"enabled": True, "allowed_assets": ["ETH"], "min_entry_price": 0.45,
+                         "max_entry_price": 0.68, "no_blocks": True, "shadow_only": True})
+    edge_model.get_rules()
+    st = os.stat(rules_path)
+
+    _write(rules_path, {"enabled": True, "allowed_assets": ["ETH"], "min_entry_price": 0.45,
+                         "max_entry_price": 0.99, "no_blocks": True, "shadow_only": True})
+    os.utime(rules_path, ns=(st.st_atime_ns, st.st_mtime_ns))  # same timestamp as before
+
+    live = edge_model.get_rules()
+
+    assert live["max_entry_price"] == 0.68, "a same-timestamp rogue edit must still be reverted"
+    assert _read(rules_path)["max_entry_price"] == 0.68
