@@ -31,6 +31,13 @@ if sys.platform == "win32":
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+# app-file-logging (audit 2026-12-18): persist this process's logs to logs/server.log no
+# matter how the server was launched (watchdog, launch_desktop.py, or a terminal).
+try:
+    from backend.core.app_logging import install_file_logging
+    install_file_logging("server")
+except Exception as _app_log_err:
+    logger.warning(f"[Logging] could not attach logs/server.log: {_app_log_err}")
 """
 FastAPI Application for ApexProps MLB & International Baseball Engine.
 Serves REST API and hosts the graphical user interface.

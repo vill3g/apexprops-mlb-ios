@@ -21,6 +21,14 @@ if not logger.handlers:
     _fh.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
     logger.addHandler(_fh)
     logger.setLevel(logging.INFO)
+# app-file-logging (audit 2026-12-18): worker.log above only receives the "worker" logger.
+# The broadcaster, settler, kalshi_trader and edge_model log under their own module names,
+# so attach a root-level file too: logs/worker_app.log gets everything this process logs.
+try:
+    from backend.core.app_logging import install_file_logging
+    install_file_logging("worker_app")
+except Exception as _app_log_err:
+    logger.warning(f"[Logging] could not attach logs/worker_app.log: {_app_log_err}")
 _worker_lock = None
 
 from backend.core.registry import get_auto_executor

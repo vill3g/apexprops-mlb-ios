@@ -24,7 +24,7 @@ TMP="$(mktemp -d 2>/dev/null || mktemp -d -t precommit)"
 trap 'rm -rf "$TMP"' EXIT
 
 # Export the staged (index) copies of the code the tests exercise.
-git ls-files -z -- backend/btc backend/tests | xargs -0 git checkout-index --prefix="$TMP/" -- || {
+git ls-files -z -- backend/btc backend/core backend/tests | xargs -0 git checkout-index --prefix="$TMP/" -- || {
   echo "[pre-commit] could not export staged files"; exit 1; }
 
 echo "[pre-commit] running safety tests on STAGED files: pytest backend/tests -q"
