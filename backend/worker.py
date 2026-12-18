@@ -37,6 +37,17 @@ from backend.sports_bridge.executor import SportsBridgeExecutor
 from backend.saas_settler import (archive_old_trades, fast_exit_check,
                                   settle_saas_trades)
 
+# decision-trace (audit 2026-12-18, architecture phase 1): record which exit each crypto trade
+# decision takes, as a baseline for restructuring it. Does not modify the decision code.
+# DECISION_TRACE=0 in the environment disables it.
+try:
+    import atexit as _atexit
+    from backend.btc.decision_trace import install as _install_decision_trace, flush_all as _flush_decision_trace
+    if _install_decision_trace():
+        _atexit.register(_flush_decision_trace)
+except Exception as _dt_err:
+    logger.warning(f"[DecisionTrace] not started: {_dt_err}")
+
 def run_worker():
     logger.info("================================================================")
     logger.info("   KALSHI AI TRADER - STANDALONE BACKGROUND WORKER STARTED      ")

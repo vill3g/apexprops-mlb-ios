@@ -84,3 +84,9 @@ out.txt
 kalshi_credentials*
 backend/kalshi_credentials*
 *.pem.bak
+
+# Push-notification signing key + scratch/raw data (audit 2026-12-18)
+backend/data/vapid_keys.json
+*.tmp
+backend/data/recordings/
+backend/data/decision_trace/

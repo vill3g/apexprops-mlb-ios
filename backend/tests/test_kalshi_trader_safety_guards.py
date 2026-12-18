@@ -99,6 +99,10 @@ def test_corridor_guard_allows_a_clean_order_through_to_simulation(kalshi_trader
     """Confirms the fail-closed change didn't also become fail-closed when nothing is
     wrong: a clean, allowed, in-corridor order still simulates a fill."""
     _install_edge_model_stub(monkeypatch, allowed=True, corridor=(0.45, 0.68))
+    # Paper fills are deliberately random (a per-minute simulated no-fill) and read Kalshi's
+    # live order book over the network. Pin both so this test checks only the guard logic.
+    monkeypatch.setattr(kalshi_trader_module, "_simulated_book_depth", lambda *a, **k: 5)
+    monkeypatch.setattr(kalshi_trader_module, "paper_buy_from_book", lambda *a, **k: None)
     trader = _make_trader(kalshi_trader_module)
 
     result = trader.place_order(
