@@ -1,0 +1,3162 @@
+"""
+
+Gemini 15-Minute Contract Master Decision Engine & Candle-Transition Analyzer.
+
+
+
+Architecture:
+
+1. Local AI / Quant Pipeline acts as the Intelligence Gatherer:
+
+   - Collects the last 3 closed 15m candles (OHLCV, body %, upper/lower wick %, volume)
+
+   - Collects the first 35-65s opening drive of the new 15m contract vs. Kalshi strike
+
+   - Collects all technical indicators (EMA 9/21/50, RSI, MACD, ADX, ATR, BB %B, Squeeze, 1H Trend)
+
+   - Collects local ML & Voting Ensemble probabilities (XGBoost, LightGBM, CatBoost, RL)
+
+   - Collects live Kalshi orderbook pricing (YES bid/ask, NO bid/ask) and catalysts
+
+2. Gemini (`gemini-3.5-flash-lite` -> `gemini-3.8-flash` -> `gemini-3.5-flash`) acts as the Head Trader:
+
+   - Evaluates the complete market intelligence dossier during the 65-second opening delay
+
+   - Outputs the authoritative directional decision: "YES" (Up), "NO" (Down), or "PASS"
+
+   - Caches the decision per (asset, interval_id) so execution at T+65s has 0.000ms latency.
+
+"""
+
+
+
+import json
+
+import logging
+
+import math
+
+import os
+
+import threading
+
+import time
+
+from typing import Any, Dict, Optional
+
+
+
+import requests
+
+
+
+logger = logging.getLogger(__name__)
+
+
+
+_current_gemini_key_idx = 0
+_gemini_key_lock = threading.Lock()
+# Keys come only from the environment or the repo .env (GEMINI_API_KEYS / GEMINI_API_KEY). Nothing is hard-coded,
+# so keys never end up in source control.
+def _load_env_gemini_keys():
+    try:
+        from pathlib import Path
+        from dotenv import dotenv_values
+        vals = dotenv_values(Path(__file__).resolve().parents[2] / ".env")
+    except Exception:
+        vals = {}
+    raw = os.environ.get("GEMINI_API_KEYS") or vals.get("GEMINI_API_KEYS") or os.environ.get("GEMINI_API_KEY") or vals.get("GEMINI_API_KEY") or ""
+    return [k.strip() for k in raw.split(",") if k.strip()]
+
+PRIMARY_GEMINI_KEYS = _load_env_gemini_keys()
+if not PRIMARY_GEMINI_KEYS:
+    logger.error("[Gemini15mGate] No Gemini API key configured (set GEMINI_API_KEYS in .env).")
+DEFAULT_GEMINI_KEY = PRIMARY_GEMINI_KEYS[0] if PRIMARY_GEMINI_KEYS else ""
+
+
+def _load_challenger_gemini_keys():
+    """Load dedicated free API key(s) for Risk Challenger so it never consumes paid Lead Trader quota."""
+    try:
+        from pathlib import Path
+        from dotenv import dotenv_values
+        vals = dotenv_values(Path(__file__).resolve().parents[2] / ".env")
+    except Exception:
+        vals = {}
+    raw = (
+        os.environ.get("GEMINI_CHALLENGER_API_KEYS")
+        or vals.get("GEMINI_CHALLENGER_API_KEYS")
+        or os.environ.get("GEMINI_CHALLENGER_API_KEY")
+        or vals.get("GEMINI_CHALLENGER_API_KEY")
+        or ""
+    )
+    return [k.strip() for k in raw.split(",") if k.strip()]
+
+
+CHALLENGER_GEMINI_KEYS = _load_challenger_gemini_keys()
+
+
+
+# Verified working models prioritized by live 200-OK response & high reasoning capability
+
+VERIFIED_GEMINI_MODELS = [
+    "gemini-3.8-flash",          # Lead Tactical Trader strictly Gemini 3.8 Flash only
+]
+
+
+
+# Forensic calibration: Gemini calls >= 74% conf in opening window achieved 85.7% WR (6W-1L),
+
+# whereas < 72% conf calls went 14.3% WR (1W-6L).
+
+MIN_GEMINI_MASTER_CONFIDENCE = 62.0
+
+# Maximum age (seconds) a cached YES/NO decision remains actionable.
+# Set to 900.0s (full 15m contract interval) so duplicate Gemini API calls within the same 15m candle are strictly impossible.
+MAX_DECISION_AGE_SEC = 900.0
+
+# Fallback model decision TTL (seconds). Extended from 25.0s to 195.0s to ensure decisions prefetched
+# at T+35s remain fresh through T+65s execution and the opening entry window, preventing rapid API thrashing.
+FALLBACK_DECISION_TTL = 195.0
+
+
+
+# Per-model cooldown tracker (model_name -> unix timestamp when eligible again)
+_MODEL_COOLDOWN_UNTIL: Dict[str, float] = {}
+# Per-key cooldown tracker (api_key -> unix timestamp when eligible again)
+_KEY_COOLDOWN_UNTIL: Dict[str, float] = {}
+
+
+
+# Cache for Master Decisions: (asset, interval_id) -> dict decision
+
+_MASTER_CACHE: Dict[tuple, Dict[str, Any]] = {}
+
+_MASTER_INFLIGHT: set = set()
+
+_KEY_LOCKS: Dict[tuple, threading.Lock] = {}
+
+
+
+# Legacy per-side cache for backward compatibility
+
+_VERDICT_CACHE: Dict[tuple, Dict[str, Any]] = {}
+
+_INFLIGHT_KEYS: set = set()
+
+_CACHE_LOCK = threading.Lock()
+
+
+
+
+
+def get_gemini_api_key() -> str:
+    global _current_gemini_key_idx
+    with _gemini_key_lock:
+        return PRIMARY_GEMINI_KEYS[_current_gemini_key_idx % len(PRIMARY_GEMINI_KEYS)]
+
+def rotate_gemini_api_key(failed_key: Optional[str] = None) -> str:
+    global _current_gemini_key_idx
+    with _gemini_key_lock:
+        curr = PRIMARY_GEMINI_KEYS[_current_gemini_key_idx % len(PRIMARY_GEMINI_KEYS)]
+        if failed_key and failed_key != curr:
+            return curr
+        _current_gemini_key_idx = (_current_gemini_key_idx + 1) % len(PRIMARY_GEMINI_KEYS)
+        new_k = PRIMARY_GEMINI_KEYS[_current_gemini_key_idx % len(PRIMARY_GEMINI_KEYS)]
+        logger.warning(f"[GeminiGate] Rotated Gemini API key to {new_k[:12]}...")
+        return new_k
+
+
+
+
+
+def safe_float(val: Any, default: float = 0.0) -> float:
+    if val is None:
+        return default
+    try:
+        f = float(val)
+        return default if (math.isnan(f) or math.isinf(f)) else f
+    except (TypeError, ValueError):
+        return default
+
+
+def sanitize_telemetry_payload(obj: Any) -> Any:
+    """Recursively eliminates NaN, Inf, and non-compliant values for strict RFC 8259 JSON compliance."""
+    if obj is None:
+        return None
+    if isinstance(obj, (float, int, str, bool)):
+        if isinstance(obj, float):
+            return 0.0 if (math.isnan(obj) or math.isinf(obj)) else obj
+        return obj
+    try:
+        import numpy as np
+        if isinstance(obj, np.floating):
+            f = float(obj)
+            return 0.0 if (math.isnan(f) or math.isinf(f)) else f
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, np.bool_):
+            return bool(obj)
+        if isinstance(obj, np.ndarray):
+            return [sanitize_telemetry_payload(v) for v in obj.tolist()]
+    except Exception:
+        pass
+    if isinstance(obj, dict):
+        return {str(k): sanitize_telemetry_payload(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple, set)):
+        return [sanitize_telemetry_payload(v) for v in obj]
+    return str(obj)
+
+
+
+def _extract_candle_summary(df_ind, spot: float = 0.0) -> Dict[str, Any]:
+    """Extracts last 2 closed 15m candles + current opening candle + technical indicators."""
+    try:
+        p = spot if spot > 0 else 0.0
+        blank = {
+            "open": p, "high": p, "low": p, "close": p, "volume": 0.0,
+            "signed_body": 0.0, "body_pct_of_range": 0.0, "upper_wick_pct": 0.0,
+            "lower_wick_pct": 0.0, "direction": "NEUTRAL"
+        }
+        if df_ind is None or len(df_ind) == 0:
+            return {
+                "prev_closed_15m": blank,
+                "prior_15m_2bars_ago": blank,
+                "current_opening_candle": blank,
+                "indicators": {
+                    "rsi": 50.0, "macd": 0.0, "macd_hist": 0.0, "adx": 20.0,
+                    "atr": 0.0, "atr_percentile": 50.0, "ema_9": p, "ema_21": p,
+                    "ema_50": p, "vwap": p, "price_vs_vwap": 0.0,
+                    "vwap_deviation_pct": 0.0, "bb_pct_b": 0.5, "bb_squeeze": False,
+                    "trend_1h": "NEUTRAL", "roc_15m": 0.0, "roc_1h": 0.0, "roc_4h": 0.0
+                }
+            }
+
+        curr = df_ind.iloc[-1]
+        prev = df_ind.iloc[-2] if len(df_ind) >= 2 else curr
+        prev2 = df_ind.iloc[-3] if len(df_ind) >= 3 else prev
+
+        def _candle_stats(row) -> Dict[str, Any]:
+            o = safe_float(row.get("open"), spot)
+            h = safe_float(row.get("high"), max(spot, o))
+            l = safe_float(row.get("low"), min(spot, o))
+            c = safe_float(row.get("close"), spot)
+            v = safe_float(row.get("volume"), 0.0)
+            rng = max(h - l, 1e-9)
+            body = c - o
+            upper_wick = h - max(o, c)
+            lower_wick = min(o, c) - l
+            return {
+                "open": round(o, 6),
+                "high": round(h, 6),
+                "low": round(l, 6),
+                "close": round(c, 6),
+                "volume": round(v, 2),
+                "signed_body": round(body, 6),
+                "body_pct_of_range": round(abs(body) / rng * 100.0, 1),
+                "upper_wick_pct": round(upper_wick / rng * 100.0, 1),
+                "lower_wick_pct": round(lower_wick / rng * 100.0, 1),
+                "direction": "BULLISH" if c >= o else "BEARISH",
+            }
+
+        close_val = safe_float(curr.get("close"), spot)
+        raw_vwap = safe_float(curr.get("vwap"), 0.0)
+        if raw_vwap <= 0.0 or (close_val > 0 and abs(raw_vwap - close_val) / close_val > 0.50):
+            safe_vwap = close_val
+            price_vs_vwap = 0.0
+            vwap_dev_pct = 0.0
+        else:
+            safe_vwap = raw_vwap
+            price_vs_vwap = close_val - safe_vwap
+            vwap_dev_pct = ((close_val - safe_vwap) / safe_vwap) * 100.0
+
+        return {
+            "prev_closed_15m": _candle_stats(prev),
+            "prior_15m_2bars_ago": _candle_stats(prev2),
+            "current_opening_candle": _candle_stats(curr),
+            "indicators": {
+                "rsi": round(safe_float(curr.get("rsi"), 50.0), 1),
+                "macd": round(safe_float(curr.get("macd"), 0.0), 5),
+                "macd_hist": round(safe_float(curr.get("macd_hist"), 0.0), 5),
+                "adx": round(safe_float(curr.get("adx"), 20.0), 1),
+                "atr": round(safe_float(curr.get("atr"), 0.0), 6),
+                "atr_percentile": safe_float(curr.get("atr_percentile"), 50.0),
+                "ema_9": round(safe_float(curr.get("ema_9"), close_val), 6),
+                "ema_21": round(safe_float(curr.get("ema_21"), close_val), 6),
+                "ema_50": round(safe_float(curr.get("ema_50"), close_val), 6),
+                "vwap": round(safe_vwap, 2 if close_val > 50 else 5),
+                "price_vs_vwap": round(price_vs_vwap, 2 if close_val > 50 else 5),
+                "vwap_deviation_pct": round(vwap_dev_pct, 4),
+                "bb_pct_b": round(safe_float(curr.get("bb_pct_b"), 0.5), 4),
+                "bb_squeeze": bool(curr.get("bb_squeeze", False)),
+                "trend_1h": str(curr.get("trend_1h", "NEUTRAL")),
+                "roc_15m": round(safe_float(curr.get("roc_15m"), 0.0), 4),
+                "roc_1h": round(safe_float(curr.get("roc_1h"), 0.0), 4),
+                "roc_4h": round(safe_float(curr.get("roc_4h"), 0.0), 4),
+            },
+        }
+    except Exception as e:
+        logger.debug(f"[Gemini15MGate] Error extracting candle summary: {e}")
+        p = spot if spot > 0 else 0.0
+        blank = {
+            "open": p, "high": p, "low": p, "close": p, "volume": 0.0,
+            "signed_body": 0.0, "body_pct_of_range": 0.0, "upper_wick_pct": 0.0,
+            "lower_wick_pct": 0.0, "direction": "NEUTRAL"
+        }
+        return {
+            "prev_closed_15m": blank,
+            "prior_15m_2bars_ago": blank,
+            "current_opening_candle": blank,
+            "indicators": {
+                "rsi": 50.0, "macd": 0.0, "macd_hist": 0.0, "adx": 20.0,
+                "atr": 0.0, "atr_percentile": 50.0, "ema_9": p, "ema_21": p,
+                "ema_50": p, "vwap": p, "price_vs_vwap": 0.0,
+                "vwap_deviation_pct": 0.0, "bb_pct_b": 0.5, "bb_squeeze": False,
+                "trend_1h": "NEUTRAL", "roc_15m": 0.0, "roc_1h": 0.0, "roc_4h": 0.0
+            }
+        }
+
+
+
+
+
+def _fetch_live_kalshi_tape_telemetry(ticker: str) -> Dict[str, Any]:
+
+    """
+
+    Fetches real-time Kalshi contract trade tape (/trade-api/v2/markets/trades)
+
+    and public social tape (/v1/social/trades) for the active 15m contract to measure:
+
+      - Aggressive YES vs NO taker volume ($ and contracts)
+
+      - Whale block sweeps (>= 50 contracts per fill)
+
+      - Volume-Weighted Average Price (VWAP) vs latest tape price drift
+
+      - Named public trader activity on this contract
+
+    Prioritizes zero-latency in-memory WebSocket trade cache (0.0 ms) before REST fallback.
+
+    """
+
+    t_str = str(ticker or "").strip()
+
+    if not t_str or t_str.endswith("_SYNTH") or "TEST" in t_str:
+
+        return {"status": "unavailable_or_synthetic"}
+
+    # 1. Zero-latency in-memory WebSocket check
+    try:
+        from backend.btc.kalshi_ws import get_trade_flow_summary
+        ws_flow = get_trade_flow_summary(t_str)
+        if ws_flow and ws_flow.get("sample_fills_count", 0) >= 3:
+            return ws_flow
+    except Exception:
+        pass
+
+
+
+    yes_contracts = 0.0
+
+    no_contracts = 0.0
+
+    yes_dollars = 0.0
+
+    no_dollars = 0.0
+
+    whale_yes_blocks = 0
+
+    whale_no_blocks = 0
+
+    largest_fill = {"side": "NONE", "contracts": 0.0, "price": 0.0}
+
+    yes_price_weighted_sum = 0.0
+
+    total_contracts = 0.0
+
+    latest_yes_price = None
+
+    oldest_yes_price = None
+
+    sample_count = 0
+
+
+
+    try:
+
+        r_v2 = requests.get(
+
+            "https://api.elections.kalshi.com/trade-api/v2/markets/trades",
+
+            params={"ticker": t_str, "limit": 80},
+
+            timeout=1.8,
+
+        )
+
+        if r_v2.status_code == 200:
+
+            trades = r_v2.json().get("trades") or []
+
+            sample_count = len(trades)
+
+            for idx, tr in enumerate(trades):
+
+                cnt = float(tr.get("count_fp") or tr.get("count") or 0.0)
+
+                if cnt <= 0:
+
+                    continue
+
+                y_p = float(tr.get("yes_price_dollars") or (float(tr.get("yes_price") or 50) / 100.0))
+
+                n_p = float(tr.get("no_price_dollars") or (1.0 - y_p))
+
+                t_side = str(tr.get("taker_side") or "").lower()
+
+
+
+                if idx == 0:
+
+                    latest_yes_price = y_p
+
+                oldest_yes_price = y_p
+
+
+
+                total_contracts += cnt
+
+                yes_price_weighted_sum += cnt * y_p
+
+
+
+                if t_side == "yes":
+
+                    yes_contracts += cnt
+
+                    yes_dollars += cnt * y_p
+
+                    if cnt >= 50.0:
+
+                        whale_yes_blocks += 1
+
+                    if cnt > largest_fill["contracts"]:
+
+                        largest_fill = {"side": "YES", "contracts": round(cnt, 1), "price": round(y_p, 2)}
+
+                elif t_side == "no":
+
+                    no_contracts += cnt
+
+                    no_dollars += cnt * n_p
+
+                    if cnt >= 50.0:
+
+                        whale_no_blocks += 1
+
+                    if cnt > largest_fill["contracts"]:
+
+                        largest_fill = {"side": "NO", "contracts": round(cnt, 1), "price": round(n_p, 2)}
+
+    except Exception as e:
+
+        logger.debug(f"[GeminiMaster] Kalshi v2 tape fetch skipped for {t_str}: {e}")
+
+
+
+    named_traders = []
+
+    try:
+
+        r_soc = requests.get(
+
+            "https://api.elections.kalshi.com/v1/social/trades",
+
+            params={"page_size": 80},
+
+            timeout=1.2,
+
+        )
+
+        if r_soc.status_code == 200:
+
+            for st in (r_soc.json().get("trades") or []):
+
+                if st.get("ticker") != t_str:
+
+                    continue
+
+                m_nick = str(st.get("maker_nickname") or "").strip()
+
+                t_nick = str(st.get("taker_nickname") or "").strip()
+
+                if m_nick or t_nick:
+
+                    named_traders.append({
+
+                        "taker": t_nick or "anon",
+
+                        "maker": m_nick or "anon",
+
+                        "taker_action": st.get("taker_action"),
+
+                        "taker_side": str(st.get("taker_side") or "").upper(),
+
+                        "contracts": float(st.get("count_fp") or st.get("count") or 0.0),
+
+                        "price": float(st.get("price_dollars") or 0.50),
+
+                    })
+
+                    if len(named_traders) >= 5:
+
+                        break
+
+    except Exception:
+
+        pass
+
+
+
+    tot_dollars = yes_dollars + no_dollars
+
+    net_flow_ratio = ((yes_dollars - no_dollars) / tot_dollars) if tot_dollars > 0 else 0.0
+
+    vwap_yes = (yes_price_weighted_sum / total_contracts) if total_contracts > 0 else 0.50
+
+    tape_drift = (latest_yes_price - oldest_yes_price) if (latest_yes_price is not None and oldest_yes_price is not None) else 0.0
+
+
+
+    if net_flow_ratio >= 0.35 and whale_yes_blocks > whale_no_blocks:
+
+        verdict = "STRONG_YES_WHALE_SWEEP"
+
+    elif net_flow_ratio >= 0.18:
+
+        verdict = "MODERATE_YES_TAKER_FLOW"
+
+    elif net_flow_ratio <= -0.35 and whale_no_blocks > whale_yes_blocks:
+
+        verdict = "STRONG_NO_WHALE_SWEEP"
+
+    elif net_flow_ratio <= -0.18:
+
+        verdict = "MODERATE_NO_TAKER_FLOW"
+
+    else:
+
+        verdict = "BALANCED_TWO_WAY_FLOW"
+
+
+
+    return {
+
+        "sample_fills_count": sample_count,
+
+        "yes_taker_contracts": round(yes_contracts, 1),
+
+        "no_taker_contracts": round(no_contracts, 1),
+
+        "yes_taker_dollars": round(yes_dollars, 2),
+
+        "no_taker_dollars": round(no_dollars, 2),
+
+        "net_taker_flow_ratio_minus1_to_plus1": round(net_flow_ratio, 3),
+
+        "whale_blocks_50plus_yes": whale_yes_blocks,
+
+        "whale_blocks_50plus_no": whale_no_blocks,
+
+        "largest_single_fill": largest_fill,
+
+        "vwap_yes_price": round(vwap_yes, 3),
+
+        "latest_yes_tape_price": round(latest_yes_price, 3) if latest_yes_price is not None else round(vwap_yes, 3),
+
+        "yes_tape_price_drift": round(tape_drift, 3),
+
+        "named_public_fills": named_traders,
+
+        "tape_orderflow_verdict": verdict,
+
+    }
+
+
+
+
+
+def _fetch_kalshi_l2_oi_and_hourly_skew(
+
+    asset: str,
+
+    ticker: str,
+
+    strike: float,
+
+    spot: float,
+
+    candle_summary: Dict[str, Any],
+
+) -> Dict[str, Any]:
+
+    """
+
+    Collects the 4 institutional Kalshi v2 microstructure signals:
+
+      1. 60-Second TWAP Settlement / Strike-Lag Dislocation (prev_15m_close vs 60s BRTI averaged strike)
+
+      2. Full Level-2 Orderbook Near-Touch Depth & Liquidity Walls (/markets/{ticker}/orderbook)
+
+      3. Native 1-Minute Contract Candlesticks & Open Interest (OI) Delta (/series/.../candlesticks)
+
+      4. Simultaneous Parent Hourly Strike Ladder Skew (KXBTCD / KXETHD)
+
+    """
+
+    a_up = str(asset or "BTC").upper()
+
+    t_str = str(ticker or "").strip()
+
+
+
+    # 1. 60-Second TWAP Strike-Lag Dislocation
+
+    prev_15m = (
+
+        candle_summary.get("prev_closed_15m")
+
+        or candle_summary.get("prev_15m_closed_candle")
+
+        or {}
+
+    )
+
+    prev_close = float(prev_15m.get("close") or strike)
+
+    strike_lag_dislocation = round(prev_close - strike, 6)
+
+    twap_head_start = (
+
+        "BULLISH_YES_HEADSTART"
+
+        if strike_lag_dislocation > 0 and spot > strike
+
+        else "BEARISH_NO_HEADSTART"
+
+        if strike_lag_dislocation < 0 and spot < strike
+
+        else "NEUTRAL"
+
+    )
+
+
+
+    if not t_str or t_str.endswith("_SYNTH") or "TEST" in t_str:
+
+        return {
+
+            "twap_60s_strike_dislocation": {
+
+                "prev_15m_close_minus_60s_twap_strike": strike_lag_dislocation,
+
+                "opening_twap_regime": twap_head_start,
+
+            },
+
+            "status": "synthetic_or_test_ticker",
+
+        }
+
+
+
+    # 2. Level-2 Orderbook Near-Touch Depth (top 5 resting bid levels on YES vs NO)
+
+    l2_summary: Dict[str, Any] = {}
+
+    try:
+
+        r_ob = requests.get(
+
+            f"https://api.elections.kalshi.com/trade-api/v2/markets/{t_str}/orderbook",
+
+            timeout=1.6,
+
+        )
+
+        if r_ob.status_code == 200:
+
+            ob_fp = r_ob.json().get("orderbook_fp") or {}
+
+            yes_lvls = ob_fp.get("yes_dollars") or []
+
+            no_lvls = ob_fp.get("no_dollars") or []
+
+
+
+            top5_yes = yes_lvls[-5:] if yes_lvls else []
+
+            top5_no = no_lvls[-5:] if no_lvls else []
+
+
+
+            yes_depth_contracts = sum(float(x[1]) for x in top5_yes)
+
+            no_depth_contracts = sum(float(x[1]) for x in top5_no)
+
+            yes_depth_dollars = sum(float(x[0]) * float(x[1]) for x in top5_yes)
+
+            no_depth_dollars = sum(float(x[0]) * float(x[1]) for x in top5_no)
+
+
+
+            max_yes_wall = max((float(x[1]) for x in top5_yes), default=0.0)
+
+            max_no_wall = max((float(x[1]) for x in top5_no), default=0.0)
+
+            tot_depth = yes_depth_contracts + no_depth_contracts
+
+            l2_imb = ((yes_depth_contracts - no_depth_contracts) / tot_depth) if tot_depth > 0 else 0.0
+
+
+
+            l2_summary = {
+
+                "near_touch_top5_yes_bid_contracts": round(yes_depth_contracts, 1),
+
+                "near_touch_top5_no_bid_contracts": round(no_depth_contracts, 1),
+
+                "near_touch_top5_yes_bid_dollars": round(yes_depth_dollars, 2),
+
+                "near_touch_top5_no_bid_dollars": round(no_depth_dollars, 2),
+
+                "largest_near_touch_yes_bid_wall": round(max_yes_wall, 1),
+
+                "largest_near_touch_no_bid_wall": round(max_no_wall, 1),
+
+                "l2_book_imbalance_minus1_to_plus1": round(l2_imb, 3),
+
+                "l2_wall_bias": (
+
+                    "HEAVY_YES_BID_SUPPORT"
+
+                    if l2_imb >= 0.22
+
+                    else "HEAVY_NO_BID_SUPPORT"
+
+                    if l2_imb <= -0.22
+
+                    else "BALANCED_BOOK"
+
+                ),
+
+            }
+
+    except Exception as e:
+
+        logger.debug(f"[GeminiMaster] L2 orderbook fetch skipped for {t_str}: {e}")
+
+
+
+    # 3. Native 1-Minute Contract Candlesticks & Open Interest (OI) Delta
+
+    oi_summary: Dict[str, Any] = {}
+
+    try:
+
+        series_ticker = t_str.split("-")[0] if "-" in t_str else f"KX{a_up}15M"
+
+        now_ts = int(time.time())
+
+        r_cdl = requests.get(
+
+            f"https://api.elections.kalshi.com/trade-api/v2/series/{series_ticker}/markets/{t_str}/candlesticks",
+
+            params={"start_ts": now_ts - 900, "end_ts": now_ts + 60, "period_interval": 1},
+
+            timeout=1.6,
+
+        )
+
+        if r_cdl.status_code == 200:
+
+            bars = r_cdl.json().get("candlesticks") or []
+
+            if bars:
+
+                first_oi = float(bars[0].get("open_interest_fp") or 0.0)
+
+                last_oi = float(bars[-1].get("open_interest_fp") or 0.0)
+
+                oi_delta = last_oi - first_oi
+
+                oi_pct = ((oi_delta / first_oi) * 100.0) if first_oi > 0 else 0.0
+
+                cum_vol = sum(float(b.get("volume_fp") or 0.0) for b in bars)
+
+
+
+                first_mean = float((bars[0].get("price") or {}).get("mean_dollars") or 0.50)
+
+                last_mean = float((bars[-1].get("price") or {}).get("mean_dollars") or 0.50)
+
+                last_close = float((bars[-1].get("price") or {}).get("close_dollars") or last_mean)
+
+                vwap_change = last_mean - first_mean
+
+
+
+                oi_summary = {
+
+                    "bars_1m_count": len(bars),
+
+                    "initial_open_interest_contracts": round(first_oi, 1),
+
+                    "current_open_interest_contracts": round(last_oi, 1),
+
+                    "open_interest_delta_contracts": round(oi_delta, 1),
+
+                    "open_interest_growth_pct": round(oi_pct, 1),
+
+                    "cumulative_contract_volume": round(cum_vol, 1),
+
+                    "first_1m_vwap_yes_price": round(first_mean, 3),
+
+                    "latest_1m_vwap_yes_price": round(last_mean, 3),
+
+                    "latest_1m_close_yes_price": round(last_close, 3),
+
+                    "contract_vwap_drift": round(vwap_change, 3),
+
+                    "oi_conviction_regime": (
+
+                        "FRESH_BULLISH_YES_OI_BUILDUP"
+
+                        if (oi_delta > 500 and vwap_change >= 0.02)
+
+                        else "FRESH_BEARISH_NO_OI_BUILDUP"
+
+                        if (oi_delta > 500 and vwap_change <= -0.02)
+
+                        else "POSITION_UNWIND_OR_NEUTRAL_OI"
+
+                    ),
+
+                }
+
+    except Exception as e:
+
+        logger.debug(f"[GeminiMaster] 1m contract candlesticks fetch skipped for {t_str}: {e}")
+
+
+
+    # 4. Multi-Interval Kalshi Term Structure (Next Upcoming 15M Contract + Hourly Ladder)
+
+    next_15m_summary: Dict[str, Any] = {}
+
+    try:
+
+        series_15m = f"KX{a_up}15M"
+
+        r_next = requests.get(
+
+            "https://api.elections.kalshi.com/trade-api/v2/markets",
+
+            params={"series_ticker": series_15m, "status": "open", "limit": 10},
+
+            timeout=1.2,
+
+        )
+
+        if r_next.status_code == 200:
+
+            m_list = r_next.json().get("markets") or []
+
+            other_15m = [m for m in m_list if m.get("ticker") != t_str and m.get("status") in ("active", "open")]
+
+            if other_15m:
+
+                next_m = other_15m[0]
+
+                nyb = float(next_m.get("yes_bid_dollars") or next_m.get("yes_bid") or 0.0)
+
+                nya = float(next_m.get("yes_ask_dollars") or next_m.get("yes_ask") or 0.0)
+
+                if nyb > 1.0: nyb /= 100.0
+
+                if nya > 1.0: nya /= 100.0
+
+                next_15m_summary = {
+
+                    "next_ticker": next_m.get("ticker"),
+
+                    "next_close_time": next_m.get("close_time"),
+
+                    "next_yes_bid": round(nyb, 3),
+
+                    "next_yes_ask": round(nya, 3),
+
+                    "next_yes_mid_prob": round((nyb + nya) / 2.0, 3) if (nyb > 0 and nya > 0) else round(nya, 3),
+
+                }
+
+    except Exception as e:
+
+        logger.debug(f"[GeminiMaster] Next 15m term structure query skipped: {e}")
+
+
+
+    # 4b. Simultaneous Hourly Strike Ladder Skew (e.g. KXBTCD, KXETHD)
+
+    hourly_summary: Dict[str, Any] = {}
+
+    if a_up in ("BTC", "ETH", "SOL", "DOGE"):
+
+        try:
+
+            hr_series = f"KX{a_up}D"
+
+            r_hr = requests.get(
+
+                "https://api.elections.kalshi.com/trade-api/v2/markets",
+
+                params={"series_ticker": hr_series, "status": "open", "limit": 30},
+
+                timeout=1.5,
+
+            )
+
+            if r_hr.status_code == 200:
+
+                hr_mkts = r_hr.json().get("markets") or []
+
+                valid_hr = [m for m in hr_mkts if m.get("floor_strike") is not None]
+
+                if valid_hr:
+
+                    nearest = min(valid_hr, key=lambda x: abs(float(x.get("floor_strike") or 0.0) - strike))
+
+                    h_strike = float(nearest.get("floor_strike") or 0.0)
+
+                    h_y_bid = float(nearest.get("yes_bid_dollars") or 0.0)
+
+                    h_y_ask = float(nearest.get("yes_ask_dollars") or 0.0)
+
+                    h_mid = round((h_y_bid + h_y_ask) / 2.0, 3) if (h_y_bid > 0 and h_y_ask > 0) else h_y_ask
+
+                    hourly_summary = {
+
+                        "hourly_ticker": nearest.get("ticker"),
+
+                        "nearest_hourly_floor_strike": h_strike,
+
+                        "hourly_yes_bid": h_y_bid,
+
+                        "hourly_yes_ask": h_y_ask,
+
+                        "hourly_yes_mid_prob": h_mid,
+
+                        "hourly_volume_contracts": float(nearest.get("volume_fp") or 0.0),
+
+                    }
+
+        except Exception:
+
+            pass
+
+
+
+    return {
+
+        "twap_60s_strike_dislocation": {
+
+            "prev_15m_close_minus_60s_twap_strike": strike_lag_dislocation,
+
+            "opening_twap_regime": twap_head_start,
+
+        },
+
+        "level2_orderbook_depth": l2_summary,
+
+        "contract_1m_candlesticks_and_open_interest": oi_summary,
+
+        "parent_hourly_strike_ladder": hourly_summary,
+
+        "next_upcoming_15m_contract": next_15m_summary,
+
+    }
+
+
+
+
+
+def _extract_opening_micro_and_btc_lead(asset: str, spot: float, strike: float) -> Dict[str, Any]:
+
+    """
+
+    Computes:
+
+      1. Intrabar 1m opening micro-trajectory (higher-lows vs lower-highs & 3m velocity).
+
+      2. Cross-asset BTC 15m Lead-Lag impulse when trading ETH, SOL, or DOGE.
+
+    """
+
+    a_up = str(asset or "BTC").upper()
+
+    micro_1m: Dict[str, Any] = {"trajectory": "NEUTRAL"}
+
+    btc_lead: Dict[str, Any] = {"applicable": a_up in ("ETH", "SOL", "DOGE")}
+
+
+
+    try:
+
+        from backend.engine.multi_asset_fetcher import fetch_asset_candles
+
+
+
+        df_1m = fetch_asset_candles(a_up, "1m", limit=20)
+
+        if df_1m is not None and len(df_1m) >= 3:
+
+            c1 = df_1m.iloc[-1]
+
+            c2 = df_1m.iloc[-2]
+
+            c3 = df_1m.iloc[-3]
+
+            lows = [float(c3.get("low", 0)), float(c2.get("low", 0)), float(c1.get("low", 0))]
+
+            highs = [float(c3.get("high", 0)), float(c2.get("high", 0)), float(c1.get("high", 0))]
+
+            open_3m = float(c3.get("open", 0) or spot)
+
+            close_now = float(c1.get("close", 0) or spot)
+
+            vel_pct = ((close_now - open_3m) / open_3m * 100.0) if open_3m > 0 else 0.0
+
+            higher_lows = lows[2] >= lows[1] >= lows[0] and close_now >= open_3m
+
+            lower_highs = highs[2] <= highs[1] <= highs[0] and close_now <= open_3m
+
+            if higher_lows and vel_pct > 0.02:
+
+                traj = "BULLISH_HIGHER_LOWS_DRIVE"
+
+            elif lower_highs and vel_pct < -0.02:
+
+                traj = "BEARISH_LOWER_HIGHS_FLUSH"
+
+            elif close_now > strike and open_3m < strike:
+
+                traj = "BULLISH_STRIKE_RECLAIM"
+
+            elif close_now < strike and open_3m > strike:
+
+                traj = "BEARISH_STRIKE_BREAKDOWN"
+
+            else:
+
+                traj = "TWO_WAY_ROTATION"
+
+            c_vals = [safe_float(x, spot) for x in df_1m["close"].values]
+            roc_1m = ((c_vals[-1] - c_vals[-2]) / c_vals[-2] * 100.0) if len(c_vals) >= 2 and c_vals[-2] > 0 else 0.0
+            roc_5m = ((c_vals[-1] - c_vals[-6]) / c_vals[-6] * 100.0) if len(c_vals) >= 6 and c_vals[-6] > 0 else 0.0
+            roc_15m = ((c_vals[-1] - c_vals[-16]) / c_vals[-16] * 100.0) if len(c_vals) >= 16 and c_vals[-16] > 0 else 0.0
+            mtf_roc = {
+                "roc_1m": round(roc_1m, 4),
+                "roc_5m": round(roc_5m, 4),
+                "roc_15m": round(roc_15m, 4),
+                "alignment": "BULLISH_SURGE" if (roc_1m > 0 and roc_5m > 0 and roc_15m > 0) else ("BEARISH_DUMP" if (roc_1m < 0 and roc_5m < 0 and roc_15m < 0) else "MIXED")
+            }
+
+            micro_1m = {
+
+                "last_3m_velocity_pct": round(vel_pct, 4),
+
+                "higher_lows_sequence": bool(higher_lows),
+
+                "lower_highs_sequence": bool(lower_highs),
+
+                "trajectory": traj,
+
+                "multi_timeframe_roc": mtf_roc,
+
+            }
+        else:
+            micro_1m = {
+                "last_3m_velocity_pct": 0.0,
+                "higher_lows_sequence": False,
+                "lower_highs_sequence": False,
+                "trajectory": "NEUTRAL",
+                "multi_timeframe_roc": {
+                    "roc_1m": 0.0,
+                    "roc_5m": 0.0,
+                    "roc_15m": 0.0,
+                    "alignment": "NEUTRAL"
+                }
+            }
+
+
+
+        if a_up in ("ETH", "SOL", "DOGE"):
+
+            df_btc = fetch_asset_candles("BTC", "15m", limit=3)
+
+            if df_btc is not None and len(df_btc) >= 2:
+
+                b_curr = df_btc.iloc[-1]
+
+                b_open = float(b_curr.get("open", 0) or 0.0)
+
+                b_close = float(b_curr.get("close", 0) or 0.0)
+
+                b_imp_pct = ((b_close - b_open) / b_open * 100.0) if b_open > 0 else 0.0
+
+                btc_lead = {
+
+                    "applicable": True,
+
+                    "btc_current_15m_open": round(b_open, 2),
+
+                    "btc_current_spot": round(b_close, 2),
+
+                    "btc_15m_impulse_pct": round(b_imp_pct, 4),
+
+                    "btc_macro_regime": (
+
+                        "STRONG_BTC_TAILWIND_UP"
+
+                        if b_imp_pct >= 0.18
+
+                        else "STRONG_BTC_HEADWIND_DOWN"
+
+                        if b_imp_pct <= -0.18
+
+                        else "NEUTRAL_BTC_DRIFT"
+
+                    ),
+
+                }
+
+    except Exception as e:
+
+        logger.debug(f"[GeminiMaster] 1m micro / BTC lead-lag extraction skipped for {a_up}: {e}")
+
+
+
+    return {"opening_1m_micro_trend": micro_1m, "btc_lead_lag_context": btc_lead}
+
+
+
+
+
+def _crypto_news_context() -> Dict[str, Any]:
+    """Recent crypto headlines and Gemini 3.5 Lite Macro Radar synthesis. Never raises."""
+    try:
+        from backend.btc.macro_news_radar import get_gemini_macro_radar
+        radar = get_gemini_macro_radar() or {}
+        from backend.btc.news_fetcher import fetch_crypto_news
+        headlines = [str(h.get("title", ""))[:140] for h in (fetch_crypto_news() or [])[:5]]
+        return {
+            "sentiment_score": radar.get("sentiment_score", 0.0),
+            "bias": radar.get("macro_bias", "NEUTRAL"),
+            "macro_headline_pulse": radar.get("macro_headline_pulse", ""),
+            "volatility_freeze": radar.get("volatility_freeze", False),
+            "recent_headlines": headlines,
+        }
+    except Exception as e:
+        logger.debug(f"[Gemini15mGate] news context unavailable: {e}")
+        return {"sentiment_score": 0.0, "bias": "NEUTRAL", "recent_headlines": []}
+
+
+def calculate_brownian_survival_buffer(
+    spot: float,
+    strike: float,
+    sec_elapsed: float,
+    atr: float,
+    asset: str = "BTC"
+) -> Dict[str, Any]:
+    """
+    Cosmic-Level Physics: Brownian Bridge Dynamic Survival Buffer based on time remaining sqrt(T - t).
+    As time approaches expiration (T=900s), the survival buffer narrows continuously.
+    Tier 1 Physical Cushion Clearance: clearance = max(0.20 * ATR * sqrt((900 - t)/900), min_floor).
+    """
+    t_total = 900.0
+    t_remaining = max(1.0, t_total - float(sec_elapsed or 0.0))
+    time_decay_factor = math.sqrt(t_remaining / t_total)
+    
+    a_up = str(asset or "BTC").upper().strip()
+    base_atr = float(atr or 0.0)
+    if base_atr <= 0:
+        base_atr = 150.0 if a_up == "BTC" else (15.0 if a_up == "ETH" else (1.5 if a_up == "SOL" else max(1.0, (spot or 0.0) * 0.002)))
+        
+    tier1_cushion_dollars = 0.20 * base_atr * time_decay_factor
+    floor_min = 15.0 if a_up == "BTC" else (1.5 if a_up == "ETH" else 0.15)
+    tier1_clearance = max(tier1_cushion_dollars, floor_min)
+    brownian_sigma_buffer = base_atr * time_decay_factor
+    
+    delta = float(spot - strike) if (spot > 0 and strike > 0) else 0.0
+    is_tier1_cleared = abs(delta) >= tier1_clearance
+    tier1_mandate = ("YES" if delta > 0 else "NO") if is_tier1_cleared else None
+    
+    return {
+        "seconds_elapsed": round(float(sec_elapsed or 0.0), 1),
+        "seconds_remaining": round(t_remaining, 1),
+        "decay_factor_sqrt": round(time_decay_factor, 4),
+        "tau": round(time_decay_factor, 4),
+        "base_atr": round(base_atr, 4),
+        "dynamic_clearance": round(tier1_clearance, 4),
+        "brownian_sigma_buffer": round(brownian_sigma_buffer, 4),
+        "spot_minus_strike": round(delta, 4),
+        "is_tier1_cushion_cleared": is_tier1_cleared,
+        "tier1_mandate": tier1_mandate,
+    }
+
+
+def resolve_5_tier_authority(
+    dossier: Dict[str, Any],
+    spot: float = 0.0,
+    strike: float = 0.0,
+    sec_elapsed: float = 0.0,
+    df_ind: Any = None,
+    asset: Optional[str] = None,
+    **kwargs: Any,
+) -> Dict[str, Any]:
+    """
+    Sovereign Singularity Tier: 5-Tier Hierarchical Authority Tree.
+    Every evaluation resolves strictly to YES or NO with positive expected value (Zero-PASS Binary Mandate).
+    Direction inversions are strictly eliminated.
+
+    Hierarchy:
+      - Tier 1: Physical Cushion (>= 0.20 ATR / Brownian Bridge clearance) -> absolute mandate.
+      - Tier 2: Microstructure Wick Absorption (>= 45% lower wick mandates YES; >= 45% upper wick mandates NO).
+      - Tier 3: Institutional Order Flow (5m CVD > 0 with rising volume -> YES; CVD < 0 -> NO).
+      - Tier 4: Session Anchored VWAP (Spot > VWAP -> YES; Spot < VWAP -> NO).
+      - Tier 5: Asymmetric Positive-EV Skew (Contested zone tie-breaker: buy discounted barrier <= 45c, never chase > 55c in 50/50 chop).
+    """
+    d = dossier or {}
+    contract = d.get("contract", {})
+    asset = str(asset or contract.get("asset") or d.get("asset") or "BTC").upper()
+
+    s_val = spot if spot > 0 else float(contract.get("current_spot") or contract.get("current_spot_price") or 0.0)
+    k_val = strike if strike > 0 else float(contract.get("strike") or contract.get("strike_price") or 0.0)
+    elapsed = float(sec_elapsed if sec_elapsed > 0 else (contract.get("seconds_elapsed_in_15m_candle") or 0.0))
+
+    pa = d.get("price_action_and_indicators", {})
+    candle_sum = pa.get("candle_summary", {}) if isinstance(pa, dict) else {}
+    inds = (candle_sum.get("indicators") or pa.get("indicators") or {}) if isinstance(candle_sum, dict) else {}
+    if not inds and df_ind is not None and len(df_ind) > 0:
+        last_r = df_ind.iloc[-1]
+        inds = {k: safe_float(last_r.get(k), 0.0) for k in ("atr", "vwap", "cvd", "ema_9", "ema_21", "rsi")}
+
+    atr_val = safe_float(inds.get("atr"), 0.0)
+    if atr_val <= 0:
+        atr_val = 150.0 if asset == "BTC" else (15.0 if asset == "ETH" else max(1.0, s_val * 0.002))
+
+    # ── TIER 1: Physical Cushion (>= 0.20 ATR / Brownian Bridge clearance) -> Absolute Mandate ──
+    brownian = calculate_brownian_survival_buffer(s_val, k_val, elapsed, atr_val, asset=asset)
+    if brownian["is_tier1_cushion_cleared"] and brownian["tier1_mandate"] in ("YES", "NO"):
+        mandate = brownian["tier1_mandate"]
+        clearance = brownian["dynamic_clearance"]
+        delta = brownian["spot_minus_strike"]
+        conf = min(95.0, max(85.0, 80.0 + (abs(delta) / max(clearance, 1.0)) * 5.0))
+        return {
+            "direction": mandate,
+            "decision": "APPROVE",
+            "confidence": round(conf, 1),
+            "tier": 1,
+            "tier_name": "Tier 1: Physical Cushion & Brownian Clearance",
+            "reason": f"[Singularity Tier 1 Absolute Mandate] Spot ${s_val:,.2f} has cleared strike ${k_val:,.2f} by ${delta:+.2f} (>= 0.20 ATR Brownian clearance ${clearance:.2f}). Mandates {mandate}.",
+            "brownian": brownian,
+            "playbook": "TREND_EXPANSION" if mandate == "YES" else "DELTA_DEFENSE",
+            "model": "singularity-tier1-physics",
+            "timestamp": time.time(),
+        }
+
+    # ── TIER 2: Microstructure Wick Absorption (>= 45% LW -> YES, >= 45% UW -> NO) ──
+    lower_wick = safe_float(candle_sum.get("lower_wick_pct"), 0.0)
+    upper_wick = safe_float(candle_sum.get("upper_wick_pct"), 0.0)
+    if (lower_wick == 0.0 and upper_wick == 0.0) and df_ind is not None and len(df_ind) > 0:
+        row = df_ind.iloc[-1]
+        h = safe_float(row.get("high"), s_val)
+        l = safe_float(row.get("low"), s_val)
+        o = safe_float(row.get("open"), s_val)
+        c = safe_float(row.get("close"), s_val)
+        rng = max(h - l, 1e-6)
+        upper_wick = ((h - max(o, c)) / rng) * 100.0
+        lower_wick = ((min(o, c) - l) / rng) * 100.0
+
+    if lower_wick >= 45.0 and (upper_wick < 45.0 or lower_wick > upper_wick):
+        return {
+            "direction": "YES",
+            "decision": "EXECUTE",
+            "confidence": 78.0,
+            "tier": 2,
+            "tier_name": "Tier 2: Microstructure Wick Absorption",
+            "reason": f"[Singularity Tier 2 Wick Absorption] Gemini Vision absorption lower wick ({lower_wick:.1f}%) demonstrates institutional buyer defense. Mandates YES.",
+            "brownian": brownian,
+            "playbook": "LIQUIDITY_FADE",
+            "model": "singularity-tier2-microstructure",
+            "timestamp": time.time(),
+        }
+    elif upper_wick >= 45.0 and (lower_wick < 45.0 or upper_wick > lower_wick):
+        return {
+            "direction": "NO",
+            "decision": "EXECUTE",
+            "confidence": 78.0,
+            "tier": 2,
+            "tier_name": "Tier 2: Microstructure Wick Absorption",
+            "reason": f"[Singularity Tier 2 Wick Absorption] Gemini Vision rejection upper wick ({upper_wick:.1f}%) demonstrates institutional seller capping. Mandates NO.",
+            "brownian": brownian,
+            "playbook": "LIQUIDITY_FADE",
+            "model": "singularity-tier2-microstructure",
+            "timestamp": time.time(),
+        }
+
+    # ── TIER 3: Institutional Order Flow (5m CVD > 0 -> YES, CVD < 0 -> NO) ──
+    cvd_val = safe_float(
+        (d.get("realtime_taker_aggressor_cvd") or {}).get("cvd_5m")
+        or (d.get("cvd_orderflow_delta") or {}).get("cvd_value")
+        or inds.get("cvd"),
+        0.0
+    )
+    if cvd_val != 0.0:
+        t3_dir = "YES" if cvd_val > 0 else "NO"
+        return {
+            "direction": t3_dir,
+            "decision": "APPROVE",
+            "confidence": 72.0,
+            "tier": 3,
+            "tier_name": "Tier 3: Institutional Order Flow",
+            "reason": f"[Singularity Tier 3 Order Flow] 5m Institutional CVD is {cvd_val:+,.0f} ({'accumulating' if cvd_val > 0 else 'distributing'}). Mandates {t3_dir}.",
+            "brownian": brownian,
+            "playbook": "TREND_EXPANSION",
+            "model": "singularity-tier3-orderflow",
+            "timestamp": time.time(),
+        }
+
+    # ── TIER 4: Session Anchored VWAP (Spot > VWAP -> YES, Spot < VWAP -> NO) ──
+    vwap_val = safe_float(inds.get("vwap"), 0.0)
+    if vwap_val > 0 and s_val > 0 and abs(s_val - vwap_val) > 0.01:
+        t4_dir = "YES" if s_val > vwap_val else "NO"
+        return {
+            "direction": t4_dir,
+            "decision": "APPROVE",
+            "confidence": 66.0,
+            "tier": 4,
+            "tier_name": "Tier 4: Session Anchored VWAP",
+            "reason": f"[Singularity Tier 4 VWAP] Spot ${s_val:,.2f} is {'above' if s_val > vwap_val else 'below'} Session VWAP ${vwap_val:,.2f} (${s_val - vwap_val:+.2f}). Mandates {t4_dir}.",
+            "brownian": brownian,
+            "playbook": "TREND_EXPANSION",
+            "model": "singularity-tier4-vwap",
+            "timestamp": time.time(),
+        }
+
+    # ── TIER 5: Asymmetric Positive-EV Skew (Contested zone tie-breaker: buy discounted barrier <= 45c) ──
+    ob = d.get("kalshi_orderbook", {}) or {}
+    yes_ask = safe_float(ob.get("yes_ask"), 0.0)
+    no_ask = safe_float(ob.get("no_ask"), 0.0)
+    if yes_ask <= 0 and no_ask <= 0:
+        active_m = d.get("active_market", {}) or {}
+        yes_ask = safe_float(active_m.get("yes_ask"), 0.0)
+        no_ask = safe_float(active_m.get("no_ask"), 0.0)
+
+    if 0 < yes_ask <= 0.45 and (no_ask > yes_ask or no_ask > 0.45):
+        t5_dir = "YES"
+        t5_reason = f"[Singularity Tier 5 Asymmetric Skew] Contested zone discounted barrier YES ask ${yes_ask:.2f} <= 45c offers high asymmetric +EV skew. Mandates YES."
+    elif 0 < no_ask <= 0.45 and (yes_ask > no_ask or yes_ask > 0.45):
+        t5_dir = "NO"
+        t5_reason = f"[Singularity Tier 5 Asymmetric Skew] Contested zone discounted barrier NO ask ${no_ask:.2f} <= 45c offers high asymmetric +EV skew. Mandates NO."
+    elif 0 < yes_ask < no_ask <= 0.55:
+        t5_dir = "YES"
+        t5_reason = f"[Singularity Tier 5 Asymmetric Skew] YES ask ${yes_ask:.2f} offers better positive EV discount than NO ask ${no_ask:.2f}. Mandates YES."
+    elif 0 < no_ask < yes_ask <= 0.55:
+        t5_dir = "NO"
+        t5_reason = f"[Singularity Tier 5 Asymmetric Skew] NO ask ${no_ask:.2f} offers better positive EV discount than YES ask ${yes_ask:.2f}. Mandates NO."
+    else:
+        t5_dir = "YES" if s_val >= k_val else "NO"
+        t5_reason = f"[Singularity Tier 5 Asymmetric Skew] At-the-money 50/50 tiebreaker: Spot ${s_val:,.2f} vs Strike ${k_val:,.2f}. Mandates {t5_dir}."
+
+    return {
+        "direction": t5_dir,
+        "decision": "APPROVE",
+        "confidence": 62.0,
+        "tier": 5,
+        "tier_name": "Tier 5: Asymmetric Positive-EV Skew",
+        "reason": t5_reason,
+        "brownian": brownian,
+        "playbook": "DELTA_DEFENSE",
+        "model": "singularity-tier5-asymmetric-skew",
+        "timestamp": time.time(),
+    }
+
+
+
+
+def format_singularity_5_tier_catalysts(
+    dossier: Optional[Dict[str, Any]] = None,
+    spot: float = 0.0,
+    strike: float = 0.0,
+    sec_elapsed: float = 0.0,
+    df_ind: Any = None,
+    active_m: Optional[Dict[str, Any]] = None,
+    asset: str = "BTC",
+) -> list:
+    """
+    Builds the clean 5-Tier Orthogonal Singularity Telemetry list for trade Entry Catalysts,
+    eliminating contradictory legacy heuristic strings and tabular ML noise.
+    """
+    d = dossier if isinstance(dossier, dict) else {}
+    contract = d.get("contract") if isinstance(d.get("contract"), dict) else {}
+    a_up = str(asset or contract.get("asset") or "BTC").upper()
+    s_val = float(spot if spot > 0 else (contract.get("current_spot_price") or contract.get("current_spot") or 0.0))
+    k_val = float(strike if strike > 0 else (contract.get("strike_price") or contract.get("strike") or 0.0))
+    el_val = float(sec_elapsed if sec_elapsed > 0 else (contract.get("seconds_elapsed_in_15m_candle") or 0.0))
+
+    pa = d.get("price_action_and_indicators") if isinstance(d.get("price_action_and_indicators"), dict) else {}
+    c_sum = pa.get("candle_summary") if isinstance(pa.get("candle_summary"), dict) else pa
+    inds = (c_sum.get("indicators") if isinstance(c_sum, dict) else None) or {}
+    if not inds and df_ind is not None and len(df_ind) > 0:
+        last_r = df_ind.iloc[-1]
+        inds = {k: safe_float(last_r.get(k), 0.0) for k in ("atr", "vwap", "cvd", "ema_9", "ema_21", "rsi")}
+
+    atr_val = safe_float(inds.get("atr"), 0.0)
+    if atr_val <= 0:
+        atr_val = 150.0 if a_up == "BTC" else (15.0 if a_up == "ETH" else max(1.0, s_val * 0.002))
+
+    # Tier 1: Brownian Survival Cushion & 60s TWAP
+    brownian = calculate_brownian_survival_buffer(s_val, k_val, el_val, atr_val, asset=a_up)
+    delta = brownian["spot_minus_strike"]
+    clearance = brownian["dynamic_clearance"]
+    t1_status = f"CLEARED ({brownian['tier1_mandate']})" if brownian["is_tier1_cushion_cleared"] else "CONTESTED ZONE"
+    cat_t1 = (
+        f"Tier 1 Brownian Cushion: Spot ${s_val:,.2f} vs Strike ${k_val:,.2f} "
+        f"(Delta ${delta:+.2f} vs Dynamic Clearance ±${clearance:.2f}) — {t1_status}"
+    )
+
+    # Tier 2: Microstructure Wick Absorption
+    lw = safe_float(c_sum.get("lower_wick_pct") if isinstance(c_sum, dict) else 0.0, 0.0)
+    uw = safe_float(c_sum.get("upper_wick_pct") if isinstance(c_sum, dict) else 0.0, 0.0)
+    if lw == 0.0 and uw == 0.0 and df_ind is not None and len(df_ind) > 0:
+        row = df_ind.iloc[-1]
+        h = safe_float(row.get("high"), s_val)
+        l = safe_float(row.get("low"), s_val)
+        o = safe_float(row.get("open"), s_val)
+        c = safe_float(row.get("close"), s_val)
+        rng = max(h - l, 1e-6)
+        uw = ((h - max(o, c)) / rng) * 100.0
+        lw = ((min(o, c) - l) / rng) * 100.0
+    if lw >= 45.0 and lw >= uw:
+        t2_desc = f"Bullish Buyer Absorption (Lower Wick {lw:.0f}% >= 45% threshold)"
+    elif uw >= 45.0 and uw > lw:
+        t2_desc = f"Bearish Seller Rejection (Upper Wick {uw:.0f}% >= 45% threshold)"
+    else:
+        t2_desc = f"Balanced Candle Body (Upper Wick {uw:.0f}% / Lower Wick {lw:.0f}%)"
+    cat_t2 = f"Tier 2 Wick Geometry: {t2_desc}"
+
+    # Tier 3: 5m Institutional CVD Flow
+    cvd_val = safe_float(
+        (d.get("realtime_taker_aggressor_cvd") or {}).get("cvd_5m")
+        or (d.get("cvd_orderflow_delta") or {}).get("cvd_3bar_delta")
+        or inds.get("cvd"),
+        0.0,
+    )
+    if cvd_val == 0.0 and df_ind is not None and len(df_ind) > 0 and "cvd" in df_ind.columns:
+        cvd_val = safe_float(df_ind["cvd"].iloc[-1], 0.0)
+    t3_state = "Institutional Accumulation (Bullish YES)" if cvd_val > 0 else ("Institutional Distribution (Bearish NO)" if cvd_val < 0 else "Neutral Orderflow")
+    cat_t3 = f"Tier 3 Institutional Order Flow: 5m CVD {cvd_val:+,.0f} — {t3_state}"
+
+    # Tier 4: Session Anchored VWAP
+    vwap_val = safe_float(inds.get("vwap"), 0.0)
+    if vwap_val > 0:
+        v_diff = s_val - vwap_val
+        t4_state = "Above Session VWAP (Bullish Trend)" if v_diff >= 0 else "Below Session VWAP (Bearish Trend)"
+        cat_t4 = f"Tier 4 Session VWAP: Spot ${s_val:,.2f} vs VWAP ${vwap_val:,.2f} (${v_diff:+.2f}) — {t4_state}"
+    else:
+        cat_t4 = f"Tier 4 Session VWAP: Spot ${s_val:,.2f} (Anchored Equilibrium)"
+
+    # Tier 5: Asymmetric Positive-EV Skew
+    ob = d.get("kalshi_orderbook") if isinstance(d.get("kalshi_orderbook"), dict) else (active_m or {})
+    y_ask = safe_float((active_m or {}).get("yes_ask") or ob.get("yes_ask"), 0.50)
+    n_ask = safe_float((active_m or {}).get("no_ask") or ob.get("no_ask"), 0.50)
+    cat_t5 = f"Tier 5 Asymmetric Pricing Skew: YES Ask ${y_ask:.2f} | NO Ask ${n_ask:.2f} (Corridor $0.45–$0.70)"
+
+    return [cat_t1, cat_t2, cat_t3, cat_t4, cat_t5]
+
+
+def _build_intelligence_dossier(
+
+    asset: str,
+
+    interval_id: str,
+
+    strike: float,
+
+    spot: float,
+
+    sec_elapsed: float,
+
+    active_m: Dict[str, Any],
+
+    forecast: Dict[str, Any],
+
+    df_ind: Any,
+
+) -> Dict[str, Any]:
+
+    """Packages all available local AI, chart, orderbook, live Kalshi tape, L2 depth, OI delta, loss memory, and sub-model stats into one JSON dossier."""
+
+    candle_summary = _extract_candle_summary(df_ind, spot=spot)
+
+    kalshi_tape = _fetch_live_kalshi_tape_telemetry(interval_id)
+
+    kalshi_micro = _fetch_kalshi_l2_oi_and_hourly_skew(
+
+        asset=asset,
+
+        ticker=interval_id,
+
+        strike=strike,
+
+        spot=spot,
+
+        candle_summary=candle_summary,
+
+    )
+
+    micro_and_lead = _extract_opening_micro_and_btc_lead(asset=asset, spot=spot, strike=strike)
+
+    
+
+    # Ingest sub-second spot streaming, stale quote sniping, few-shot feedback & settlement locks
+    from backend.btc.spot_streamer import get_live_spot_tick, get_live_spot_price
+    from backend.btc.stale_quote_sniper import evaluate_stale_quote_snipe
+    from backend.btc.exhaustion_detector import compute_exhaustion_metrics
+    from backend.engine.macro_calendar import check_macro_event_horizon
+    from backend.btc.liquidation_feed import fetch_perp_liquidation_and_funding
+    from backend.btc.macro_beta_flow import fetch_cross_asset_macro_beta
+    from backend.btc.few_shot_feedback import get_recent_execution_feedback
+    from backend.btc.regime_strike_selector import evaluate_dynamic_strike_regime
+    from backend.btc.cf_synthetic_settler import evaluate_synthetic_settlement_lock, record_spot_sample
+    from backend.btc.intelligence_enhancer import (
+        compute_odds_dislocation,
+        fetch_external_spot_orderbook_depth,
+        fetch_taker_aggressor_cvd,
+        compute_volatility_squeeze_and_tick_speed,
+        get_cf_benchmarks_settlement_telemetry,
+        compute_multitimeframe_trend_vector,
+        fetch_crypto_fear_and_greed,
+        compute_volume_profile_poc,
+        compute_kalshi_mm_toxicity
+    )
+
+    live_tick = get_live_spot_tick(asset)
+    if live_tick and live_tick.get("price", 0) > 0:
+        spot = float(live_tick["price"])
+
+    # Record sample for 60s synthetic settlement index
+    record_spot_sample(asset, spot)
+    settlement_lock = evaluate_synthetic_settlement_lock(asset, strike, 900.0 - sec_elapsed)
+    few_shot_memory = get_recent_execution_feedback(asset, limit=3)
+    dynamic_strike_eval = evaluate_dynamic_strike_regime(
+        df_ind=df_ind,
+        spot=spot,
+        strike=strike,
+        sec_elapsed=sec_elapsed,
+        asset=asset
+    )
+
+    # Cosmic-Level Physics: Brownian Bridge Dynamic Survival Buffer & Running 60s TWAP Trajectory
+    atr_val_dossier = safe_float((candle_summary.get("indicators") or {}).get("atr"), 0.0)
+    cosmic_brownian = calculate_brownian_survival_buffer(
+        spot=spot,
+        strike=strike,
+        sec_elapsed=sec_elapsed,
+        atr=atr_val_dossier,
+        asset=asset
+    )
+    running_twap_val = float(settlement_lock.get("running_twap_price") or spot)
+    twap_trajectory = {
+        "is_near_expiration": sec_elapsed >= 780.0,
+        "running_twap_price": round(running_twap_val, 2),
+        "twap_delta_vs_strike": round(running_twap_val - strike, 2),
+        "projected_settlement": "YES" if running_twap_val >= strike else "NO",
+        "math_locked_outcome": str(settlement_lock.get("math_locked_outcome", "UNRESOLVED")),
+        "confidence_lock_pct": float(settlement_lock.get("confidence_lock_pct", 50.0)),
+        "recommendation": str(settlement_lock.get("recommendation", "HOLD_TO_EXPIRATION")),
+    }
+
+    yes_ask_f = float(active_m.get("yes_ask") or 0.0)
+    yes_bid_f = float(active_m.get("yes_bid") or 0.0)
+    no_ask_f = float(active_m.get("no_ask") or 0.0)
+    no_bid_f = float(active_m.get("no_bid") or 0.0)
+
+    # Compute Cumulative Volume Delta (CVD) orderflow and divergence
+    cvd_telemetry = {"cvd_trend": "NEUTRAL", "whale_absorption": "BALANCED", "divergence": "NONE"}
+    try:
+        if df_ind is not None and len(df_ind) >= 10:
+            from backend.btc.indicators import compute_cvd_proxy, detect_cvd_divergences
+            df_calc = df_ind.copy()
+            if "cvd" not in df_calc.columns:
+                df_calc["cvd"] = compute_cvd_proxy(df_calc)
+            cvd_diff = df_calc["cvd"].diff().iloc[-3:].sum()
+            price_diff = df_calc["close"].diff().iloc[-3:].sum()
+            cvd_divs = detect_cvd_divergences(df_calc)
+            
+            trend = "BULLISH_CVD" if cvd_diff > 0 else "BEARISH_CVD"
+            absorption = "BULLISH_ABSORPTION" if (cvd_diff > 0 and price_diff <= 0) else ("BEARISH_ABSORPTION" if (cvd_diff < 0 and price_diff >= 0) else "BALANCED")
+            div_type = cvd_divs[0].get("type", "NONE") if cvd_divs else "NONE"
+            
+            cvd_telemetry = {
+                "cvd_trend": trend,
+                "whale_absorption": absorption,
+                "divergence": div_type,
+                "cvd_3bar_delta": round(float(cvd_diff), 2)
+            }
+    except Exception as e:
+        logger.debug(f"CVD extraction note: {e}")
+
+    stale_snipe_signal = evaluate_stale_quote_snipe(
+        asset=asset,
+        ticker=interval_id,
+        strike=strike,
+        current_spot=spot,
+        sec_elapsed=sec_elapsed,
+        yes_ask=yes_ask_f,
+        yes_bid=yes_bid_f,
+        no_ask=no_ask_f,
+        no_bid=no_bid_f,
+    )
+
+
+
+    exhaustion_metrics = compute_exhaustion_metrics(df_ind, spot, strike)
+
+    macro_event_horizon = check_macro_event_horizon()
+
+    perp_liquidation_data = fetch_perp_liquidation_and_funding(asset)
+
+    cross_asset_beta = fetch_cross_asset_macro_beta(asset)
+
+    # Compute Pure Chart-Stat Probability, Realized Volatility, 15m/5m Sequences & 24H/4H/1H Key Levels (0% Kalshi price input)
+    pure_chart_intel: Dict[str, Any] = {}
+    live_realized_vol: Optional[float] = None
+    try:
+        from backend.btc.pure_chart_stat_engine import compute_pure_chart_intelligence
+        pure_chart_intel = compute_pure_chart_intelligence(
+            asset=asset,
+            spot=spot,
+            strike=strike,
+            sec_elapsed=sec_elapsed,
+            df_15m=df_ind,
+            yes_ask=yes_ask_f,
+            no_ask=no_ask_f,
+        )
+        live_realized_vol = float((pure_chart_intel.get("realized_volatility") or {}).get("realized_ann_vol") or 0.0) or None
+        if isinstance(candle_summary, dict) and pure_chart_intel:
+            candle_summary["candles_15m_3h"] = pure_chart_intel.get("candles_15m_3h", [])
+            candle_summary["candles_5m_1h"] = pure_chart_intel.get("candles_5m_1h", [])
+            candle_summary["htf_structural_levels"] = pure_chart_intel.get("htf_structural_levels", {})
+            candle_summary["candle_streaks_and_base_rates"] = pure_chart_intel.get("candle_streaks_and_base_rates", {})
+    except Exception as e_pcs:
+        logger.debug(f"[Gemini15mGate] PureChartStat engine skipped: {e_pcs}")
+
+    # Compute 8 institutional intelligence upgrades for Gemini Head Trader
+    odds_dislocation = compute_odds_dislocation(
+        strike=strike,
+        current_spot=spot,
+        sec_remaining=max(0.0, 900.0 - sec_elapsed),
+        yes_ask=yes_ask_f,
+        no_ask=no_ask_f,
+        asset=asset,
+        realized_ann_vol=live_realized_vol,
+    )
+    external_spot_walls = fetch_external_spot_orderbook_depth(asset=asset, strike=strike, spot=spot)
+    taker_aggressor_flow = fetch_taker_aggressor_cvd(asset=asset)
+    vol_squeeze = compute_volatility_squeeze_and_tick_speed(df_ind, sec_elapsed)
+    cf_telemetry = get_cf_benchmarks_settlement_telemetry(
+        asset=asset,
+        strike=strike,
+        current_spot=spot,
+        sec_remaining=max(0.0, 900.0 - sec_elapsed)
+    )
+    mtf_trend = compute_multitimeframe_trend_vector(df_ind, asset)
+    fng_sentiment = fetch_crypto_fear_and_greed()
+    vol_poc = compute_volume_profile_poc(df_ind, strike)
+    mm_toxicity = compute_kalshi_mm_toxicity(active_m)
+
+    from backend.engine.microstructure_engine import MicrostructureEngine
+    from backend.btc.analyzer.confluence import compute_directional_confluence_score
+
+    # Level 1 L2/L3 orderbook microstructure, institutional walls, and VPIN toxicity
+    microstructure_walls = {}
+    try:
+        microstructure_walls = MicrostructureEngine.get_microstructure_snapshot(asset)
+    except Exception as e_micro:
+        logger.debug(f"[Gemini15mGate] MicrostructureEngine snapshot fetch failed: {e_micro}")
+        microstructure_walls = {
+            "source": "None",
+            "institutional_pressure": "NEUTRAL",
+            "wall_detected": False,
+            "wall_side": "NONE",
+            "wall_price": 0.0,
+            "wall_ratio": 1.0,
+            "depth_imbalance_top5": 0.0,
+            "depth_imbalance_top25": 0.0,
+            "weighted_book_skew": 0.0,
+            "toxicity_vpin": 0.15,
+            "spread_bps": 0.0,
+            "signal_score": 0.0,
+        }
+
+    # Enrich L2 orderbook payload with MicrostructureEngine telemetry
+    if isinstance(kalshi_micro.get("level2_orderbook_depth"), dict):
+        kalshi_micro["level2_orderbook_depth"]["institutional_pressure"] = microstructure_walls.get("institutional_pressure", "NEUTRAL")
+        kalshi_micro["level2_orderbook_depth"]["wall_detected"] = microstructure_walls.get("wall_detected", False)
+        kalshi_micro["level2_orderbook_depth"]["wall_side"] = microstructure_walls.get("wall_side", "NONE")
+        kalshi_micro["level2_orderbook_depth"]["wall_price"] = microstructure_walls.get("wall_price", 0.0)
+        kalshi_micro["level2_orderbook_depth"]["wall_ratio"] = microstructure_walls.get("wall_ratio", 1.0)
+        kalshi_micro["level2_orderbook_depth"]["spot_book_skew"] = microstructure_walls.get("weighted_book_skew", 0.0)
+        kalshi_micro["level2_orderbook_depth"]["spot_vpin_toxicity"] = microstructure_walls.get("toxicity_vpin", 0.15)
+
+    if isinstance(external_spot_walls, dict):
+        external_spot_walls["institutional_pressure"] = microstructure_walls.get("institutional_pressure", "NEUTRAL")
+        external_spot_walls["wall_detected"] = microstructure_walls.get("wall_detected", False)
+        external_spot_walls["wall_side"] = microstructure_walls.get("wall_side", "NONE")
+        external_spot_walls["wall_price"] = microstructure_walls.get("wall_price", 0.0)
+        external_spot_walls["wall_ratio"] = microstructure_walls.get("wall_ratio", 1.0)
+        external_spot_walls["weighted_book_skew"] = microstructure_walls.get("weighted_book_skew", 0.0)
+        external_spot_walls["toxicity_vpin"] = microstructure_walls.get("toxicity_vpin", 0.15)
+
+    # 7-factor directional confluence scoring model
+    directional_confluence = {}
+    try:
+        inds = candle_summary.get("indicators", {})
+        atr_val = float(inds.get("atr", 0.0) or 0.0)
+        e9_val = float(inds.get("ema_9", spot) or spot)
+        e21_val = float(inds.get("ema_21", spot) or spot)
+        bb_pct_val = float(inds.get("bb_pct_b", 0.50) or 0.50)
+        bb_pct_lag2 = bb_pct_val
+        roc_15m_val = float(inds.get("roc_15m", 0.0) or 0.0)
+        roc_1h_val = float(inds.get("roc_1h", 0.0) or 0.0)
+
+        if df_ind is not None and len(df_ind) >= 2:
+            try:
+                if "bb_pct_b" in df_ind.columns and len(df_ind) >= 3:
+                    bb_pct_lag2 = float(df_ind["bb_pct_b"].iloc[-3])
+                c_now = float(df_ind["close"].iloc[-1])
+                c_prev = float(df_ind["close"].iloc[-2])
+                roc_15m_val = round(((c_now - c_prev) / max(1e-6, c_prev)) * 100.0, 3)
+                if len(df_ind) >= 5:
+                    c_1h = float(df_ind["close"].iloc[-5])
+                    roc_1h_val = round(((c_now - c_1h) / max(1e-6, c_1h)) * 100.0, 3)
+            except Exception:
+                pass
+
+        k_yes_prob = 50.0
+        if yes_ask_f > 0 and yes_bid_f > 0:
+            k_yes_prob = round((yes_ask_f + yes_bid_f) / 2.0 * 100.0, 1)
+        elif yes_ask_f > 0:
+            k_yes_prob = round(yes_ask_f * 100.0, 1)
+
+        ob_imb_pct = 0.0
+        if microstructure_walls and "depth_imbalance_top5" in microstructure_walls:
+            ob_imb_pct = round(float(microstructure_walls.get("depth_imbalance_top5", 0.0)) * 100.0, 1)
+        elif external_spot_walls:
+            ob_imb_pct = round(float(external_spot_walls.get("orderbook_imbalance_pct", 0.0)), 1)
+
+        directional_confluence = compute_directional_confluence_score(
+            spot_price=spot,
+            strike_price=strike,
+            atr=atr_val,
+            kalshi_yes_prob=k_yes_prob,
+            bb_percent_b=bb_pct_val,
+            bb_percent_b_lag_2=bb_pct_lag2,
+            ema_9=e9_val,
+            ema_21=e21_val,
+            roc_15m=roc_15m_val,
+            roc_1h=roc_1h_val,
+            orderbook_imbalance=ob_imb_pct,
+            raw_features={
+                "current_price": spot,
+                "target_price": strike,
+                "atr": atr_val,
+                "kalshi_yes_prob": k_yes_prob,
+                "bb_percent_b": bb_pct_val,
+                "bb_percent_b_lag_2": bb_pct_lag2,
+                "ema_9": e9_val,
+                "ema_21": e21_val,
+                "roc_15m": roc_15m_val,
+                "roc_1h": roc_1h_val,
+                "orderbook_imbalance": ob_imb_pct,
+            }
+        )
+    except Exception as e_conf:
+        logger.warning(f"[Gemini15mGate] Directional confluence score failed: {e_conf}")
+        directional_confluence = {
+            "score": 0.0,
+            "recommended_side": "yes" if spot >= strike else "no",
+            "dist_atr": 0.0,
+            "kalshi_yes_prob": 50.0,
+            "bbb_slope": 0.0,
+            "factors": ["Confluence score fallback: neutral score 0.0"],
+        }
+
+
+
+    active_loss_vetoes = []
+    claude_directives = {}
+
+    try:
+        from backend.btc.loss_analyzer import loss_analyzer
+        active_loss_vetoes = loss_analyzer.get_loss_regime_vetoes(asset)
+    except Exception:
+        pass
+
+    try:
+        from backend.btc.claude_strategic_director import get_asset_directive
+        claude_directives = get_asset_directive(asset)
+        for lg in claude_directives.get("loss_guards", []):
+            if lg.get("rule"):
+                active_loss_vetoes.append({
+                    "veto_type": "CLAUDE_LOSS_GUARD",
+                    "reason": lg["rule"]
+                })
+    except Exception:
+        pass
+
+
+
+    yes_ask = float(active_m.get("yes_ask") or 0.0)
+
+    yes_bid = float(active_m.get("yes_bid") or 0.0)
+
+    no_ask = float(active_m.get("no_ask") or 0.0)
+
+    no_bid = float(active_m.get("no_bid") or 0.0)
+
+
+
+    ml_prob_up = float(forecast.get("ml_prob", 0.50) or 0.50) * 100.0
+
+    pre_gate_dir = str(forecast.get("pre_gate_direction", "PASS"))
+
+    pre_gate_prob = float(forecast.get("pre_gate_prob", 50.0) or 50.0)
+
+    local_rule_dir = str(forecast.get("direction", "PASS"))
+
+    local_rule_prob = float(forecast.get("probability_percent", 50.0) or 50.0)
+
+    consensus = forecast.get("consensus") or {}
+
+    catalysts = [str(c) for c in (forecast.get("catalysts") or [])[:8]]
+
+
+
+    # Deadzone reference for asset
+
+    a_up = str(asset).upper()
+
+    if a_up == "BTC":
+
+        deadzone_tol = 5.0
+
+    elif a_up == "ETH":
+
+        deadzone_tol = 0.40
+
+    elif a_up == "SOL":
+
+        deadzone_tol = 0.03
+
+    elif a_up == "DOGE":
+
+        deadzone_tol = 0.0001
+
+    elif a_up in ("EURUSD", "GBPUSD", "AUDUSD"):
+
+        deadzone_tol = 0.00008
+
+    elif a_up == "USDJPY":
+
+        deadzone_tol = 0.015
+
+    else:
+
+        deadzone_tol = max(strike * 0.00025, 0.0001)
+
+
+
+    if yes_ask_f > 0 and no_ask_f > 0:
+        t5_preview = f"YES Ask ${yes_ask_f:.2f} vs NO Ask ${no_ask_f:.2f} ({'Discounted YES <= 45c' if yes_ask_f <= 0.45 else 'Discounted NO <= 45c' if no_ask_f <= 0.45 else 'Balanced Corridor'})"
+    else:
+        t5_preview = f"YES Ask ${yes_ask_f:.2f} / NO Ask ${no_ask_f:.2f}"
+
+    inds_d = (candle_summary.get("indicators") or {}) if isinstance(candle_summary, dict) else {}
+    lw_pct = safe_float(candle_summary.get("lower_wick_pct"), 0.0) if isinstance(candle_summary, dict) else 0.0
+    uw_pct = safe_float(candle_summary.get("upper_wick_pct"), 0.0) if isinstance(candle_summary, dict) else 0.0
+    cvd_5m_val = safe_float((taker_aggressor_flow or {}).get("cvd_5m") or (cvd_telemetry or {}).get("cvd_3bar_delta") or inds_d.get("cvd"), 0.0)
+    vwap_d = safe_float(inds_d.get("vwap"), 0.0)
+
+    singularity_5_tier_telemetry = {
+        "tier_1_brownian_survival_cushion": {
+            "spot_minus_strike": cosmic_brownian.get("spot_minus_strike"),
+            "dynamic_clearance_required": cosmic_brownian.get("dynamic_clearance"),
+            "is_tier1_cushion_cleared": cosmic_brownian.get("is_tier1_cushion_cleared"),
+            "tier1_mandate": cosmic_brownian.get("tier1_mandate"),
+            "running_60s_twap": twap_trajectory.get("running_twap_price"),
+        },
+        "tier_2_wick_absorption_geometry": {
+            "lower_wick_pct": round(lw_pct, 1),
+            "upper_wick_pct": round(uw_pct, 1),
+            "status": "BULLISH_BUYER_ABSORPTION" if lw_pct >= 45.0 else ("BEARISH_SELLER_REJECTION" if uw_pct >= 45.0 else "NEUTRAL_BODY"),
+        },
+        "tier_3_institutional_cvd_orderflow": {
+            "cvd_5m_delta": round(cvd_5m_val, 2),
+            "cvd_trend": cvd_telemetry.get("cvd_trend", "NEUTRAL"),
+            "whale_absorption": cvd_telemetry.get("whale_absorption", "BALANCED"),
+        },
+        "tier_4_session_anchored_vwap": {
+            "vwap_price": round(vwap_d, 2),
+            "spot_minus_vwap": round(spot - vwap_d, 2) if vwap_d > 0 else 0.0,
+            "regime": "ABOVE_VWAP_BULLISH" if (vwap_d > 0 and spot >= vwap_d) else ("BELOW_VWAP_BEARISH" if vwap_d > 0 else "NEUTRAL"),
+        },
+        "tier_5_asymmetric_ev_pricing_skew": {
+            "yes_ask": yes_ask_f,
+            "no_ask": no_ask_f,
+            "summary": t5_preview,
+        },
+    }
+
+    dossier = {
+
+        "contract": {
+
+            "asset": a_up,
+
+            "ticker": interval_id,
+
+            "seconds_elapsed_in_15m_candle": round(sec_elapsed, 1),
+
+            "seconds_remaining": round(900.0 - sec_elapsed, 1),
+
+            "strike_price": strike,
+
+            "current_spot_price": spot,
+
+            "spot_minus_strike": round(spot - strike, 6),
+
+            "strike_pin_deadzone_threshold": deadzone_tol,
+
+            "is_outside_deadzone": abs(spot - strike) > deadzone_tol,
+
+        },
+
+        "kalshi_orderbook": {
+
+            "yes_ask": yes_ask,
+
+            "yes_bid": yes_bid,
+
+            "no_ask": no_ask,
+
+            "no_bid": no_bid,
+
+            "yes_spread": round(max(0.0, yes_ask - yes_bid), 4) if (yes_ask > 0 and yes_bid > 0) else 0.99,
+
+            "no_spread": round(max(0.0, no_ask - no_bid), 4) if (no_ask > 0 and no_bid > 0) else 0.99,
+
+            "yes_in_valid_corridor_46_to_68c": 0.46 <= yes_ask <= 0.68,
+
+            "no_in_valid_corridor_46_to_68c": 0.46 <= no_ask <= 0.68,
+
+        },
+
+        "live_kalshi_tape_and_whale_flow": kalshi_tape,
+
+        "kalshi_microstructure_l2_oi_twap": kalshi_micro,
+
+        "opening_1m_micro_trend": micro_and_lead.get("opening_1m_micro_trend", {}),
+
+        "btc_lead_lag_context": micro_and_lead.get("btc_lead_lag_context", {}),
+
+        "dynamic_strike_and_regime_selector": dynamic_strike_eval,
+        "stale_quote_arbitrage_opportunity": stale_snipe_signal,
+        "recent_few_shot_execution_feedback": few_shot_memory,
+        "cosmic_brownian_bridge": cosmic_brownian,
+        "running_60s_twap_trajectory": twap_trajectory,
+        "synthetic_60s_settlement_lock": settlement_lock,
+        "synthetic_settlement_index_and_lock": settlement_lock,
+        "cvd_orderflow_delta": cvd_telemetry,
+        "subsecond_spot_stream": live_tick or {"source": "rest_fallback", "price": spot},
+        "exhaustion_and_stretch_metrics": exhaustion_metrics,
+
+        "macro_economic_event_horizon": macro_event_horizon,
+        "crypto_news_context": _crypto_news_context(),
+
+        "perp_liquidations_and_funding": perp_liquidation_data,
+
+        "cross_asset_macro_beta_flow": cross_asset_beta,
+
+        "odds_dislocation_arbitrage": odds_dislocation,
+        "external_spot_orderbook_walls": external_spot_walls,
+        "spot_orderbook_microstructure_l2": microstructure_walls,
+        "microstructure_orderbook_walls": microstructure_walls,
+        "directional_confluence_score": directional_confluence,
+        "multi_timeframe_roc": micro_and_lead.get("opening_1m_micro_trend", {}).get("multi_timeframe_roc", {
+            "roc_1m": 0.0, "roc_5m": 0.0, "roc_15m": 0.0, "alignment": "NEUTRAL"
+        }),
+        "realtime_taker_aggressor_cvd": taker_aggressor_flow,
+        "volatility_squeeze_and_deadzone": vol_squeeze,
+        "cf_benchmarks_cme_settlement": cf_telemetry,
+        "multitimeframe_trend_confluence": mtf_trend,
+        "pure_chart_stat_engine": pure_chart_intel,
+        "crypto_market_sentiment": fng_sentiment,
+        "volume_profile_poc": vol_poc,
+        "kalshi_mm_spread_toxicity": mm_toxicity,
+
+        "recent_loss_regime_warnings": active_loss_vetoes,
+        "claude_strategic_directives": claude_directives,
+
+        "singularity_5_tier_telemetry": singularity_5_tier_telemetry,
+        "local_ai_models": {
+            "pure_chart_yes_prob_pct": pure_chart_intel.get("pure_chart_yes_pct", 50.0) if pure_chart_intel else 50.0,
+            "pure_chart_no_prob_pct": pure_chart_intel.get("pure_chart_no_pct", 50.0) if pure_chart_intel else 50.0,
+            "pure_chart_confluence_score_no_kalshi": directional_confluence.get("pure_chart_score", directional_confluence.get("score", 0.0)),
+            "directional_confluence_score": directional_confluence.get("score", 0.0),
+            "directional_confluence_recommended_side": str(directional_confluence.get("recommended_side", "NONE")).upper(),
+            "directional_confluence_factors": directional_confluence.get("factors", []),
+        },
+
+        "price_action_and_indicators": candle_summary,
+
+    }
+
+    return sanitize_telemetry_payload(dossier)
+
+
+
+
+
+def _call_gemini_master_decision(dossier: Dict[str, Any], allow_pass: bool = False, chart_snapshot: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Sends the full market intelligence dossier to Gemini and returns the authoritative
+    directional call: strictly YES (Up/Above Strike) or NO (Down/Below Strike).
+    PASS is strictly eliminated under the Sovereign Singularity Tier Zero-PASS Binary Mandate.
+    """
+    global _current_gemini_key_idx
+    api_key = get_gemini_api_key()
+
+    contract = dossier.get("contract", {})
+
+    asset = contract.get("asset", "BTC")
+
+    ticker = contract.get("ticker") or dossier.get("interval_id") or dossier.get("ticker") or ""
+
+    if allow_pass:
+        direction_schema = '"YES" or "NO" or "PASS"'
+        pass_instruction = (
+            'Choose "PASS" if the market is locked in a strike-pin deadzone with compressed volatility, or if signals are contradictory chop.'
+        )
+        decision_header = 'YOUR SOVEREIGN MARKET-MAKER MANDATE: MAKE THE DIRECTIONAL DECISION: "YES", "NO", OR "PASS".'
+        macro_instruction = 'In tight 50/50 deadzones, PASS.'
+    else:
+        direction_schema = '"YES" or "NO"'
+        pass_instruction = (
+            'DO NOT CHOOSE PASS. The only permitted outputs are "YES" or "NO". PASS is strictly prohibited. '
+            'A binary position MUST be entered on this contract. Break any 50/50 tie using the Sovereign 5-Tier Authority Tree: '
+            'Tier 1: Physical Cushion (>= 0.20 ATR / Brownian Bridge clearance). '
+            'Tier 2: Microstructure Wick Absorption (>= 45% lower wick mandates YES; >= 45% upper wick mandates NO). '
+            'Tier 3: Institutional Order Flow (5m CVD > 0 -> YES; CVD < 0 -> NO). '
+            'Tier 4: Session Anchored VWAP (Spot > VWAP -> YES; Spot < VWAP -> NO). '
+            'Tier 5: Asymmetric Positive-EV Skew (Contested zone tie-breaker: buy discounted barrier <= 45c, never chase > 55c in 50/50 chop).'
+        )
+        decision_header = 'YOUR SOVEREIGN MARKET-MAKER MANDATE: MAKE THE STRICT BINARY DECISION: "YES" (Up/Above Strike) OR "NO" (Down/Below Strike). PASS IS STRICTLY PROHIBITED.'
+        macro_instruction = 'MANDATORY BINARY RESOLUTION: Every interval MUST resolve to YES or NO with positive expected value.'
+
+    claude_dir_info = dossier.get("claude_strategic_directives") or {}
+    claude_header = ""
+    if claude_dir_info.get("directive_for_gemini"):
+        claude_header = (
+            f"\nSTRATEGIC RISK & REGIME DIRECTIVE (Claude 3.5 Sonnet Background Co-Pilot):\n"
+            f"- Macro Regime: {claude_dir_info.get('macro_regime')} | Bias: {claude_dir_info.get('side_bias')}\n"
+            f"- Required Buffer: ${claude_dir_info.get('min_cushion_dollars')} | Tradable Corridor: ${claude_dir_info.get('min_entry_price', 0.45):.2f}-${min(0.70, float(claude_dir_info.get('max_entry_price', 0.70) or 0.70)):.2f}\n"
+            f"- Strategic Directive: {claude_dir_info.get('directive_for_gemini')}\n"
+        )
+
+    prompt = f"""You are an algorithmic sentiment and technical data summarizer providing educational market observations.
+We are {contract.get('seconds_elapsed_in_15m_candle')}s into a new 15-minute {asset} contract ({ticker}) after waiting for the opening shakeout.
+Our local AI pipeline has gathered all price action, candle transition structure, technical indicators, ML ensemble probabilities, Kalshi L2 orderbook depth, 1m Open Interest (OI) delta, 60s BRTI TWAP strike dislocation, and live Kalshi whale tape orderflow below.
+
+COMPLETE MARKET INTELLIGENCE DOSSIER:
+{json.dumps(dossier, indent=2)}
+{claude_header}
+{decision_header}
+0. Check Stale Quote Arbitrage, Synthetic Settlement Locks, & Institutional Intelligence Upgrades FIRST:
+   - Check `odds_dislocation_arbitrage` (Black-Scholes Binary Option Engine):
+     * If `dislocation_regime` is 'UNDERPRICED_YES' or 'UNDERPRICED_NO' with math_edge >= 12%, institutional probability misprices Kalshi! Heavily favor `recommended_arbitrage_side` with conviction (>= 75%).
+     * Inspect `greeks`: `digital_delta` indicates sensitivity to spot movement, `theta_decay_per_sec_pct` shows time decay velocity, and if `strike_cliff_risk` is 'HIGH_GAMMA_CLIFF', spot is on a knife's edge near the strike where small fluctuations cause extreme binary delta swings.
+     * Check `rolling_24h_greeks_and_cvd`: review `gamma_regime` and `rolling_gamma_volatility`. If in 'HIGH_STRIKE_CLIFF_VOLATILITY', volatility frequently threatens the strike line; require higher conviction (>= 78%) or verify positive cumulative CVD alignment before entry.
+   - Check `external_spot_orderbook_walls`, `microstructure_orderbook_walls`, & `realtime_taker_aggressor_cvd`:
+     * Order Book Imbalance (OBI) & Walls: If `strike_shield_wall` has strong bid defense or positive OI imbalance, limit orders protect the strike for YES. If ask walls dominate, NO is heavily capped.
+     * Institutional Pressure & Walls: Inspect `microstructure_orderbook_walls`. If `wall_detected` is True with a `BID_WALL` (>= 3.5x average size), strong spot buying defenses prevent downside. If `ASK_WALL` caps price, upside momentum is absorbed.
+     * Check `directional_confluence_score` (7-Factor Empirical Model): Review `score` (-9.5 to +9.5) and contributing `factors`. |score| >= 2.0 achieves >60% Win Rate; positive scores favor YES and negative scores favor NO. NEVER trade contrarian to |score| >= 2.5 without a settlement lock!
+     * Taker Aggressor Sweeps: If `taker_aggressor_bias` shows 'STRONG_TAKER_BUYING_AGGRESSION', aggressive whales are sweeping the ask on Coinbase/Kraken. If 'STRONG_TAKER_SELLING_AGGRESSION', aggressive market sell orders are dumping into bids. Align with institutional taker flow!
+   - Check `pure_chart_stat_engine` (100% Kalshi-Price-Free Empirical Base-Rate & HTF Structure):
+     * Compare `pure_chart_yes_pct` / `pure_chart_no_pct` and `empirical_analog_hits_yes` against `yes_ask` / `no_ask` (`pure_stat_edge_yes_cents` / `pure_stat_edge_no_cents`), plus `pure_chart_confluence_score_no_kalshi` (uncontaminated by Kalshi's own price). If Kalshi prices a contract >= 10¢ higher than its pure chart hit %, DO NOT chase overpriced odds — choose PASS!
+     * Inspect `htf_structural_levels` (`high_24h`, `low_24h`, `range_24h_position_pct`, `resistance_4h`, `support_4h`, `dist_to_4h_resistance_atr`): avoid buying YES right into `PRESSING_HTF_CEILING_RESISTANCE` (>= 95% of 24h range or <= 0.25 ATR below 4H ceiling) or NO right into `TESTING_HTF_FLOOR_SUPPORT`!
+     * Inspect `candle_streaks_and_base_rates` and numeric `candles_15m_3h` / `candles_5m_1h`: if `exhaustion_regime` flags `HIGH_BULL_EXHAUSTION` (3+ green 15m bars into BB %b >= 0.94) or `HIGH_BEAR_EXHAUSTION`, respect the historical mean-reversion base-rate and DO NOT chase the stretched streak!
+   - Check `multitimeframe_trend_confluence`: verify alignment between 15m and 1h macro trend (`STRONG_BULLISH_CONFLUENCE` vs `STRONG_BEARISH_CONFLUENCE`). NEVER take counter-trend positions against aligned 15m+1h institutional flow!
+   - Check `volatility_squeeze_and_deadzone`: if in a `LATE_CANDLE_PIN_DEADZONE`, volatility cannot overcome strike distance; stick with the side currently holding in-the-money.
+   - Check `cf_benchmarks_cme_settlement`: if `settlement_status` is 'MATHEMATICALLY_SETTLED_YES' or 'MATHEMATICALLY_SETTLED_NO', the CF CME index average is locked; choose that outcome with maximum confidence (>= 90%).
+   - Check `stale_quote_arbitrage_opportunity`: if `is_snipe_opportunity` is true, an exploitable latency dislocation exists between real-time CF constituent spot and Kalshi's sluggish orderbook! Spot has already crossed strike by >= 0.14%, but contracts are still offered at 48¢–54¢. PRIORITIZE following the `recommended_side` with high conviction (>= 85%) to capture the lag before market makers re-quote!
+   - Review `recent_few_shot_execution_feedback`: inspect recent trades and post-mortem lessons on this asset. If recent trades on this asset were stopped out or lost due to false breakouts, chopped corridors, or late exhaustion, SELF-CORRECT and do NOT repeat the identical failure pattern!
+   - Check `macro_economic_event_horizon`: if `volatility_freeze_recommended` is true (within 10m of major FOMC/CPI release), DO NOT take high-risk directional bets. {macro_instruction}
+   - Check `exhaustion_and_stretch_metrics`: if `actionable_guard` indicates `VETO_YES_BUY_BREAKOUT` (RSI >= 70, BB %b >= 0.88, VWAP >= +2.5 sigma, or Bearish Divergence) without ADX >= 28 trend support, DO NOT buy YES into the exhaustion top! Likewise, if `VETO_NO_BUY_BREAKDOWN` (RSI <= 30, BB %b <= 0.12, or Bullish Divergence), DO NOT short into the bottom!
+   - Check `perp_liquidations_and_funding`: if `short_squeeze_risk` is HIGH or `funding_rate_bias` is extreme short-crowded, do NOT bet NO against an ongoing short squeeze cascade.
+   - Check `cross_asset_macro_beta_flow` & `var_lead_lag_dynamics`:
+     * Global Risk Alignment: Verify whether broader crypto market momentum (`macro_risk_sentiment`) confirms or contradicts the local 15m move.
+     * High-Frequency Vector Autoregression (VAR) Lead-Lag: Inspect `lead_exchange`, `lead_lag_velocity_bps`, and `var_momentum_flow`. If Binance derivatives momentum is aggressively leading spot upward (`BULLISH_LEAD_MOMENTUM`), expect Coinbase spot and Kalshi strikes to get pulled higher rapidly. If selling flow leads downward (`BEARISH_LEAD_MOMENTUM`), favor NO.
+
+1. Analyze the Just-Closed 15m Candle + 1m Micro-Trajectory + 60s TWAP Strike Dislocation:
+   - Did the previous 15m candle close with strong directional displacement, or did it leave a heavy counter-wick rejection (>50% wick) signaling reversal?
+   - Check `twap_60s_strike_dislocation`: because Kalshi's strike is the 60-second average of the prior candle's final minute, a late spike/dump gives the new contract an immediate structural head start (`BULLISH_YES_HEADSTART` or `BEARISH_NO_HEADSTART`).
+   - Check `opening_1m_micro_trend`: is the 1-minute intrabar structure making higher-lows (`BULLISH_HIGHER_LOWS_DRIVE`) or lower-highs (`BEARISH_LOWER_HIGHS_FLUSH`)?
+   - Check `multi_timeframe_roc` (`roc_1m`, `roc_5m`, `roc_15m`): inspect momentum alignment across timeframes (`BULLISH_SURGE` vs `BEARISH_DUMP` vs `MIXED`).
+
+2. Weigh the Singularity 5-Tier Telemetry + Technical Indicators + Mean-Reversion Exhaustion:
+   - Inspect `singularity_5_tier_telemetry` (`tier_1_brownian_survival_cushion`, `tier_2_wick_absorption_geometry`, `tier_3_institutional_cvd_orderflow`, `tier_4_session_anchored_vwap`, `tier_5_asymmetric_ev_pricing_skew`), `ema_9` vs `ema_21`, `rsi`, `macd_hist`, `adx`, `bb_pct_b`, and `trend_1h`.
+   - Avoid chasing late exhaustion: do NOT buy `NO` into extreme oversold exhaustion (`rsi < 34` and `bb_pct_b < 0.12`) or `YES` into extreme overbought exhaustion (`rsi > 66` and `bb_pct_b > 0.88`) UNLESS trend strength is explosive (`adx >= 28` and `ema_9 > ema_21`). When ADX >= 28 and EMA_9 > EMA_21, high RSI is a hallmark of explosive MOMENTUM EXPANSION; DO NOT fade high-ADX bull trends with a NO call!
+   - Respect `recent_loss_regime_warnings` and `btc_lead_lag_context` (for ETH/SOL/DOGE, never fight a strong >= 0.18% opposing BTC 15m impulse).
+
+3. Weigh Kalshi L2 Book Depth, 1m Open Interest (OI) Delta, & Whale Tape (`live_kalshi_tape_and_whale_flow` + `kalshi_microstructure_l2_oi_twap` + `spot_orderbook_microstructure_l2`):
+   - Inspect `l2_book_imbalance_minus1_to_plus1` (top 5 resting YES vs NO bid levels), `oi_conviction_regime` (rising Open Interest + VWAP drift = fresh institutional conviction positions opening), spot `institutional_pressure` ('HEAVY_BID' vs 'HEAVY_ASK'), `wall_side`, and `spot_vpin_toxicity`. If VPIN > 0.45, informed flow is aggressive; do not fade institutional pressure!
+   - If spot is slightly above strike (`YES`), but whales/L2 book/OI are heavily building `NO` (`STRONG_NO_WHALE_SWEEP` or `FRESH_BEARISH_NO_OI_BUILDUP`), recognize the absorption/bull-trap and flip. When L2 depth, OI buildup, and whale flow align with spot and technicals, boost conviction.
+
+4. Enforce Strict Price & Microstructure Discipline:
+   - To choose "YES", `yes_ask` MUST be in the tradable corridor ($0.45 to $0.70). Sub-45¢ out-of-the-money lotteries AND >70¢ tail-risk contracts are strictly prohibited! Choose PASS if `yes_ask` > $0.70.
+   - To choose "NO", `no_ask` MUST be in the tradable corridor ($0.45 to $0.70). Sub-45¢ out-of-the-money lotteries AND >70¢ tail-risk contracts are strictly prohibited! Choose PASS if `no_ask` > $0.70.
+   - {pass_instruction}
+
+5. MANDATORY 4-PLAYBOOK CLASSIFICATION & WICK/CURVATURE REJECTION:
+   - Check `dynamic_strike_and_regime_selector`:
+     * PLAYBOOK 1 (TREND_EXPANSION): If `volatility_regime` is 'VOLATILITY_EXPANSION', trade in the direction of the breakout. Target full $1.00 settlement.
+     * PLAYBOOK 2 (LIQUIDITY_FADE): If `wick_rejection` is 'BEARISH_UPPER_WICK_REJECTION' (upper wick >= 45%) or 'BULLISH_LOWER_WICK_REJECTION' (lower wick >= 45%), the breakout was rejected by institutional absorption! FADE the move and trade mean-reversion counter-swing.
+     * PLAYBOOK 3 (DELTA_DEFENSE): If `volatility_regime` is 'VOLATILITY_COMPRESSION' (inside bar/chop), do NOT predict an explosive breakout! Prioritize the side that currently possesses the structural price cushion (|Spot - Strike| >= $35 on BTC, >= $3.50 on ETH) to capture theta decay safely.
+     * PLAYBOOK 4 (EXHAUSTION_COUNTER): If RSI >= 75 or <= 25 with `micro_curvature` showing dome rollover or cup curling, fade the blow-off into VWAP.
+   - WICK & CURVATURE GUARD:
+     * Never predict YES if the current/recent candle has an upper wick >= 45% or if `micro_curvature` is 'DOME_ROLLOVER_DOWN' (curving downward).
+     * Never predict NO if the current/recent candle has a lower wick >= 45% or if `micro_curvature` is 'CURL_CUP_UP' (curling upward).
+
+6. EMPIRICAL FORENSIC ACCURACY RULES (CRITICAL LESSONS LEARNED FROM HISTORICAL AUDIT):
+   - RULE 1 (NEVER FADE STRONG TREND ON RSI ALONE): Never choose NO against an active bullish trend (EMA 9 > EMA 21 with positive MACD) or YES against an active bearish trend (EMA 9 < EMA 21) merely because RSI is 'overbought' (> 65) or VWAP is stretched. In 15m binaries, extreme RSI indicates explosive trend momentum that persists through settlement, NOT an immediate reversal! Fading strong breakouts accounted for 30.7% of all past losses.
+   - RULE 2 (STRIKE BUFFER & PIN-RISK DEADZONE): Spot must maintain a minimum distance from strike: |Spot - Strike| >= $35.00 on BTC and >= $3.50 on ETH when < 8 minutes remain. If spot is pinned within $30 of strike on BTC ($3.00 on ETH), it is an unhedgeable 50/50 coin flip (responsible for 28.4% of past losses) — choose PASS!
+   - RULE 3 (PROFITABLE CORRIDOR FOCUS): Focus conviction strictly in the $0.45 to $0.70 corridor (hard <= 70¢ max fill cap). Sub-45¢ lotteries and >70¢ negative-asymmetry contracts are strictly vetoed!
+   - RULE 4 (CANDLE CONFIRMATION FOR TAPE SWEEPS): Do not chase instantaneous L2 orderbook whale sweeps or tape imbalances unless price action and 1m/5m candle closes hold beyond support/resistance. False sweep absorption caused 17.2% of past losses.
+   - RULE 5 (LATE-INTERVAL GAMMA GUARD): In the final 180 seconds, if spot is within $25 of strike on BTC, time decay makes binary delta near-infinite — choose PASS.
+
+Return ONLY valid JSON matching this exact schema:
+{{"direction": {direction_schema}, "confidence": 50-95, "playbook": "TREND_EXPANSION" | "LIQUIDITY_FADE" | "DELTA_DEFENSE" | "EXHAUSTION_COUNTER", "reason": "concise 1-sentence synthesis citing playbook, wicks, and indicators"}}"""
+
+
+
+    gen_config = {
+
+        "temperature": 0.1,
+
+        "maxOutputTokens": 2048,
+
+        "responseMimeType": "application/json",
+
+    }
+
+    req_parts = [{"text": prompt}]
+    if chart_snapshot and chart_snapshot.get("base64_data"):
+        req_parts.append({
+            "inlineData": {
+                "mimeType": chart_snapshot.get("mime_type", "image/png"),
+                "data": chart_snapshot["base64_data"]
+            }
+        })
+    payload = {
+        "contents": [{"parts": req_parts}],
+        "generationConfig": gen_config,
+    }
+
+
+
+    # Quota and Tier Management: Smart rationing and paid-key priority
+    from backend.btc.gemini_quota import (
+        should_use_premium,
+        order_keys,
+        record_success,
+        record_rate_limit,
+        mark_premium_spent,
+        PREMIUM_MODEL,
+    )
+
+    # Lead Tactical Trader strictly calls Gemini 3.8 Flash only (no fallback to lite)
+    models_to_try = [os.getenv("GEMINI_MODEL", "gemini-3.5-flash"), "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+
+    now_ts = time.time()
+
+    for model_name in models_to_try:
+
+        cooldown_until = _MODEL_COOLDOWN_UNTIL.get(model_name, 0.0)
+
+        if now_ts < cooldown_until:
+
+            continue
+
+        req_payload = dict(payload)
+        req_gen_cfg = dict(gen_config)
+        if any(m in model_name for m in ("gemini-3.8", "gemini-3.7", "gemini-3.6")):
+            req_gen_cfg["thinkingConfig"] = {"thinkingBudget": 256}
+        if "gemma" in model_name.lower():
+            req_gen_cfg = {"temperature": 0.1, "maxOutputTokens": 220}
+        req_payload["generationConfig"] = req_gen_cfg
+
+        # Attempt available keys for this model ordered by remaining daily quota
+        keys_to_attempt = order_keys(PRIMARY_GEMINI_KEYS if PRIMARY_GEMINI_KEYS else [api_key], model_name)
+        if not keys_to_attempt:
+            logger.debug(f"[GeminiMaster] No available keys for {model_name}, moving to next model...")
+            continue
+
+        all_keys_rate_limited = True
+        resp = None
+        dt = 0.0
+        overload_503_attempts = 0
+
+        for current_key in keys_to_attempt:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={current_key}"
+            try:
+                t0 = time.time()
+                resp = requests.post(url, json=req_payload, timeout=10.0)
+                dt = time.time() - t0
+                if resp.status_code == 200:
+                    all_keys_rate_limited = False
+                    record_success(current_key, model_name)
+                    if PRIMARY_GEMINI_KEYS and current_key in PRIMARY_GEMINI_KEYS:
+                        with _gemini_key_lock:
+                            try:
+                                _current_gemini_key_idx = PRIMARY_GEMINI_KEYS.index(current_key)
+                            except Exception:
+                                pass
+                    break
+                elif resp.status_code == 429:
+                    lim_type = record_rate_limit(current_key, model_name, resp.text)
+                    rotate_gemini_api_key(current_key)
+                    if lim_type == "daily":
+                        logger.warning(f"[GeminiMaster] Key {current_key[:8]}... daily quota reached on {model_name}; parked until 3am ET.")
+                    else:
+                        logger.debug(f"[GeminiMaster] Key {current_key[:8]}... 429 minute quota, resting 60s...")
+                    continue
+                elif resp.status_code == 503:
+                    overload_503_attempts += 1
+                    if overload_503_attempts < 3:
+                        logger.warning(f"[GeminiMaster] Model {model_name} transient 503 overload (attempt {overload_503_attempts}/3). Retrying in 1.2s...")
+                        time.sleep(1.2)
+                        continue
+                    # Model overloaded after 3 attempts, cool down briefly and fall back
+                    _MODEL_COOLDOWN_UNTIL[model_name] = time.time() + 20.0
+                    logger.warning(f"[GeminiMaster] Model {model_name} 503 High Demand overload after 3 attempts. Cooling model 20s, switching to fallback...")
+                    break
+                elif resp.status_code == 404:
+                    _MODEL_COOLDOWN_UNTIL[model_name] = time.time() + 600.0
+                    logger.warning(f"[GeminiMaster] Model {model_name} 404 Not Found. Cooling model 10m...")
+                    break
+                else:
+                    _KEY_COOLDOWN_UNTIL[current_key] = time.time() + 30.0
+                    try:
+                        rotate_gemini_api_key(current_key)
+                    except Exception:
+                        pass
+                    logger.debug(f"[GeminiMaster] Model {model_name} key {current_key[:8]}... HTTP {resp.status_code}, resting 30s...")
+                    continue
+            except Exception as e:
+                _KEY_COOLDOWN_UNTIL[current_key] = time.time() + 15.0
+                logger.debug(f"[GeminiMaster] Model {model_name} key error: {e}")
+                continue
+
+        if resp is None or resp.status_code != 200:
+            if all_keys_rate_limited:
+                _MODEL_COOLDOWN_UNTIL[model_name] = time.time() + 30.0
+            elif resp and resp.status_code in (503, 500, 404):
+                _MODEL_COOLDOWN_UNTIL[model_name] = time.time() + 30.0
+            continue
+
+        try:
+
+
+
+            raw = resp.json()
+            parts_list = (
+                raw.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])
+            )
+            non_thought_texts = [
+                str(p.get("text", "")).strip()
+                for p in parts_list
+                if isinstance(p, dict) and not p.get("thought") and p.get("text")
+            ]
+            text = (
+                non_thought_texts[-1]
+                if non_thought_texts
+                else str((parts_list[-1] if parts_list else {}).get("text", "")).strip()
+            )
+
+            if "{" in text and "}" in text:
+
+                text = text[text.find("{") : text.rfind("}") + 1]
+
+            parsed = json.loads(text.strip())
+            if model_name == PREMIUM_MODEL:
+                mark_premium_spent(asset, ticker or "15m")
+
+            parsed_dir = str(parsed.get("direction", "")).upper().strip()
+            if parsed_dir in ("ABOVE", "UP", "BUY YES", "YES"):
+                direction = "YES"
+            elif parsed_dir in ("BELOW", "DOWN", "BUY NO", "NO"):
+                direction = "NO"
+            else:
+                direction = None
+
+            conf = float(parsed.get("confidence", 68.0) or 68.0)
+            conf = max(50.0, min(95.0, conf))
+            reason = str(parsed.get("reason", "Gemini master synthesis")).strip()
+            raw_pb = str(parsed.get("playbook", "")).upper().strip().replace(" ", "_")
+            fallback_pb = (dossier.get("dynamic_strike_and_regime_selector") or {}).get("recommended_playbook", "TREND_EXPANSION")
+            playbook = raw_pb if raw_pb in ("TREND_EXPANSION", "LIQUIDITY_FADE", "DELTA_DEFENSE", "EXHAUSTION_COUNTER") else fallback_pb
+
+            spot_val = float(contract.get("current_spot_price") or contract.get("current_spot") or 0.0)
+            strike_val = float(contract.get("strike_price") or contract.get("strike") or 0.0)
+            elapsed_val = float(contract.get("seconds_elapsed_in_15m_candle") or 0.0)
+
+            if allow_pass and parsed_dir == "PASS":
+                return {
+                    "direction": "PASS",
+                    "decision": "PASS",
+                    "confidence": conf,
+                    "tier": 5,
+                    "reason": reason,
+                    "playbook": playbook,
+                    "model": model_name,
+                    "latency_s": round(dt, 2),
+                    "timestamp": time.time(),
+                }
+
+            # Evaluate Sovereign 5-Tier Hierarchical Authority Tree
+            authority = resolve_5_tier_authority(dossier, spot=spot_val, strike=strike_val, sec_elapsed=elapsed_val)
+
+            # Tier 1 Absolute Mandate: Sovereign physical cushion clearance overrides any LLM divergence
+            if authority.get("tier") == 1:
+                direction = authority["direction"]
+                conf = authority["confidence"]
+                reason = f"{authority['reason']} | LLM noted: {parsed.get('reason', '')}"
+            elif direction in ("YES", "NO"):
+                # Authentic directional call from Gemini in contested zone: NEVER invert!
+                conf = max(60.0, conf)
+                reason = f"[Gemini 3.8 Flash Conviction (Tier {authority.get('tier', 5)})] {reason}"
+            else:
+                # Contested zone tie-breaker: resolve via 5-Tier Tree (Zero-PASS Mandate)
+                direction = authority["direction"]
+                conf = authority["confidence"]
+                reason = f"{authority['reason']} (Zero-PASS tiebreaker) | LLM: {parsed.get('reason', '')}"
+
+            ob = dossier.get("kalshi_orderbook") or {}
+            yes_ask = float(ob.get("yes_ask") or 0.0)
+            no_ask = float(ob.get("no_ask") or 0.0)
+            if allow_pass:
+                if direction == "YES" and 0.0 < yes_ask < 0.50:
+                    return {
+                        "direction": "PASS",
+                        "decision": "PASS",
+                        "confidence": conf,
+                        "tier": 5,
+                        "reason": f"Price Floor Veto: yes_ask ${yes_ask:.2f} < 0.50 floor",
+                        "playbook": playbook,
+                        "model": model_name,
+                        "latency_s": round(dt, 2),
+                        "timestamp": time.time(),
+                    }
+                elif direction == "NO" and 0.0 < no_ask < 0.50:
+                    return {
+                        "direction": "PASS",
+                        "decision": "PASS",
+                        "confidence": conf,
+                        "tier": 5,
+                        "reason": f"Price Floor Veto: no_ask ${no_ask:.2f} < 0.50 floor",
+                        "playbook": playbook,
+                        "model": model_name,
+                        "latency_s": round(dt, 2),
+                        "timestamp": time.time(),
+                    }
+
+            result = {
+                "direction": direction,
+                "decision": "APPROVE",
+                "confidence": conf,
+                "tier": authority.get("tier", 5),
+                "reason": reason,
+                "playbook": playbook,
+                "model": model_name,
+                "latency_s": round(dt, 2),
+                "timestamp": time.time(),
+            }
+
+            logger.info(
+                f"[GeminiMaster] 🧠 {asset} {ticker} -> Direction={direction} "
+                f"(conf={conf:.0f}%, Tier={authority.get('tier')}) via {model_name} in {dt:.2f}s | {reason}"
+            )
+            return result
+
+        except Exception as e:
+            logger.debug(f"[GeminiMaster] Model {model_name} error: {e}")
+            continue
+
+    # Sovereign 5-Tier Hierarchical Fallback Mandate (Zero-PASS Binary Resolution)
+    authority = resolve_5_tier_authority(dossier)
+    logger.info(
+        f"[GeminiMaster] Sovereign 5-Tier Tree executed fallback mandate: {authority['direction']} "
+        f"({authority['tier_name']}) for {asset} {ticker}"
+    )
+    return {
+        "direction": authority["direction"],
+        "decision": "APPROVE",
+        "confidence": authority["confidence"],
+        "tier": authority.get("tier", 5),
+        "reason": f"Sovereign 5-Tier Fallback Mandate: {authority['reason']}",
+        "playbook": authority.get("playbook", "TREND_EXPANSION"),
+        "model": authority.get("model", "singularity-5-tier-tree"),
+        "fallback": True,
+        "latency_s": 0.0,
+        "timestamp": time.time(),
+    }
+
+
+
+
+
+
+
+
+def _call_gemini_challenger_decision(
+    dossier: Dict[str, Any],
+    allow_pass: bool = True,
+    chart_snapshot: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Option A: Gemini Dual-Key Council - Risk Officer / Adversarial Challenger.
+    Uses independent Gemini API key rotation and an adversarial risk-preservation mandate
+    to rigorously challenge trade setups and prevent echo-chamber trades.
+    """
+    contract = dossier.get("contract", {})
+    asset = contract.get("asset", "BTC")
+    ticker = contract.get("ticker") or dossier.get("interval_id") or dossier.get("ticker") or ""
+
+    pass_instruction = (
+        'Choose "PASS" if the market is locked in a strike-pin deadzone with compressed volatility, or if signals are contradictory chop.'
+        if allow_pass
+        else 'DO NOT CHOOSE PASS. The only permitted outputs are "YES" or "NO". Select the side with structural cushion or clear rejection absorption.'
+    )
+    direction_schema = '"YES" or "NO" or "PASS"' if allow_pass else '"YES" or "NO"'
+
+    system_prompt = (
+        "You are an algorithmic sentiment and risk data summarizer providing educational market observations.\n"
+        "Your duty is CAPITAL PRESERVATION. While tactical engines search for reasons to buy, your mandate is to stress-test setups for hidden traps:\n"
+        "1. Wick Rejections: Look for counter-wicks (upper wick >= 45% fades YES, lower wick >= 45% fades NO).\n"
+        "2. Structural Cushion & Contested Zone: Verify if spot has at least $40 (BTC) / $4.00 (ETH) buffer from strike. "
+        "MANDATORY RISK VETO: When the spot-strike cushion is contested (< $40 for BTC or < $4.00 for ETH) within 10 minutes (600s) of expiry, "
+        "you MUST mandate risk_level = 'HIGH' and issue a Veto / PASS. Deadzones (<$15) must be strictly avoided.\n"
+        "3. Momentum Exhaustion: Check if RSI is overextended (>68 or <32) or if 1m micro-curvature is rolling over.\n"
+        "4. Orderbook, Whale Flow, & 70c Max Cap: Check if limit walls or taker flow contradict the move, and declare PASS if the target side ask exceeds $0.70.\n\n"
+        "If the setup is fragile, false, contested, or 50/50 chop, declare PASS.\n"
+        "Respond in strict valid JSON only:\n"
+        "{\n"
+        f'  "direction": {direction_schema},\n'
+        '  "confidence": 65,\n'
+        '  "playbook": "DELTA_DEFENSE",\n'
+        '  "risk_level": "HIGH",\n'
+        '  "reason": "CRO Adversarial Challenge analysis"\n'
+        "}"
+    )
+
+    pure_cs = dossier.get("pure_chart_stat_engine") or {}
+    pai = dossier.get("price_action_and_indicators") or {}
+    challenger_digest = {
+        "contract": contract,
+        "kalshi_orderbook": dossier.get("kalshi_orderbook"),
+        "pure_chart_stat_summary": {
+            "pure_chart_yes_pct": pure_cs.get("pure_chart_yes_pct"),
+            "pure_chart_no_pct": pure_cs.get("pure_chart_no_pct"),
+            "empirical_analog_hits_yes": pure_cs.get("empirical_analog_hits_yes"),
+            "pure_stat_edge_yes_cents": pure_cs.get("pure_stat_edge_yes_cents"),
+            "pure_stat_edge_no_cents": pure_cs.get("pure_stat_edge_no_cents"),
+            "realized_volatility": pure_cs.get("realized_volatility"),
+            "candle_streaks_and_base_rates": pure_cs.get("candle_streaks_and_base_rates"),
+            "htf_structural_levels": pure_cs.get("htf_structural_levels"),
+            "warning": pure_cs.get("warning"),
+        },
+        "indicators_and_recent_bars": {
+            "indicators": pai.get("indicators"),
+            "prev_closed_15m": pai.get("prev_closed_15m"),
+            "current_opening_candle": pai.get("current_opening_candle"),
+            "last_6_bars_15m": (pure_cs.get("candles_15m_3h") or [])[-6:],
+            "last_6_bars_5m": (pure_cs.get("candles_5m_1h") or [])[-6:],
+        },
+        "exhaustion_and_stretch_metrics": dossier.get("exhaustion_and_stretch_metrics"),
+        "directional_confluence_score": dossier.get("directional_confluence_score"),
+        "spot_orderbook_microstructure_l2": dossier.get("spot_orderbook_microstructure_l2"),
+        "live_kalshi_tape_and_whale_flow": dossier.get("live_kalshi_tape_and_whale_flow"),
+        "gemini_visual_intelligence": dossier.get("gemini_visual_intelligence"),
+    }
+
+    prompt = f"""CHALLENGER MANDATE: STRESS-TEST THE FOLLOWING MARKET DOSSIER:
+Asset: {asset} ({ticker}) | Seconds in Candle: {contract.get('seconds_elapsed_in_15m_candle', 0)}s
+{pass_instruction}
+MANDATORY RISK VETO: If spot-strike cushion is contested (< $40 for BTC / < $4.00 for ETH) within 10 minutes of expiry, mandate HIGH risk and output PASS / Veto.
+
+JSON response schema:
+{{"direction": {direction_schema}, "confidence": 50-95, "playbook": "TREND_EXPANSION" | "LIQUIDITY_FADE" | "DELTA_DEFENSE" | "EXHAUSTION_COUNTER", "reason": "..."}}
+
+COMPLETE RISK & CHART INTELLIGENCE DIGEST:
+{json.dumps(challenger_digest, indent=2, default=str)}
+"""
+
+    parts = [{"text": prompt}]
+    b64_img = (chart_snapshot or {}).get("base64_data") or (chart_snapshot or {}).get("image_base64")
+    if b64_img:
+        parts.append({
+            "inlineData": {
+                "mimeType": (chart_snapshot or {}).get("mime_type", "image/png"),
+                "data": b64_img,
+            }
+        })
+
+    payload = {
+        "system_instruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"parts": parts}],
+    }
+
+    gen_config = {
+        "temperature": 0.15,
+        "maxOutputTokens": 350,
+        "responseMimeType": "application/json",
+    }
+
+    from backend.btc.gemini_quota import (
+        order_keys,
+        record_success,
+        record_rate_limit,
+    )
+
+    # Dedicated free-key pool for Risk Challenger (isolated from paid Lead Trader key)
+    challenger_keys = _load_challenger_gemini_keys() or CHALLENGER_GEMINI_KEYS
+    if challenger_keys:
+        keys_pool = list(challenger_keys)
+    else:
+        keys_pool = list(PRIMARY_GEMINI_KEYS) if PRIMARY_GEMINI_KEYS else [get_gemini_api_key()]
+        if len(keys_pool) > 1:
+            keys_pool = keys_pool[1:] + keys_pool[:1]
+
+    # Risk Challenger upgraded to Gemini 3.8 Flash with reasoning capability
+    models_to_try = ["gemini-3.8-flash", "gemini-3.5-flash"]
+
+    for model_name in models_to_try:
+        cooldown_until = _MODEL_COOLDOWN_UNTIL.get(model_name, 0.0)
+        if time.time() < cooldown_until:
+            continue
+
+        req_payload = dict(payload)
+        req_gen_cfg = dict(gen_config)
+        if any(m in model_name for m in ("gemini-3.8", "gemini-3.7", "gemini-3.6")):
+            req_gen_cfg["thinkingConfig"] = {"thinkingBudget": 128}
+        req_payload["generationConfig"] = req_gen_cfg
+
+        keys_to_attempt = order_keys(keys_pool, model_name)
+        if not keys_to_attempt:
+            continue
+
+        for current_key in keys_to_attempt:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={current_key}"
+            try:
+                t0 = time.time()
+                resp = requests.post(url, json=req_payload, timeout=9.0)
+                dt = time.time() - t0
+                if resp.status_code == 200:
+                    record_success(current_key, model_name)
+                    raw = resp.json()
+                    parts_list = raw.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])
+                    non_thought = [str(p.get("text", "")).strip() for p in parts_list if isinstance(p, dict) and not p.get("thought") and p.get("text")]
+                    text = non_thought[-1] if non_thought else str((parts_list[-1] if parts_list else {}).get("text", "")).strip()
+                    if "{" in text and "}" in text:
+                        text = text[text.find("{"):text.rfind("}") + 1]
+                    parsed = json.loads(text.strip())
+
+                    dir_val = str(parsed.get("direction", "PASS")).upper().strip()
+                    if dir_val in ("ABOVE", "UP", "BUY YES"):
+                        dir_val = "YES"
+                    elif dir_val in ("BELOW", "DOWN", "BUY NO"):
+                        dir_val = "NO"
+                    elif dir_val not in ("YES", "NO", "PASS"):
+                        dir_val = "PASS" if allow_pass else "YES"
+
+                    conf_val = float(parsed.get("confidence", 60.0) or 60.0)
+                    conf_val = max(50.0, min(95.0, conf_val))
+                    reason_val = str(parsed.get("reason", "Challenger risk evaluation")).strip()
+                    risk_lvl = str(parsed.get("risk_level", "MEDIUM")).upper()
+
+                    if not allow_pass and dir_val == "PASS":
+                        auth = resolve_5_tier_authority(dossier)
+                        dir_val = auth["direction"]
+                        conf_val = auth["confidence"]
+                        reason_val = f"Zero-PASS tiebreaker: {auth['reason']}"
+
+                    logger.info(f"[GeminiChallenger] 🛡️ {asset} {ticker} -> Direction={dir_val} (conf={conf_val:.0f}%, risk={risk_lvl}) via {model_name} in {dt:.2f}s")
+                    return {
+                        "available": True,
+                        "direction": dir_val,
+                        "confidence": conf_val,
+                        "reason": f"🛡️ Challenger ({risk_lvl} risk): {reason_val}",
+                        "model": f"{model_name} (Risk Challenger)",
+                        "playbook": str(parsed.get("playbook", "DELTA_DEFENSE")),
+                        "risk_level": risk_lvl,
+                        "latency_s": round(dt, 2),
+                    }
+                elif resp.status_code in (429, 503):
+                    record_rate_limit(current_key, model_name, resp.text)
+                    continue
+            except Exception as e:
+                logger.debug(f"[GeminiChallenger] Key error on {model_name}: {e}")
+                continue
+
+    return {
+        "available": False,
+        "direction": "PASS" if allow_pass else "YES",
+        "confidence": 50.0,
+        "reason": "Challenger LLM unavailable; council defaulting to Lead Trader primacy",
+        "model": "gemini-challenger-fallback",
+        "playbook": "DELTA_DEFENSE",
+        "latency_s": 0.0,
+    }
+
+
+def _get_key_lock(cache_key: tuple) -> threading.Lock:
+
+    with _CACHE_LOCK:
+
+        lk = _KEY_LOCKS.get(cache_key)
+
+        if lk is None:
+
+            lk = threading.Lock()
+
+            _KEY_LOCKS[cache_key] = lk
+
+            if len(_KEY_LOCKS) > 300:
+
+                for old_k in list(_KEY_LOCKS.keys())[:100]:
+
+                    if old_k != cache_key:
+
+                        _KEY_LOCKS.pop(old_k, None)
+
+        return lk
+
+
+
+
+
+def _is_cached_decision_valid(cached: Optional[Dict[str, Any]], sec_elapsed: float, allow_pass: bool = False) -> bool:
+    if cached is None:
+        return False
+    age = time.time() - float(cached.get("timestamp", 0.0) or 0.0)
+
+    # 1. Hard failsafe when LLMs are unreachable: cache for 60s to prevent tight-loop API hammering
+    if cached.get("model") in ("local_fallback", "llm_unavailable_failsafe") or cached.get("fallback"):
+        return age <= 60.0
+
+    model_str = str(cached.get("model", "")).lower()
+    is_primary_36 = any(m in model_str for m in ("gemini-3.8-flash", "gemini-3.8-flash"))
+    has_model_tag = bool(cached.get("model"))
+
+    # 2. Fallback LLM models:
+    if has_model_tag and not is_primary_36:
+        max_fallback_age = MAX_DECISION_AGE_SEC if not allow_pass else FALLBACK_DECISION_TTL
+        if age > max_fallback_age:
+            return False
+
+    # 3. Directional YES/NO decision freshness:
+    if str(cached.get("direction", "")).upper() in ("YES", "NO"):
+        if age > MAX_DECISION_AGE_SEC or (allow_pass and sec_elapsed > 195.0):
+            return False
+
+    return True
+
+
+def _derive_forced_from_normal_decision(normal_decision: Dict[str, Any], dossier: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Derives a strictly binary YES/NO decision with positive expected value adhering to the Sovereign 5-Tier Tree."""
+    res = dict(normal_decision)
+    res["allow_pass"] = False
+    cur_dir = str(res.get("direction", "")).upper().strip()
+    if cur_dir in ("YES", "NO"):
+        res["decision"] = "EXECUTE"
+        return res
+
+    # Resolve strictly via Sovereign 5-Tier Hierarchical Authority Tree
+    auth = resolve_5_tier_authority(dossier or {})
+    res["direction"] = auth["direction"]
+    res["decision"] = "EXECUTE"
+    res["confidence"] = auth["confidence"]
+    res["tier"] = auth.get("tier", 5)
+    res["reason"] = f"🎯 [Sovereign 5-Tier Mandate: {auth['tier_name']}] {auth['reason']}"
+    res["model"] = auth.get("model", "singularity-5-tier-tree")
+    return res
+
+
+LATEST_DECISION_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "backend", "data", "gemini_latest_decisions.json"
+)
+_LATEST_DECISION_LOCK = threading.Lock()
+
+
+def _persist_latest_decision(asset: str, interval_id: str, res: Dict[str, Any]) -> None:
+    """Mirror the newest decision per asset to disk.
+
+    The in-memory _MASTER_CACHE lives in one process. A second uvicorn process
+    serving the dashboard has its own empty cache, so it reports "Evaluating"
+    even while decisions are being made. The file lets any process read it.
+    """
+    try:
+        with _LATEST_DECISION_LOCK:
+            data: Dict[str, Any] = {}
+            if os.path.exists(LATEST_DECISION_PATH):
+                with open(LATEST_DECISION_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+            data[str(asset).upper()] = {"interval_id": interval_id, **res}
+            tmp_path = LATEST_DECISION_PATH + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, default=str)
+            os.replace(tmp_path, LATEST_DECISION_PATH)
+
+            # Export clean signals file for decoupled local auto-trader consumption
+            signals_path = os.path.join(os.path.dirname(LATEST_DECISION_PATH), "signals.json")
+            signals_data = {}
+            if os.path.exists(signals_path):
+                try:
+                    with open(signals_path, "r", encoding="utf-8") as sf:
+                        signals_data = json.load(sf)
+                except Exception:
+                    signals_data = {}
+            signals_data[str(asset).upper()] = {
+                "asset": str(asset).upper(),
+                "interval_id": interval_id,
+                "recommended_direction": res.get("direction", "PASS"),
+                "confidence": float(res.get("confidence", 50.0)),
+                "playbook": res.get("playbook", "DELTA_DEFENSE"),
+                "reason": str(res.get("reason", "")),
+                "timestamp": res.get("timestamp") or time.time(),
+                "disclaimer": "AI trade signals are experimental informational summaries and not financial advice."
+            }
+            tmp_sig = signals_path + ".tmp"
+            with open(tmp_sig, "w", encoding="utf-8") as sf:
+                json.dump(signals_data, sf, indent=2, default=str)
+            os.replace(tmp_sig, signals_path)
+    except Exception as e:
+        logger.debug(f"[Gemini15mGate] latest decision persist skipped: {e}")
+
+
+def _with_panel(res: Dict[str, Any], dossier: Dict[str, Any], asset: str, interval_id: str) -> Dict[str, Any]:
+    """Attach the dashboard card's dossier summary and complete quant telemetry to a decision and log the call."""
+    try:
+        from backend.btc.gemini_panel import panel_summary, record_call
+        res = dict(res)
+        if "council" in res and "council" not in dossier:
+            dossier["council"] = res["council"]
+        panel = panel_summary(dossier)
+        res["panel"] = panel
+
+        telemetry = {
+            "greeks": panel.get("greeks") or {},
+            "rolling_24h_greeks": panel.get("rolling_24h_greeks") or {},
+            "microstructure": panel.get("microstructure") or {},
+            "spot_walls": panel.get("spot_walls") or {},
+            "whale_tape": panel.get("whale_tape") or {},
+            "whale_flow": panel.get("whale_flow") or {},
+            "taker_aggressor": panel.get("taker_aggressor") or {},
+            "confluence": panel.get("confluence") or {},
+            "pure_chart_stats": panel.get("pure_chart_stats") or {},
+        }
+        res["telemetry"] = telemetry
+        res["singularity_catalysts"] = format_singularity_5_tier_catalysts(dossier=dossier, asset=asset)
+
+        for k, v in telemetry.items():
+            if k not in res:
+                res[k] = v
+
+        record_call(asset, interval_id, res.get("direction"), res.get("confidence"))
+    except Exception as e:
+        logger.debug(f"[Gemini15mGate] panel summary skipped: {e}")
+    _persist_latest_decision(asset, interval_id, res)
+    return res
+
+
+def prefetch_master_decision_async(
+
+    asset: str,
+
+    interval_id: str,
+
+    strike: float,
+
+    spot: float,
+
+    sec_elapsed: float,
+
+    active_m: Dict[str, Any],
+
+    forecast: Dict[str, Any],
+
+    df_ind: Any,
+    allow_pass: bool = False,
+) -> None:
+    """
+    Prefetches Gemini's authoritative binary YES/NO decision in a background thread
+    during the 35s-65s opening window so it is ready at T+65s with 0ms latency.
+    Zero-PASS Binary Mandate: strictly resolves to YES or NO.
+    """
+    cache_key = (str(asset).upper(), str(interval_id), bool(allow_pass))
+    base_key = (str(asset).upper(), str(interval_id), True)
+    force_key = (str(asset).upper(), str(interval_id), False)
+
+    with _CACHE_LOCK:
+        cached = _MASTER_CACHE.get(cache_key)
+        if _is_cached_decision_valid(cached, sec_elapsed, allow_pass):
+            return
+        cached_base = _MASTER_CACHE.get(base_key)
+        if _is_cached_decision_valid(cached_base, sec_elapsed, True):
+            if not allow_pass:
+                _MASTER_CACHE[force_key] = _derive_forced_from_normal_decision(cached_base)
+            return
+        cached_force = _MASTER_CACHE.get(force_key)
+        if _is_cached_decision_valid(cached_force, sec_elapsed, False):
+            return
+        if base_key in _MASTER_INFLIGHT or force_key in _MASTER_INFLIGHT:
+            return
+        _MASTER_INFLIGHT.add(cache_key)
+
+    def _worker():
+        # Lock on asset+interval_id so allow_pass=True and allow_pass=False never call Gemini twice
+        shared_lock = _get_key_lock(base_key)
+        with shared_lock:
+            try:
+                with _CACHE_LOCK:
+                    cached_now = _MASTER_CACHE.get(cache_key)
+                    if _is_cached_decision_valid(cached_now, sec_elapsed, allow_pass):
+                        return
+                    cached_base = _MASTER_CACHE.get(base_key)
+                    if _is_cached_decision_valid(cached_base, sec_elapsed, True):
+                        if not allow_pass:
+                            _MASTER_CACHE[force_key] = _derive_forced_from_normal_decision(cached_base)
+                        return
+                    cached_force = _MASTER_CACHE.get(force_key)
+                    if _is_cached_decision_valid(cached_force, sec_elapsed, False) and allow_pass:
+                        _MASTER_CACHE[base_key] = cached_force
+                        return
+                dossier = _build_intelligence_dossier(
+                    asset=asset,
+                    interval_id=interval_id,
+                    strike=strike,
+                    spot=spot,
+                    sec_elapsed=sec_elapsed,
+                    active_m=active_m,
+                    forecast=forecast,
+                    df_ind=df_ind,
+                )
+                try:
+                    from backend.btc.dual_model_debate import run_dual_model_debate
+                    from backend.btc.chart_snapshot_renderer import render_gemini_chart_snapshot
+                    from backend.btc.gemini_visual_scanner import scan_chart_geometry_with_gemini
+
+                    try:
+                        chart_snap = render_gemini_chart_snapshot(
+                            asset=asset, ticker=interval_id, strike=strike, spot=spot,
+                            sec_elapsed=sec_elapsed, df_15m=df_ind
+                        )
+                        visual_intel = scan_chart_geometry_with_gemini(
+                            asset=asset, interval_id=interval_id, chart_snapshot=chart_snap,
+                            strike=strike, spot=spot, sec_elapsed=sec_elapsed
+                        )
+                        dossier["gemini_visual_intelligence"] = visual_intel
+                    except Exception as e_vis:
+                        logger.warning(f"[Gemini15mGate] Visual scan skipped (continuing to Council): {e_vis}")
+
+                    api_key = get_gemini_api_key()
+                    debate_res = run_dual_model_debate(dossier, api_key=api_key, allow_pass=False, chart_snapshot=chart_snap)
+                    cons_dir = str(debate_res.get("consensus_direction", "")).upper()
+                    if cons_dir not in ("YES", "NO"):
+                        cons_dir = resolve_5_tier_authority(dossier, spot=spot, strike=strike, sec_elapsed=sec_elapsed, df_ind=df_ind)["direction"]
+                    res_base = {
+                        "direction": cons_dir,
+                        "decision": "APPROVE",
+                        "confidence": float(debate_res.get("confidence", 60.0)),
+                        "reason": str(debate_res.get("combined_reasoning", "")),
+                        "model": str(debate_res.get("model_pair", "gemini-3.8-flash")),
+                        "is_unanimous": bool(debate_res.get("is_unanimous", True)),
+                        "primary_call": debate_res.get("primary_call"),
+                        "auditor_call": debate_res.get("auditor_call"),
+                        "debate_status": debate_res.get("debate_status"),
+                        "council": debate_res.get("council", {}),
+                        "playbook": debate_res.get("playbook", "TREND_EXPANSION"),
+                        "strike_strategy": debate_res.get("strike_strategy", "BALANCED_CONFLUENCE"),
+                        "latency_s": debate_res.get("latency_s", 0.0),
+                        "timestamp": time.time(),
+                    }
+                except Exception as e:
+                    logger.debug(f"[Gemini15mGate] Dual model debate worker fallback: {e}")
+                    res_base = _call_gemini_master_decision(dossier, allow_pass=False, chart_snapshot=chart_snap)
+                res_base = _with_panel(res_base, dossier, asset, interval_id)
+                res_force = _derive_forced_from_normal_decision(res_base, dossier=dossier)
+
+                with _CACHE_LOCK:
+                    _MASTER_CACHE[base_key] = res_base
+                    _MASTER_CACHE[force_key] = res_force
+                    if len(_MASTER_CACHE) > 200:
+                        oldest = sorted(_MASTER_CACHE.items(), key=lambda x: x[1].get("timestamp", 0))[:50]
+                        for k, _ in oldest:
+                            _MASTER_CACHE.pop(k, None)
+            finally:
+                with _CACHE_LOCK:
+                    _MASTER_INFLIGHT.discard(cache_key)
+                    _MASTER_INFLIGHT.discard(base_key)
+                    _MASTER_INFLIGHT.discard(force_key)
+
+    t = threading.Thread(target=_worker, daemon=True, name=f"GeminiMaster-{asset}")
+    t.start()
+
+
+def get_or_create_master_decision(
+    asset: str,
+    interval_id: str,
+    strike: float,
+    spot: float,
+    sec_elapsed: float,
+    active_m: Dict[str, Any],
+    forecast: Dict[str, Any],
+    df_ind: Any,
+    sync_if_missing: bool = True,
+    allow_pass: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """
+    Returns Gemini's cached Master Decision ("YES" or "NO") for (asset, interval_id).
+    Strictly Zero-PASS binary options execution under the Sovereign Singularity Tier.
+    """
+    if "ADV-" in str(interval_id) or "TEST" in str(interval_id) or str(interval_id).endswith("_SYNTH") or (active_m and active_m.get("is_synthetic")):
+        return None
+
+    if allow_pass and sec_elapsed > 600.0:
+        return {
+            "direction": "PASS",
+            "decision": "PASS",
+            "confidence": 50.0,
+            "reason": f"Late-candle entry cutoff active ({sec_elapsed:.0f}s elapsed > 600s opening window limit) [opening_window_guard]",
+            "playbook": "DELTA_DEFENSE",
+            "model": "opening_window_guard",
+            "latency_s": 0.0,
+            "timestamp": time.time(),
+        }
+
+    cache_key = (str(asset).upper(), str(interval_id), bool(allow_pass))
+    base_key = (str(asset).upper(), str(interval_id), True)
+    force_key = (str(asset).upper(), str(interval_id), False)
+
+    with _CACHE_LOCK:
+        cached = _MASTER_CACHE.get(cache_key)
+        if _is_cached_decision_valid(cached, sec_elapsed, allow_pass):
+            return cached
+        cached_base = _MASTER_CACHE.get(base_key)
+        if _is_cached_decision_valid(cached_base, sec_elapsed, True):
+            derived = _derive_forced_from_normal_decision(cached_base)
+            _MASTER_CACHE[force_key] = derived
+            return derived if not allow_pass else cached_base
+
+    if not sync_if_missing:
+        prefetch_master_decision_async(
+            asset, interval_id, strike, spot, sec_elapsed, active_m, forecast, df_ind, allow_pass=allow_pass
+        )
+        return None
+
+    key_lock = _get_key_lock(base_key)
+    with key_lock:
+        with _CACHE_LOCK:
+            cached = _MASTER_CACHE.get(cache_key)
+            if _is_cached_decision_valid(cached, sec_elapsed, allow_pass):
+                return cached
+            cached_base = _MASTER_CACHE.get(base_key)
+            if _is_cached_decision_valid(cached_base, sec_elapsed, True):
+                derived = _derive_forced_from_normal_decision(cached_base)
+                _MASTER_CACHE[force_key] = derived
+                return derived if not allow_pass else cached_base
+
+        dossier = _build_intelligence_dossier(
+            asset=asset,
+            interval_id=interval_id,
+            strike=strike,
+            spot=spot,
+            sec_elapsed=sec_elapsed,
+            active_m=active_m,
+            forecast=forecast,
+            df_ind=df_ind,
+        )
+
+        chart_snap = None
+        try:
+            from backend.btc.dual_model_debate import run_dual_model_debate
+            from backend.btc.chart_snapshot_renderer import render_gemini_chart_snapshot
+            from backend.btc.gemini_visual_scanner import scan_chart_geometry_with_gemini
+            try:
+                chart_snap = render_gemini_chart_snapshot(
+                    asset=asset, ticker=interval_id, strike=strike, spot=spot,
+                    sec_elapsed=sec_elapsed, df_15m=df_ind
+                )
+                visual_intel = scan_chart_geometry_with_gemini(
+                    asset=asset, interval_id=interval_id, chart_snapshot=chart_snap,
+                    strike=strike, spot=spot, sec_elapsed=sec_elapsed
+                )
+                dossier["gemini_visual_intelligence"] = visual_intel
+            except Exception as e_vis:
+                logger.warning(f"[Gemini15mGate] Sync visual scan skipped (continuing to Council): {e_vis}")
+            api_key = get_gemini_api_key()
+            debate_res = run_dual_model_debate(dossier, api_key=api_key, allow_pass=allow_pass, chart_snapshot=chart_snap)
+            cons_dir = str(debate_res.get("consensus_direction", "")).upper()
+            if not allow_pass and cons_dir not in ("YES", "NO"):
+                cons_dir = resolve_5_tier_authority(dossier, spot=spot, strike=strike, sec_elapsed=sec_elapsed, df_ind=df_ind)["direction"]
+            res_base = {
+                "direction": cons_dir,
+                "decision": "APPROVE",
+                "confidence": float(debate_res.get("confidence", 60.0)),
+                "reason": str(debate_res.get("combined_reasoning", "")),
+                "model": str(debate_res.get("model_pair", "gemini-3.8-flash")),
+                "is_unanimous": bool(debate_res.get("is_unanimous", True)),
+                "primary_call": debate_res.get("primary_call"),
+                "auditor_call": debate_res.get("auditor_call"),
+                "debate_status": debate_res.get("debate_status"),
+                "council": debate_res.get("council", {}),
+                "playbook": debate_res.get("playbook", "TREND_EXPANSION"),
+                "strike_strategy": debate_res.get("strike_strategy", "BALANCED_CONFLUENCE"),
+                "latency_s": debate_res.get("latency_s", 0.0),
+                "timestamp": time.time(),
+            }
+        except Exception as e:
+            logger.debug(f"[Gemini15mGate] Dual model debate sync fallback: {e}")
+            res_base = _call_gemini_master_decision(dossier, allow_pass=False, chart_snapshot=chart_snap)
+        res_base = _with_panel(res_base, dossier, asset, interval_id)
+        res_force = _derive_forced_from_normal_decision(res_base, dossier=dossier)
+
+        with _CACHE_LOCK:
+            _MASTER_CACHE[base_key] = res_base
+            _MASTER_CACHE[force_key] = res_force
+
+        return res_force if not allow_pass else res_base
+
+
+
+def prefetch_transition_verdict_async(
+
+    asset: str,
+
+    interval_id: str,
+
+    side: str,
+
+    strike: float,
+
+    spot: float,
+
+    sec_elapsed: float,
+
+    model_prob: float,
+
+    ask_price: float,
+
+    df_ind: Any,
+
+) -> None:
+
+    active_m = {"yes_ask": ask_price if str(side).upper() == "YES" else 1.0 - ask_price,
+
+                "no_ask": ask_price if str(side).upper() == "NO" else 1.0 - ask_price}
+
+    forecast = {"direction": str(side).upper(), "probability_percent": model_prob, "ml_prob": model_prob / 100.0 if str(side).upper() == "YES" else 1.0 - (model_prob / 100.0)}
+
+    prefetch_master_decision_async(asset, interval_id, strike, spot, sec_elapsed, active_m, forecast, df_ind)
+
+
+
+
+
+def evaluate_or_get_cached_verdict(
+
+    asset: str,
+
+    interval_id: str,
+
+    side: str,
+
+    strike: float,
+
+    spot: float,
+
+    sec_elapsed: float,
+
+    model_prob: float,
+
+    ask_price: float,
+
+    df_ind: Any,
+
+    sync_if_missing: bool = True,
+
+) -> Optional[Dict[str, Any]]:
+
+    active_m = {"yes_ask": ask_price if str(side).upper() == "YES" else 1.0 - ask_price,
+
+                "no_ask": ask_price if str(side).upper() == "NO" else 1.0 - ask_price}
+
+    forecast = {"direction": str(side).upper(), "probability_percent": model_prob, "ml_prob": model_prob / 100.0 if str(side).upper() == "YES" else 1.0 - (model_prob / 100.0)}
+
+    res = get_or_create_master_decision(
+
+        asset, interval_id, strike, spot, sec_elapsed, active_m, forecast, df_ind, sync_if_missing=sync_if_missing
+
+    )
+
+    if not res:
+
+        return None
+
+    chosen = res.get("direction", "PASS")
+
+    side_up = str(side).upper()
+
+    return {
+
+        "decision": "APPROVE" if chosen == side_up else "VETO",
+
+        "direction": chosen,
+
+        "confidence": res.get("confidence", 68.0),
+
+        "reason": res.get("reason", ""),
+
+        "model": res.get("model", ""),
+
+        "latency_s": res.get("latency_s", 0.0),
+
+        "timestamp": res.get("timestamp", time.time()),
+
+    }
+

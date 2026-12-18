@@ -11,12 +11,12 @@ echo   KALSHI AI TRADER - FULL REBOOT
 echo ===================================================
 echo.
 
-echo [1/4] Stopping server, worker and ngrok tunnel...
+echo [1/4] Stopping server and worker...
 call "%~dp0stop_server.bat" >nul
 echo   Done.
 echo.
 
-echo [2/4] Starting watchdog (server + worker + ngrok tunnel)...
+echo [2/4] Starting watchdog (server + worker)...
 wscript "%~dp0start_btc_server.vbs"
 echo   Watchdog launched in the background.
 echo.
@@ -39,10 +39,10 @@ if "%LOCAL_OK%"=="1" (
 )
 echo.
 
-echo [4/4] Waiting for https://moneyprinter.ngrok.app to come online (up to ~90s)...
+echo [4/4] Waiting for https://shadowtradeai.com to come online (up to ~90s)...
 set "REMOTE_OK=0"
 for /L %%i in (1,1,30) do (
-    powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'https://moneyprinter.ngrok.app/api/health' -TimeoutSec 4; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+    powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'https://shadowtradeai.com/api/health' -TimeoutSec 4; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
     if not errorlevel 1 (
         set "REMOTE_OK=1"
         goto :remote_done
@@ -54,15 +54,14 @@ for /L %%i in (1,1,30) do (
 echo.
 echo ===================================================
 if "%REMOTE_OK%"=="1" (
-    echo   [SUCCESS] moneyprinter.ngrok.app is LIVE and responding.
+    echo   [SUCCESS] shadowtradeai.com is LIVE and responding.
     echo ===================================================
-    start "" "https://moneyprinter.ngrok.app/"
+    start "" "https://shadowtradeai.com/"
 ) else (
     if "%LOCAL_OK%"=="1" (
-        echo   [PARTIAL] Server is up locally, but moneyprinter.ngrok.app
-        echo   did not respond yet. Ngrok can take a bit longer on a fresh
-        echo   reboot - check REMOTE_ACCESS_URL.txt on the Desktop in a
-        echo   minute, or just run this shortcut again.
+        echo   [PARTIAL] Server is up locally, but shadowtradeai.com
+        echo   did not respond yet. Check the Cloudflared service status
+        echo   or run this shortcut again.
     ) else (
         echo   [FAILED] Nothing is responding yet. Check server_watchdog.log
         echo   in this folder for errors, or try running this shortcut again.

@@ -1,0 +1,17 @@
+diff --git a/backend/engine/quant_lab/incubator.py b/backend/engine/quant_lab/incubator.py
+index db1beb9..a18080c 100644
+--- a/backend/engine/quant_lab/incubator.py
++++ b/backend/engine/quant_lab/incubator.py
+@@ -20,7 +20,11 @@ from backend.engine.quant_lab.strategy_coder import StrategyCoder
+ 
+ logger = logging.getLogger(__name__)
+ 
+-_inc_lock = threading.Lock()
++# RLock, not Lock (Dec 14 fix): get_paper_incubator() holds this lock while PaperIncubator()
++# calls init_incubation_table(), which takes it again. With a plain Lock that self-deadlocked the
++# first crypto cycle of every process, so no crypto trades were evaluated and the worker was
++# killed and restarted every 2 minutes.
++_inc_lock = threading.RLock()
+ _initialized_inc_dbs: set = set()
+ _incubator_singleton: Optional["PaperIncubator"] = None
+ 

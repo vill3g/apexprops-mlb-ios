@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "allowed_assets": [
+    "ETH"
+  ],
+  "min_entry_price": 0.45,
+  "max_entry_price": 0.68,
+  "no_blocks": true,
+  "shadow_only": true
+}

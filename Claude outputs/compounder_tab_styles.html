@@ -1,0 +1,85 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compounder tab styles</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#02040a;color:#e2e8f0;font:13px system-ui,sans-serif;padding:20px}
+h1{font-size:16px;margin:0 0 4px}p.s{color:#94a3b8;margin:0 0 18px}
+.wrap{display:flex;gap:26px;flex-wrap:wrap;justify-content:center}
+.col h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8;margin:0 0 3px;text-align:center}
+.col p{margin:0 0 8px;text-align:center;color:#64748b;font-size:11px;max-width:390px}
+.phone{width:390px;height:844px;border:1px solid #1e293b;border-radius:34px;overflow:hidden;position:relative;box-shadow:0 20px 60px rgba(0,0,0,.6);background:var(--bg);color:var(--tx);font-family:var(--ff)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.hd{height:76px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--ln);background:var(--hdbg)}
+.pic{width:56px;height:56px;border-radius:12px;border:2px solid var(--ac);background:#1b2538;box-shadow:0 0 14px var(--ac)}
+.hd b{font:500 26px/1 Impact,sans-serif;display:block}
+.banner{text-align:center;font:800 10px ui-monospace,monospace;letter-spacing:.2em;padding:7px;background:var(--bn);border-bottom:1px solid var(--bnl);color:var(--bnt)}
+.open{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;font-weight:700;border-bottom:1px solid var(--ln);background:var(--op)}
+.open i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#34d399;margin-right:9px;box-shadow:0 0 8px #34d399}
+.open b{color:#fb7185;font-family:ui-monospace,monospace}
+.lv{padding:11px 14px 10px;background:var(--lvbg);border-bottom:1px solid var(--ln);position:relative}
+.r1{display:flex;align-items:center;gap:8px}
+.lvl{font:800 13px ui-monospace,monospace;color:var(--ac2);letter-spacing:.06em}
+.pill{padding:6px 10px;border-radius:9px;font:700 11px ui-monospace,monospace;border:1px solid var(--ln);background:rgba(255,255,255,.04)}
+.pill.c{color:#67e8f9;border-color:rgba(34,211,238,.45);margin-left:auto}.pill.r{color:#fb7185;border-color:rgba(251,113,133,.45)}
+.r2{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:end;margin-top:10px}
+.k{font:700 8.5px ui-monospace,monospace;letter-spacing:.12em;color:var(--mu)}
+.big{font:800 22px ui-monospace,monospace;line-height:1.1;margin-top:2px}
+.big em{font-style:normal;color:#38bdf8}.big i{font:600 11px ui-monospace,monospace;color:#34d399;font-style:normal;margin-left:4px}
+.est{text-align:right;color:var(--ac2)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:52px;margin-top:12px;position:relative}
+.bars span{flex:1;border-radius:4px 4px 1px 1px;background:var(--bar)}
+.bars .now{background:var(--barnow);box-shadow:0 0 12px var(--ac2)}
+.nums{display:flex;gap:3px;margin-top:3px;font:600 8px ui-monospace,monospace;color:var(--mu)}.nums span{flex:1;text-align:center}
+.vault{display:flex;justify-content:space-between;margin-top:8px;font:600 10px ui-monospace,monospace;color:var(--mu)}.vault b{color:var(--ac2)}
+.act{display:flex;gap:9px;padding:10px 12px 8px}
+.act div{flex:1;height:38px;border-radius:11px;display:flex;gap:7px;align-items:center;justify-content:center;font-weight:800;font-size:12.5px;background:var(--ab);border:1px solid var(--abl);color:var(--abt)}
+.chance{display:flex;align-items:center;gap:9px;padding:4px 14px 9px;font:700 10px ui-monospace,monospace;color:var(--mu);letter-spacing:.08em}
+.chance .bar{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}.chance .bar i{display:block;height:100%;width:63%;background:var(--cb)}
+.chance b{color:#fff;font-size:17px}
+.leg{margin:0 12px 8px;padding:9px 11px;border-radius:13px;background:var(--lg);border:1px solid var(--ln);display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;position:relative;overflow:hidden}
+.leg:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--lc,#38bdf8);box-shadow:0 0 10px var(--lc,#38bdf8)}
+.leg.no{--lc:#fb7185}
+.crest{width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,.06);display:grid;place-items:center;font-size:16px}
+.leg b{display:block;font-size:12.5px}.leg small{display:block;color:var(--mu);font:500 10px ui-monospace,monospace;margin-top:3px}
+.pr{text-align:right;font:800 16px ui-monospace,monospace}.pr span{display:block;font:700 9px ui-monospace,monospace;padding:1px 6px;border-radius:5px;margin:0 0 3px auto;width:max-content}
+.n{background:rgba(251,113,133,.16);color:#fb7185}.y{background:rgba(52,211,153,.16);color:#34d399}
+.va{margin:0 12px;height:36px;border-radius:11px;display:grid;place-items:center;font:700 11px ui-monospace,monospace;color:#7dd3fc;border:1px solid rgba(56,189,248,.3);background:rgba(56,189,248,.06)}
+.dock{position:absolute;left:0;right:0;bottom:0;height:54px;border-radius:20px 20px 0 0;background:#0c0c10;border-top:1px solid var(--ln);padding:12px 16px;display:flex;justify-content:space-between;font:800 11px ui-monospace,monospace;letter-spacing:.08em}.dock span:last-child{color:#c084fc}
+/* themes */
+.t1{--bg:#05070f;--tx:#e2e8f0;--ln:rgba(255,255,255,.08);--ac:#22d3ee66;--ac2:#fbbf24;--mu:#94a3b8;--hdbg:#070b14;--bn:linear-gradient(90deg,transparent,rgba(245,158,11,.3),transparent);--bnl:rgba(245,158,11,.6);--bnt:#fbbf24;--op:#070b14;--lvbg:radial-gradient(120% 140% at 85% 0%,rgba(245,158,11,.14),transparent 55%),#0a0f1b;--bar:linear-gradient(#2b3a55,#141c2d);--barnow:linear-gradient(#fde68a,#f59e0b 60%,#b45309);--ab:rgba(16,185,129,.12);--abl:rgba(16,185,129,.4);--abt:#6ee7b7;--cb:linear-gradient(90deg,#22d3ee,#34d399);--lg:linear-gradient(135deg,#0d1424,#090e1a);--ff:system-ui}
+.t2{--bg:#070713;--tx:#ede9fe;--ln:rgba(167,139,250,.2);--ac:#a78bfa88;--ac2:#c4b5fd;--mu:#a1a1c8;--hdbg:#0a0a1c;--bn:linear-gradient(90deg,#1e1b4b,#312e81,#1e1b4b);--bnl:#6366f1;--bnt:#c7d2fe;--op:rgba(99,102,241,.06);--lvbg:linear-gradient(160deg,rgba(99,102,241,.22),rgba(236,72,153,.1) 60%,transparent),#0c0c20;--bar:linear-gradient(#3b3a66,#1a1a38);--barnow:linear-gradient(#f0abfc,#a78bfa 60%,#6366f1);--ab:rgba(99,102,241,.14);--abl:rgba(129,140,248,.5);--abt:#c7d2fe;--cb:linear-gradient(90deg,#818cf8,#e879f9);--lg:rgba(255,255,255,.04);--ff:system-ui}
+.t2 .leg,.t2 .lv{backdrop-filter:blur(8px)}
+.t3{--bg:#030806;--tx:#d1fae5;--ln:rgba(52,211,153,.2);--ac:#34d39988;--ac2:#4ade80;--mu:#6b9a86;--hdbg:#04100b;--bn:#04140d;--bnl:#10b981;--bnt:#34d399;--op:#04100b;--lvbg:linear-gradient(rgba(52,211,153,.04) 1px,transparent 1px) 0 0/100% 14px,linear-gradient(90deg,rgba(52,211,153,.04) 1px,transparent 1px) 0 0/14px 100%,#050d09;--bar:linear-gradient(#14532d,#0a2417);--barnow:linear-gradient(#bbf7d0,#4ade80 60%,#16a34a);--ab:transparent;--abl:#10b981;--abt:#34d399;--cb:linear-gradient(90deg,#10b981,#a3e635);--lg:#050d09;--ff:ui-monospace,Menlo,Consolas,monospace}
+.t3 .leg,.t3 .pill,.t3 .act div{border-radius:4px}
+.t4{--bg:#0a0806;--tx:#fef3c7;--ln:rgba(251,191,36,.18);--ac:#fbbf2488;--ac2:#fcd34d;--mu:#a8987a;--hdbg:#100c07;--bn:linear-gradient(90deg,#1c1304,#4a3410,#1c1304);--bnl:#d97706;--bnt:#fde68a;--op:#100c07;--lvbg:radial-gradient(90% 120% at 50% -20%,rgba(251,191,36,.25),transparent 60%),#130e07;--bar:linear-gradient(#4a3a1a,#241a0a);--barnow:linear-gradient(#fff7d6,#fcd34d 55%,#b45309);--ab:rgba(251,191,36,.1);--abl:rgba(251,191,36,.45);--abt:#fcd34d;--cb:linear-gradient(90deg,#d97706,#fde68a);--lg:linear-gradient(135deg,#17110a,#0e0a06);--ff:Georgia,serif}
+.t4 .big,.t4 .lvl,.t4 .est,.t4 .pr{font-family:Georgia,serif}
+.ring{position:absolute;right:14px;top:44px;width:54px;height:54px}
+</style></head><body>
+<h1>Compounder tab — four ways to spice it up</h1><p class="s">Same layout you like (banner, open position, level panel, step chart, buttons, chance bar, legs, view all). Only the look changes. Phone size, sample data.</p>
+<div class="wrap" id="w"></div>
+<script>
+const themes=[
+['t1','A · Gold glow','Warm gold glow on the level panel, taller step chart with the current step lit, accent bars on each leg.'],
+['t2','B · Neon glass','Indigo and magenta gradient glass panels, soft purple glows, frosted leg cards.'],
+['t3','C · Terminal','Green-on-black trading terminal: grid-line panel, mono type, sharp corners.'],
+['t4','D · Vault luxe','Gold and serif numerals like a private vault, warm lighting and brushed-gold bars.']];
+const hts=[30,32,35,38,41,44,47,50,54,58,62,66,70,75,80,85,90,94,97,100];
+const tpl=(t)=>`<div class="col"><h2>${t[1]}</h2><p>${t[2]}</p><div class="phone ${t[0]}">
+<div class="hd"><div class="pic"></div><div><b>$0.92</b><b style="color:#fb7185">$6.14</b></div></div>
+<div class="banner">COMPOUNDER</div>
+<div class="open"><span><i></i>1 open position</span><b>-$0.06 ▾</b></div>
+<div class="lv">
+ <div class="r1"><span class="lvl">LEVEL 1 / 20</span><span class="pill c">⚙ Customize</span><span class="pill r">↺ Reset</span></div>
+ <div class="r2"><div><div class="k">WAGER</div><div class="big">$0.73</div></div><div><div class="k">TARGET PAYOUT</div><div class="big"><em>$2.19</em><i>+200%</i></div></div><div class="est"><div class="k">STEP 20 EST.</div><div class="big">$3,188</div></div></div>
+ <div class="bars">${hts.map((h,i)=>`<span class="${i?'':'now'}" style="height:${h}%"></span>`).join('')}</div>
+ <div class="nums">${hts.map((h,i)=>`<span>${i+1}</span>`).join('')}</div>
+ <div class="vault"><span>Win this step to unlock level 2</span><span>🔒 Vault <b>$0.00 · 20%</b></span></div>
+</div>
+<div class="act"><div>● In Play</div><div>● Ladder ON</div></div>
+<div class="chance"><span>CHANCE ALL LEGS HIT</span><div class="bar"><i></i></div><b>63%</b></div>
+<div class="leg no"><div class="crest">🏀</div><div><b>No San Antonio -18.5</b><small>Spurs @ Cavaliers · 57–50 · 3:45 2nd</small></div><div class="pr"><span class="n">NO</span><b style="color:#fbbf24">88%</b></div></div>
+<div class="leg"><div class="crest">🏀</div><div><b>James Harden · O3.5 Ast</b><small>3 Ast · need 1 more (4+)</small></div><div class="pr"><span class="y">YES</span><b style="color:#fbbf24">91%</b></div></div>
+<div class="leg no"><div class="crest">🏒</div><div><b>No Toronto -2.5</b><small>Leafs @ Wild · 2–1 · 17:58 2nd</small></div><div class="pr"><span class="n">NO</span><b style="color:#fb7185">79%</b></div></div>
+<div class="va">📋 View All Steps · 20</div>
+<div class="dock"><span>⚡ RECENT TRADES</span><span>VIEW ALL</span></div>
+</div></div>`;
+document.getElementById('w').innerHTML=themes.map(tpl).join('');
+</script></body></html>

@@ -1,0 +1,937 @@
+diff --git a/backend/btc/auto_executor/saas_broadcaster.py b/backend/btc/auto_executor/saas_broadcaster.py
+index e34c3b0..6f24cfd 100644
+--- a/backend/btc/auto_executor/saas_broadcaster.py
++++ b/backend/btc/auto_executor/saas_broadcaster.py
+@@ -206,6 +206,8 @@ from backend.btc.indicators import add_all_indicators
+ 
+ from backend.btc.io_utils import atomic_json_write as _atomic_json_write
+ 
++from backend.btc.no_blocks import bypass as _nb_bypass  # Dec 14: "no_blocks" mode in entry_rules.json
++
+ from backend.btc.kalshi_trader import PAPER_LATENCY_TAX_DOLLARS, KalshiTrader
+ 
+ from backend.btc.kalshi_trader import filled_count as _filled_count
+@@ -967,7 +969,7 @@ class SaasBroadcasterMixin:
+                             f"[SaaS Multitenant] 🛑 US Market Open Blackout active ({_now_dt.strftime('%H:%M:%S')} ET). "
+                             f"Standing down new 15M {self.asset} entries during high-volatility opening bell."
+                         )
+-                        return
++                        if not _nb_bypass("L972 US market-open blackout"): return
+ 
+                 try:
+ 
+@@ -1831,7 +1833,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L1834 User  holding for opening confirmation"): return
+ 
+                             # Late-Entry Cutoff: Block new entries when seconds_left < 240s (sec_elapsed > 660s) across all modes
+                             if _is_initial_entry and (sec_elapsed > 660 or (900 - sec_elapsed) < 240):
+@@ -1839,7 +1841,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛑 LATE-ENTRY CUTOFF: User {user.get('username')} skipped late-candle initial entry "
+                                     f"(sec_elapsed={sec_elapsed:.0f}s > 660s / < 240s remaining) on {current_interval_id} to eliminate terminal gamma risk."
+                                 )
+-                                return
++                                if not _nb_bypass("L1842 LATE-ENTRY CUTOFF: User  skipped late"): return
+ 
+                             # Prime Window Cutoff: standard M05-M09 (300s-540s); M04 (240s-300s) & M10 (540s-600s) allowed strictly for A+ setups (P>=75%, edge>=+4¢)
+                             if _is_initial_entry and sec_elapsed > 600 and not (is_auto_force or is_one_shot):
+@@ -1847,7 +1849,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛑 PRIME WINDOW ELAPSED: User {user.get('username')} skipped late entry "
+                                     f"(sec_elapsed={sec_elapsed:.0f}s > 600s / 10.0m) on {current_interval_id}."
+                                 )
+-                                return
++                                if not _nb_bypass("L1850 PRIME WINDOW ELAPSED: User  skipped la"): return
+ 
+                             _is_extended_a_plus_window = bool(_is_initial_entry and (sec_elapsed > 540) and not (is_auto_force or is_one_shot))
+ 
+@@ -2042,7 +2044,7 @@ class SaasBroadcasterMixin:
+                                                             f"[SaaS Multitenant] 🛡️ P15H Surfer Boundary Guard: Standing down {user.get('username')} {self.asset} YES "
+                                                             f"(touched P15H=${_p15_hi:,.2f} without confirmed close breakout; spot=${_p15_spot:,.2f}, NO ask=${_p15_n_ask:.2f})."
+                                                         )
+-                                                        return
++                                                        if not _nb_bypass("L2045 P15H Surfer Boundary Guard: Standing down"): return
+                                             elif g_dir == "NO" and _p15_last_touch == "P15L":
+                                                 _confirmed_p15l_break = bool(_p15_brk_ok and _p15_lo > 0 and _p15_spot < _p15_lo and "FAILED" not in _p15_st_u)
+                                                 if not _confirmed_p15l_break:
+@@ -2057,7 +2059,7 @@ class SaasBroadcasterMixin:
+                                                             f"[SaaS Multitenant] 🛡️ P15L Surfer Boundary Guard: Standing down {user.get('username')} {self.asset} NO "
+                                                             f"(touched P15L=${_p15_lo:,.2f} without confirmed close breakdown; spot=${_p15_spot:,.2f}, YES ask=${_p15_y_ask:.2f})."
+                                                         )
+-                                                        return
++                                                        if not _nb_bypass("L2060 P15L Surfer Boundary Guard: Standing down"): return
+                                         # Enforce calibrated +2¢ positive EV, 1H macro trend alignment, M4/M10 A+ requirement, anti-fade P15 guard, & side alignment
+                                         _emp_roc60 = float(_emp_conf_d.get("roc_60m", 0.0) or 0.0)
+                                         _emp_opp_p15_brk = bool(_emp_conf_d.get("p15_opp_body_confirmed", False))
+@@ -2075,7 +2077,7 @@ class SaasBroadcasterMixin:
+                                                             f"[SaaS Multitenant] 🛡️ CVD Divergence Veto blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                             f"90s aggressive CVD={_cvd_r_all:+.2f} ({_cvd_m_all.get('trade_count')} trades, threshold ±0.55) strongly opposes {g_dir}."
+                                                         )
+-                                                        return
++                                                        if not _nb_bypass("L2078 CVD Divergence Veto blocked"): return
+                                             except Exception:
+                                                 pass
+                                             _exh_act, _exh_side, _exh_ask = _resolve_1h_exhaustion(g_dir, _emp_roc60, _emp_roc15, yes_ask, no_ask)
+@@ -2092,7 +2094,7 @@ class SaasBroadcasterMixin:
+                                                     f"[SaaS Multitenant] 🛡️ 1H Exhaustion Guard blocked stretched chase for {user.get('username')} {self.asset} {g_dir}: "
+                                                     f"1H={_emp_roc60:+.2f}%, 15m={_emp_roc15:+.2f}% (fade ask ${_exh_ask:.2f} outside [$0.39, $0.68])."
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2095 1H Exhaustion Guard blocked stretched chase for"): return
+                                         if g_dir in ("YES", "NO") and not _is_asymmetric_fade:
+                                             # Run Empirical15M + Live 90s CVD Consensus Override FIRST before directional vetoes,
+                                             # so stale AI direction isn't killed by CVD/1H vetoes before flipping to the live consensus side.
+@@ -2127,7 +2129,7 @@ class SaasBroadcasterMixin:
+                                                         f"[SaaS Multitenant] 🛡️ Empirical15M v2.1 Side Conflict for {user.get('username')} on {self.asset}: "
+                                                         f"AI={g_dir} vs Empirical={_emp_side} (P={_emp_p_true:.1f}% >= 65.0%, edge={_emp_edge:+.1f}¢). Standing down."
+                                                     )
+-                                                    return
++                                                    if not _nb_bypass("L2130 Empirical15M v2.1 Side Conflict for  o"): return
+                                                 else:
+                                                     logger.info(
+                                                         f"[SaaS Multitenant] ⚡ Empirical15M v2.1 Soft Conflict Bypassed for {user.get('username')} on {self.asset}: "
+@@ -2138,20 +2140,20 @@ class SaasBroadcasterMixin:
+                                                     f"[SaaS Multitenant] 🛡️ Anti-Fade P15H/L Guard blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                     f"confirmed 1m body break already closed on opposite P15 boundary after M5 (81-89% continuation WR). Refusing to fade."
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2141 Anti-Fade P15H/L Guard blocked"): return
+                                             if (g_dir == "YES" and bool(_emp_conf_d.get("p15h_double_top_reject", False))) or (g_dir == "NO" and bool(_emp_conf_d.get("p15l_double_bottom_reject", False))):
+                                                 logger.info(
+                                                     f"[SaaS Multitenant] 🛡️ P15 Double-Tap Rejection Guard blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                     f"2+ taps rejected at {'P15H (double-top)' if g_dir == 'YES' else 'P15L (double-bottom)'}. Refusing to chase."
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2147 P15 Double-Tap Rejection Guard blocked"): return
+                                             _p15_st = str(_emp_conf_d.get("p15_status") or "")
+                                             if (g_dir == "NO" and _p15_st == "P15L_RECLAIM_BOUNCE") or (g_dir == "YES" and _p15_st == "P15H_FAILED_BREAKOUT"):
+                                                 logger.info(
+                                                     f"[SaaS Multitenant] 🛡️ P15 Reclaim/Failed-Breakout Guard blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                     f"p15_status={_p15_st}. Refusing to chase failed boundary break."
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2154 P15 Reclaim/Failed-Breakout Guard blocked"): return
+                                             # Pillar 1: True Multi-Exchange CVD Divergence Veto (Coinbase + Bitstamp 90s aggressive flow)
+                                             try:
+                                                 from backend.btc.institutional_15m_alphas import get_live_cvd_metrics
+@@ -2163,7 +2165,7 @@ class SaasBroadcasterMixin:
+                                                             f"[SaaS Multitenant] 🛡️ CVD Divergence Veto blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                             f"90s aggressive CVD={_cvd_r:+.2f} ({_cvd_m.get('trade_count')} trades, threshold ±0.55) strongly opposes {g_dir}."
+                                                         )
+-                                                        return
++                                                        if not _nb_bypass("L2166 CVD Divergence Veto blocked"): return
+                                             except Exception:
+                                                 pass
+                                             if _is_extended_a_plus_window and not _emp_is_a_plus:
+@@ -2171,7 +2173,7 @@ class SaasBroadcasterMixin:
+                                                     f"[SaaS Multitenant] 🛡️ M4/M10 A+ Window Gate blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                     f"sec={sec_elapsed:.0f}s requires P>=75% & edge>=+4¢ (or P15+RVOL>=1.5x); got P={_emp_p_true:.1f}%, edge={_emp_edge:+.1f}¢."
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2174 M4/M10 A+ Window Gate blocked"): return
+                                             _exh_act, _exh_side, _exh_ask = _resolve_1h_exhaustion(g_dir, _emp_roc60, _emp_roc15, yes_ask, no_ask)
+                                             if _exh_act == "FLIP":
+                                                 logger.info(
+@@ -2186,7 +2188,7 @@ class SaasBroadcasterMixin:
+                                                     f"[SaaS Multitenant] 🛡️ 1H Exhaustion Guard blocked stretched chase for {user.get('username')} {self.asset} {g_dir}: "
+                                                     f"1H={_emp_roc60:+.2f}%, 15m={_emp_roc15:+.2f}% (fade ask ${_exh_ask:.2f} outside [$0.39, $0.68])."
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2189 1H Exhaustion Guard blocked stretched chase for"): return
+                                             if False and _emp_edge < 2.0:
+                                                 logger.info(
+                                                     f"[SaaS Multitenant] 🛡️ Empirical15M v2.1 Edge Gate blocked {user.get('username')} {self.asset} {g_dir}: "
+@@ -2199,7 +2201,7 @@ class SaasBroadcasterMixin:
+                                                     f"[SaaS Multitenant] 🛡️ {user.get('username')} {self.asset} {current_interval_id}: "
+                                                     f"{_emp_res.get('reason')} (P={_emp_p_true:.1f}%, edge={_emp_edge:+.1f}¢)"
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2202 Empirical15M allow=False"): return
+                                             logger.info(
+                                                 f"[SaaS Multitenant] ✅ Empirical15M v2.1 Edge Confirmed on {self.asset} {g_dir}: "
+                                                 f"P_true={_emp_p_true:.1f}%, edge={_emp_edge:+.1f}¢ ({_emp_res.get('latency_ms')}ms)"
+@@ -2402,13 +2404,13 @@ class SaasBroadcasterMixin:
+                                                         f"[SaaS Multitenant] 🛡️ Post-EIT Anti-Fade P15H/L Guard blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                         f"opposite P15 boundary already confirmed by closed 1m body after M5. Standing down."
+                                                     )
+-                                                    return
++                                                    if not _nb_bypass("L2405 Post-EIT Anti-Fade P15H/L Guard blocked"): return
+                                                 if _is_extended_a_plus_window and not (_emp_is_a_plus if '_emp_is_a_plus' in locals() else (_emp_p_true >= 75.0 and _emp_edge >= 4.0 and (0.35 <= _emp_ask <= 0.68))):
+                                                     logger.debug(
+                                                         f"[SaaS Multitenant] 🛡️ Post-EIT M4/M10 A+ Window Gate blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                         f"sec={sec_elapsed:.0f}s requires P>=75% & edge>=+4¢ (got P={_emp_p_true:.1f}%, edge={_emp_edge:+.1f}¢)."
+                                                     )
+-                                                    return
++                                                    if not _nb_bypass("L2411 Post-EIT M4/M10 A+ Window Gate blocked"): return
+                                                 _exh_act_pe, _exh_side_pe, _exh_ask_pe = _resolve_1h_exhaustion(g_dir, _emp_roc60, _emp_roc15, yes_ask, no_ask)
+                                                 if _exh_act_pe == "FLIP":
+                                                     logger.info(
+@@ -2422,13 +2424,13 @@ class SaasBroadcasterMixin:
+                                                         f"[SaaS Multitenant] 🛡️ Post-EIT 1H Exhaustion Guard blocked {user.get('username')} {self.asset} {g_dir}: "
+                                                         f"1H ROC={_emp_roc60:+.2f}% (15m={_emp_roc15:+.2f}%). Standing down."
+                                                     )
+-                                                    return
++                                                    if not _nb_bypass("L2425 Post-EIT 1H Exhaustion Guard blocked"): return
+                                                 if g_dir != _emp_side and _emp_p_true >= 65.0:
+                                                     logger.info(
+                                                         f"[SaaS Multitenant] 🛡️ Post-EIT Empirical15M v2.1 Side Conflict blocked {user.get('username')} {self.asset}: "
+                                                         f"EIT/Shadow={g_dir} vs Empirical={_emp_side} (P={_emp_p_true:.1f}% >= 65.0%, edge={_emp_edge:+.1f}¢). Standing down."
+                                                     )
+-                                                    return
++                                                    if not _nb_bypass("L2431 Post-EIT Empirical15M v2.1 Side Conflict blocked"): return
+                                                 if False and _emp_edge < 2.0:
+                                                     logger.info(
+                                                         f"[SaaS Multitenant] 🛡️ Post-EIT Empirical15M v2.1 Edge Gate blocked {user.get('username')} {self.asset} {g_dir}: "
+@@ -2490,7 +2492,7 @@ class SaasBroadcasterMixin:
+                                                 logger.info(
+                                                     f"[SaaS Multitenant] 🛡️ User {user.get('username')} honoring AI/Swarm PASS verdict on {current_interval_id}: {g_reason}"
+                                                 )
+-                                                return
++                                                if not _nb_bypass("L2493 User  honoring AI/Swarm PASS verdict o"): return
+ 
+                                         if not _is_shadow_ai_exec and g_dir not in ("YES", "NO"):
+                                             from backend.btc.gemini_15m_gate import resolve_5_tier_authority
+@@ -2586,7 +2588,7 @@ class SaasBroadcasterMixin:
+                                             f"on {current_interval_id}: {g_dir} conviction {g_conf:.1f}% < 65.0% threshold. "
+                                             f"Skipping coin-flip entry to protect settlement win rate."
+                                         )
+-                                        return
++                                        if not _nb_bypass("L2589 CONVICTION FLOOR VETO: User"): return
+ 
+                                 elif is_eit_family and g_dir not in ("YES", "NO") and not (
+                                     str(gemini_decision.get("playbook", "")) == "QWEN_QLORA_GATE"
+@@ -2776,7 +2778,7 @@ class SaasBroadcasterMixin:
+ 
+                                 # Time Decay block (unless force trade is active)
+ 
+-                                return
++                                if not _nb_bypass("L2779 Shadow AI Regime for  on"): return
+ 
+                             # Opening window is 65s-150s (first 85s after 65s confirmation delay)
+ 
+@@ -2786,7 +2788,7 @@ class SaasBroadcasterMixin:
+ 
+                             if conf < min_conf and not (is_auto_force or is_ignore_pass_tech or is_one_shot or is_eit_family or _is_swarm_model):
+ 
+-                                return
++                                if not _nb_bypass("L2789 min confidence floor"): return
+ 
+                         elif eff_style == "PREDICTION":
+ 
+@@ -2796,7 +2798,7 @@ class SaasBroadcasterMixin:
+ 
+                                 logger.debug(f"[SaaS Broadcast] User {user.get('username')} PREDICTION waiting for 1m 30s open (sec_elapsed={sec_elapsed:.0f}s < 90s)")
+ 
+-                                return
++                                if not _nb_bypass("L2799 User  PREDICTION waiting for 1m 30s op"): return
+ 
+                             if sec_left < 15:
+ 
+@@ -2808,7 +2810,7 @@ class SaasBroadcasterMixin:
+ 
+                                 logger.debug(f"[SaaS Broadcast] User {user.get('username')} PREDICTION skipped: conf {actual_win_conf:.1f}% < 58.0%")
+ 
+-                                return
++                                if not _nb_bypass("L2811 User  PREDICTION skipped: conf"): return
+ 
+                         dir_clean = str(direction).upper().strip()
+ 
+@@ -2892,7 +2894,7 @@ class SaasBroadcasterMixin:
+ 
+                                 logger.info(f"[SaaS Broadcast] {_guard_block} — trade blocked for {user.get('username')} on {current_interval_id}")
+ 
+-                                return
++                                if not _nb_bypass("L2895 _guard_block} — trade blocked for  on"): return
+ 
+                         consume_one_shot = bool(is_one_shot and side in ("yes", "no"))
+ 
+@@ -2950,13 +2952,13 @@ class SaasBroadcasterMixin:
+ 
+                                 logger.info(f"[SaaS Broadcast] User {user.get('username')} skipping: CAPITAL GUARD strictly blocks trades in zero-edge chop.")
+ 
+-                                return
++                                if not _nb_bypass("L2953 User  skipping: CAPITAL GUARD strictly"): return
+ 
+                             if has_hard_safety_veto and not (is_one_shot or is_auto_force or is_eit_family or gemini_authoritative or is_pure_ai):
+ 
+                                 logger.info(f"[SaaS Broadcast] User {user.get('username')} skipping: Explicit safety veto active in catalysts ({cats_joined[:80]}).")
+ 
+-                                return
++                                if not _nb_bypass("L2959 User  skipping: Explicit safety veto a"): return
+ 
+                             if is_auto_force or is_one_shot or is_eit_family:
+ 
+@@ -3101,7 +3103,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛡️ PIN-RISK CUSHION VETO on {current_interval_id} for user {user.get('username')}: "
+                                     f"Contested {_asset_pin} cushion ${_cur_spot_dist:.2f} < ${_pin_thresh:.2f} with {sec_left}s remaining and sub-80% conviction ({conf:.1f}%). Trade aborted."
+                                 )
+-                                return
++                                if not _nb_bypass("L3104 PIN-RISK CUSHION VETO on  for user"): return
+ 
+                         # Hard Directional Veto Enforcement:
+ 
+@@ -3149,7 +3151,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L3152 User  trade blocked"): return
+ 
+                         if side == "yes" and "Blocked ABOVE (YES)" in cats_joined and not (is_auto_force or is_one_shot):
+ 
+@@ -3177,7 +3179,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L3180 User  trade blocked"): return
+ 
+                         # Enforce explicit safety veto even when side was set in standard (non-forced) mode
+ 
+@@ -3185,7 +3187,7 @@ class SaasBroadcasterMixin:
+ 
+                             logger.info(f"[SaaS Broadcast] User {user.get('username')} skipping: Explicit safety veto active on {side.upper()} ({cats_joined[:80]}).")
+ 
+-                            return
++                            if not _nb_bypass("L3188 User  skipping: Explicit safety veto a"): return
+ 
+                         # ── 7-FACTOR MULTI-CONFLUENCE DIRECTIONAL INDICATOR GUARD / FLIPPER ──
+ 
+@@ -3367,7 +3369,7 @@ class SaasBroadcasterMixin:
+ 
+                                             )
+ 
+-                                            return
++                                            if not _nb_bypass("L3370 7-Factor Directional Confluence vetoed contrarian"): return
+ 
+                             # Always ensure 7-Factor Confluence factors are recorded in catalysts (for legacy non-Singularity styles only)
+                             if forecast and _dir_conf_res and not gemini_authoritative:
+@@ -3454,7 +3456,7 @@ class SaasBroadcasterMixin:
+ 
+                                     )
+ 
+-                                    return
++                                    if not _nb_bypass("L3457 3-TF Vector Alignment blocked  for"): return
+ 
+                         except Exception as _vec_err:
+ 
+@@ -3589,11 +3591,11 @@ class SaasBroadcasterMixin:
+                                         f"[SaaS Multitenant] 🛑 User {user.get('username')} trade blocked by Strike-Pin Deadzone (Neutral Wall): "
+                                         f"{_asset_up} spot ${c_close:,.4f} vs strike ${strike:,.4f} (|delta|=${abs(delta_strike):.4f} <= ${_dz_tol:.4f})."
+                                     )
+-                                    return
++                                    if not _nb_bypass("L3592 User  trade blocked by Strike-Pin Dead"): return
+                             except Exception as _ob_err:
+                                 logger.warning(f"[SaaS Multitenant] Orderbook wall inversion check fallback to deadzone block: {_ob_err}")
+                                 if not (is_pure_ai or is_auto_force or is_one_shot):
+-                                    return
++                                    if not _nb_bypass("L3596 Orderbook wall inversion check fallback to deadzon"): return
+ 
+                         # Scale conflict thresholds proportionally for BTC, SOL, DOGE, GOLD, and Forex
+ 
+@@ -3663,7 +3665,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L3666 Spot-Above-Strike Guard: Blocked NO entry for"): return
+ 
+                             else:
+ 
+@@ -3675,7 +3677,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L3678 Spot-Above-Strike Guard: Blocked NO entry for"): return
+ 
+                         # ── 3-OF-3 CORE DIRECTIONAL FLIP (Upstream — BEFORE chart_conflict / corridor blocks) ──
+                         # Tightened: Only flip when all 3 core factors show REAL directional strength (not flat noise):
+@@ -3783,7 +3785,7 @@ class SaasBroadcasterMixin:
+                                     f"into {'oversold support (RSI=' + f'{rsi_val:.1f}' + ', BB %b=' + f'{_bb_b0:.2f}' + ')' if _is_extreme_oversold else 'CVD accumulation (+' + f'{_cvd_val:,.0f}' + ')'}. "
+                                     f"Re-evaluation for YES failed (clear={_can_clear_yes}, buyers={_has_buyer_flow}, discount_yes={_is_discount_yes}). Standing down."
+                                 )
+-                                return
++                                if not _nb_bypass("L3786 Oversold/CVD Guard: Vetoed NO entry for"): return
+                             elif is_ai_mandated or _is_downtrend:
+                                 logger.info(f"[SaaS Multitenant] 🎯 AI/Trend Mandated: Honoring pure physical NO (downtrend={_is_downtrend}) at moderate oversold levels for {user.get('username')}.")
+                             elif is_gemini_every_interval or is_auto_force or is_one_shot:
+@@ -3805,7 +3807,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛑 Oversold Shorting Ban: Blocked NO entry for {user.get('username')} "
+                                     f"into oversold support (RSI={rsi_val:.1f}, BB %b={_bb_b0:.2f})."
+                                 )
+-                                return
++                                if not _nb_bypass("L3808 Oversold Shorting Ban: Blocked NO entry for"): return
+ 
+                         # ── RULE 2: CVD Hard Inversion & Active Reversal Pivot ──
+ 
+@@ -3864,7 +3866,7 @@ class SaasBroadcasterMixin:
+                                     f"into {'overbought resistance (RSI=' + f'{_rsi_gate:.1f}' + ', BB %b=' + f'{_bb_b0:.2f}' + ')' if _is_extreme_overbought else 'CVD distribution (' + f'{_cvd_val:,.0f}' + ')'}. "
+                                     f"Re-evaluation for NO failed (clear={_can_clear_no}, sellers={_has_seller_flow}, discount_no={_is_discount_no}). Standing down."
+                                 )
+-                                return
++                                if not _nb_bypass("L3867 Overbought/CVD Guard: Vetoed YES entry for"): return
+                             else:
+                                 _cats_all = list(forecast.get("catalysts") or [])
+                                 _ml_favors_no = (
+@@ -3897,7 +3899,7 @@ class SaasBroadcasterMixin:
+                                         f"with negative CVD (div={_cvd_div_gate:.1f}, val={_cvd_val_gate:.0f}) and RSI={_rsi_gate:.1f} for {user.get('username')}. "
+                                         f"No confirmed ML NO consensus to invert — standing down to preserve bankroll."
+                                     )
+-                                    return
++                                    if not _nb_bypass("L3900 CVD Overbought Kill-Gate: Blocked YES entry at BB "): return
+ 
+                         chart_conflict = False
+ 
+@@ -3937,7 +3939,7 @@ class SaasBroadcasterMixin:
+                                 logger.warning(
+                                     f"[SaaS Multitenant] [BLOCKED] User {user.get('username')} trade blocked: Side {side.upper()} conflicts with physical chart trend ({conflict_reason})."
+                                 )
+-                                return
++                                if not _nb_bypass("L3940 [BLOCKED] User  trade blocked: Side"): return
+ 
+                         # ── STRICT SYMMETRIC PHYSICAL TREND ALIGNMENT GATE ──
+ 
+@@ -3953,7 +3955,7 @@ class SaasBroadcasterMixin:
+                                     f"Market in established bullish uptrend/reversal (1h={c_trend_1h}, EMA9={c_ema9:.2f} > EMA21={c_ema21:.2f}, "
+                                     f"Spot  vs VWAP , RSI={rsi_val:.1f})."
+                                 )
+-                                return
++                                if not _nb_bypass("L3956 User  counter-trend NO BLOCKED by Tren"): return
+ 
+                         elif side == "yes" and is_bearish_trend and not is_oversold_bounce:
+                             # Strict Trend Changing/Downtrend Guard: Never allow YES into an active bearish flush or breakdown
+@@ -3963,7 +3965,7 @@ class SaasBroadcasterMixin:
+                                     f"Market in established bearish downtrend/breakdown (1h={c_trend_1h}, EMA9={c_ema9:.2f} < EMA21={c_ema21:.2f}, "
+                                     f"Spot  vs VWAP , RSI={rsi_val:.1f})."
+                                 )
+-                                return
++                                if not _nb_bypass("L3966 User  counter-trend YES BLOCKED by Tre"): return
+ 
+                         # 3-Phase Time-Decay Engine Check: Pin Risk Veto in Phase 3
+ 
+@@ -4002,7 +4004,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛑 User {user.get('username')} trade blocked: Strike Pinned in Noise Buffer "
+                                     f"(Delta ${abs(delta_strike):.2f} < ${_min_strike_atr_buffer:.2f} ATR noise threshold)."
+                                 )
+-                                return
++                                if not _nb_bypass("L4005 User  trade blocked: Strike Pinned in"): return
+ 
+                         # Direction Prediction Enhancement: 3-Model Voting Ensemble Consensus Gating
+ 
+@@ -4032,7 +4034,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L4035 User  trade blocked"): return
+ 
+                             # Direction clash veto: if ensemble consensus direction strongly contradicts candidate side
+ 
+@@ -4046,7 +4048,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L4049 User  trade blocked"): return
+ 
+                             elif cons_dir in ("UP", "ABOVE", "YES") and side == "no":
+ 
+@@ -4058,7 +4060,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                return
++                                if not _nb_bypass("L4061 User  trade blocked"): return
+ 
+                         # Volatility Squeeze Deadzone Veto
+ 
+@@ -4082,7 +4084,7 @@ class SaasBroadcasterMixin:
+ 
+                             )
+ 
+-                            return
++                            if not _nb_bypass("L4085 User  trade blocked"): return
+ 
+                         # ── USER TOGGLE: EXECUTE OPPOSITE (FADE AI) ──
+                         if bool(user.get("execute_opposite", 0)) and side in ("yes", "no"):
+@@ -4121,27 +4123,27 @@ class SaasBroadcasterMixin:
+                                 f"[SaaS Multitenant] 🛑 SWARM EARLY-ENTRY WINDOW BLOCK: {current_interval_id} is at T+{sec_elapsed:.0f}s (> 240s max). "
+                                 f"Skipping late pullback fill for {user.get('username')} to prevent adverse selection."
+                             )
+-                            return
++                            if not _nb_bypass("L4124 SWARM EARLY-ENTRY WINDOW BLOCK:  is at"): return
+                         _is_live_mode_pre = str(user.get("crypto_trading_mode") or "PAPER").upper().strip() == "LIVE"
+                         if _is_swarm_override_pre and _is_live_mode_pre and float(conf or 0.0) < 74.0:
+                             logger.info(
+                                 f"[SaaS Multitenant] 🛑 SWARM LIVE CONVICTION FLOOR: {current_interval_id} conf={float(conf or 0.0):.1f}% < 74.0% "
+                                 f"for {user.get('username')} (LIVE). Standing down."
+                             )
+-                            return
++                            if not _nb_bypass("L4131 SWARM LIVE CONVICTION FLOOR:  conf="): return
+                         # Absolute Late-Entry Cutoff: Block all new entries when seconds_left < 240s (sec_elapsed > 660s)
+                         if _is_initial_entry and (sec_elapsed > 660 or (900 - sec_elapsed) < 240):
+                             logger.info(
+                                 f"[SaaS Multitenant] 🛑 LATE-INTERVAL ENTRY CUTOFF: {current_interval_id} is at T+{sec_elapsed:.0f}s (< 240s left). "
+                                 f"Blocking entry for {user.get('username')} to eliminate unprotected terminal gamma risk."
+                             )
+-                            return
++                            if not _nb_bypass("L4138 LATE-INTERVAL ENTRY CUTOFF:  is at T+"): return
+                         if _is_initial_entry and sec_elapsed > 300 and not (is_pure_ai or is_auto_force or is_one_shot or is_eit_family or _is_swarm_override_pre or _is_chop_trade_pre or _is_eit_pre):
+                             logger.info(
+                                 f"[SaaS Multitenant] 🛑 LATE-INTERVAL ENTRY GUARD: {current_interval_id} is at T+{sec_elapsed:.0f}s (> 300s max opening window). "
+                                 f"Skipping stale entry for {user.get('username')} to prevent late-candle theta decay."
+                             )
+-                            return
++                            if not _nb_bypass("L4144 LATE-INTERVAL ENTRY GUARD:  is at T+"): return
+ 
+                         # ── EMPIRICAL ENTRY CORRIDOR ENFORCEMENT ──────────────────────────────
+ 
+@@ -4228,7 +4230,7 @@ class SaasBroadcasterMixin:
+ 
+                                     )
+ 
+-                                    return
++                                    if not _nb_bypass("L4231 EIT Pullback Sniper STALKING for"): return
+ 
+                                 elif s_action == "BLOCK_THESIS_BROKEN":
+ 
+@@ -4240,7 +4242,7 @@ class SaasBroadcasterMixin:
+ 
+                                     )
+ 
+-                                    return
++                                    if not _nb_bypass("L4243 EIT Pullback Sniper BLOCKED for"): return
+ 
+                                 elif s_action in ("FIRE_SNIPE", "FIRE_DEADLINE"):
+ 
+@@ -4648,7 +4650,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] PROPHET NEGATIVE-EV GUARD: {user.get('username')} skipped {side.upper()} @ ${market_price:.2f} "
+                                     f"(P_prophet={_side_p_pct}%, NetEV={_side_ev_c}c < 0.0c after Kalshi fee)."
+                                 )
+-                                return
++                                if not _nb_bypass("L4651 PROPHET NEGATIVE-EV GUARD:  skipped"): return
+                             if (
+                                 _vp_norm is not None
+                                 and _vp_norm < 0.25
+@@ -4660,7 +4662,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] PROPHET LOW-VOL NEGATIVE-EV GUARD: {user.get('username')} skipped {side.upper()} @ ${market_price:.2f} "
+                                     f"(volPct={_vp_norm:.2f} < 0.25, NetEV={_side_ev_c}c < 0.0c)."
+                                 )
+-                                return
++                                if not _nb_bypass("L4663 PROPHET LOW-VOL NEGATIVE-EV GUARD:  sk"): return
+                         except Exception as _po_exec_err:
+                             logger.debug(f"[SaaS Multitenant] Prophet EV telemetry skipped: {_po_exec_err}")
+ 
+@@ -4674,7 +4676,7 @@ class SaasBroadcasterMixin:
+                                 f"[SaaS Multitenant] DEAD LOW-VOL CHOP GUARD: {user.get('username')} skipped {side.upper()} @ ${market_price:.2f} "
+                                 f"(volPct={_vp_norm:.2f} < 0.15 compressed chop)."
+                             )
+-                            return
++                            if not _nb_bypass("L4677 DEAD LOW-VOL CHOP GUARD:  skipped"): return
+ 
+                         user_mode = user.get('crypto_trading_mode') or user.get('trading_mode', 'PAPER')
+                         from backend.btc.auto_executor.remediations import compute_selective_risk_budget
+@@ -4698,7 +4700,7 @@ class SaasBroadcasterMixin:
+                                 f"[SaaS Multitenant] Selective Quality Gate blocked {current_interval_id} for {user.get('username')}: "
+                                 f"{_risk_budget['block_reason']}"
+                             )
+-                            return
++                            if not _nb_bypass("L4701 Selective Quality Gate blocked  for"): return
+ 
+                         if is_pure_ai or gemini_authoritative:
+                             _risk_budget["size_multiplier"] = 1.0
+@@ -4733,7 +4735,7 @@ class SaasBroadcasterMixin:
+                                         f"[SaaS Multitenant] 🛑 Macro Downtrend Gate: {user.get('username')} blocked {self.asset} YES "
+                                         f"into 1H {_m_1h} downtrend (range_24h={_r_pos:.2f}, cvd={_cvd_val:+.0f}, conf={float(conf or 0):.1f}% < 85%)."
+                                     )
+-                                    return
++                                    if not _nb_bypass("L4736 Macro Downtrend Gate:  blocked"): return
+                         except Exception as _macro_gate_err:
+                             logger.debug(f"[SaaS Multitenant] Macro gate check skipped: {_macro_gate_err}")
+ 
+@@ -4752,7 +4754,7 @@ class SaasBroadcasterMixin:
+                                         f"[SaaS Multitenant] 🛡️ Exhaustion & Negative-OBI Shield: {user.get('username')} blocked {self.asset} NO "
+                                         f"(range_24h={_exh_r_pos:.2f}, rsi={_exh_rsi:.1f}, obi={_exh_obi:+.1f}%, conf={float(conf or 0):.1f}% < 85%)."
+                                     )
+-                                    return
++                                    if not _nb_bypass("L4755 Exhaustion & Negative-OBI Shield:  blo"): return
+                         except Exception as _exh_gate_err:
+                             logger.debug(f"[SaaS Multitenant] Exhaustion shield check skipped: {_exh_gate_err}")
+ 
+@@ -4779,7 +4781,7 @@ class SaasBroadcasterMixin:
+                                                 f"[SaaS Multitenant] 🛡️ BTC Macro Trend Gate: {user.get('username')} blocked BTC YES "
+                                                 f"opposing mild BTC 1H trend ({_b_1h_t}, roc_1h={_b_1h_roc:+.3f}%; macro NO ask ${_macro_no_ask:.2f} outside [$0.39, $0.68])."
+                                             )
+-                                            return
++                                            if not _nb_bypass("L4782 BTC Macro Trend Gate:  blocked BTC YES"): return
+                                     elif side.upper() == "NO" and _b_1h_t in ("BULLISH", "UP", "STRONG_UP") and _b_1h_roc >= 0.05:
+                                         _macro_yes_ask = (float(yes_ask) / 100.0) if float(yes_ask or 0.0) > 1.0 else float(yes_ask or 0.0)
+                                         if 0.39 <= _macro_yes_ask <= 0.68:
+@@ -4794,7 +4796,7 @@ class SaasBroadcasterMixin:
+                                                 f"[SaaS Multitenant] 🛡️ BTC Macro Trend Gate: {user.get('username')} blocked BTC NO "
+                                                 f"opposing mild BTC 1H trend ({_b_1h_t}, roc_1h={_b_1h_roc:+.3f}%; macro YES ask ${_macro_yes_ask:.2f} outside [$0.39, $0.68])."
+                                             )
+-                                            return
++                                            if not _nb_bypass("L4797 BTC Macro Trend Gate:  blocked BTC NO"): return
+                                 else:
+                                     _exh_act_m, _exh_side_m, _exh_ask_m = _resolve_1h_exhaustion(side, _b_1h_roc, _b_15_roc, yes_ask, no_ask)
+                                     if _exh_act_m == "FLIP":
+@@ -4844,7 +4846,7 @@ class SaasBroadcasterMixin:
+                                             f"[SaaS Multitenant] 🛡️ High-Beta Satellite Gate: {user.get('username')} blocked {self.asset} {side.upper()} "
+                                             f"opposing BTC {_btc_side} in window {_win_suffix} (85% correlation co-directional alignment strictly enforced)."
+                                         )
+-                                        return
++                                        if not _nb_bypass("L4847 High-Beta Satellite Gate:  blocked"): return
+ 
+                                     # 4. If BTC has not yet traded in this window, check legacy BTC 1H macro trend ONLY when Empirical15M v2.1 has not already confirmed an edge
+                                     _eth_emp_edge = float((forecast or {}).get("empirical_edge_cents", 0.0) or 0.0)
+@@ -4857,13 +4859,13 @@ class SaasBroadcasterMixin:
+                                                 f"[SaaS Multitenant] 🛡️ High-Beta Satellite Gate: {user.get('username')} blocked {self.asset} YES "
+                                                 f"opposing BTC 1H macro trend ({_b_1h_t}) prior to BTC window trade (85% correlation enforced)."
+                                             )
+-                                            return
++                                            if not _nb_bypass("L4860 High-Beta Satellite Gate:  blocked"): return
+                                         if side.upper() == "NO" and _b_1h_t in ("BULLISH", "UP", "STRONG_UP"):
+                                             logger.warning(
+                                                 f"[SaaS Multitenant] 🛡️ High-Beta Satellite Gate: {user.get('username')} blocked {self.asset} NO "
+                                                 f"opposing BTC 1H macro trend ({_b_1h_t}) prior to BTC window trade (85% correlation enforced)."
+                                             )
+-                                            return
++                                            if not _nb_bypass("L4866 High-Beta Satellite Gate:  blocked"): return
+                             except Exception as _beta_err:
+                                 logger.debug(f"[SaaS Multitenant] Cross-asset beta alignment check skipped: {_beta_err}")
+ 
+@@ -4916,7 +4918,7 @@ class SaasBroadcasterMixin:
+                                         f"[SaaS Multitenant] ⏳ AWAITING 1M PRICE-ACTION CONFIRMATION for {user.get('username')} "
+                                         f"on {self.asset} ({side.upper()}): {_pa_res.get('reason')}. Holding entry until micro momentum confirms."
+                                     )
+-                                    return
++                                    if not _nb_bypass("L4919 AWAITING 1M PRICE-ACTION CONFIRMATION for"): return
+                                 else:
+                                     logger.info(
+                                         f"[SaaS Multitenant] 🎯 PRICE ACTION CONFIRMED for {user.get('username')} on {self.asset}: "
+@@ -4972,7 +4974,7 @@ class SaasBroadcasterMixin:
+                                                         f"[SaaS Multitenant] 🛡️ WICK+DEPTH GUARD blocked {user.get('username')} on {self.asset} {side.upper()}: "
+                                                         f"opposing wick+depth (UW={_uw_r*100:.0f}%, LW={_lw_r*100:.0f}%, Top5Depth={_d5_imb*100:+.0f}%; opp {_wd_opp} ask ${_wd_ask:.2f} outside [${EMPIRICAL_FLOOR:.2f}, ${effective_ceiling:.2f}])."
+                                                     )
+-                                                    return
++                                                    if not _nb_bypass("L4975 WICK+DEPTH GUARD blocked  on"): return
+                                         except Exception as _wd_err:
+                                             logger.debug(f"[SaaS Multitenant] Wick+Depth check skipped: {_wd_err}")
+                             except Exception as _pa_err:
+@@ -4992,7 +4994,7 @@ class SaasBroadcasterMixin:
+                                         f"[SaaS Multitenant] 🛡️ OKX PERP CVD VETO for {user.get('username')} "
+                                         f"on {self.asset} ({side.upper()}): {_okx_res.get('reason')}"
+                                     )
+-                                    return
++                                    if not _nb_bypass("L4995 OKX PERP CVD VETO for"): return
+                                 elif _okx_res.get("code") == "OKX_PERP_CONFIRMED":
+                                     logger.info(
+                                         f"[SaaS Multitenant] 📊 {_okx_res.get('reason')} for {user.get('username')}"
+@@ -5019,13 +5021,13 @@ class SaasBroadcasterMixin:
+                                             f"[SaaS Multitenant] 🛡️ ML-FALLBACK ALIGNMENT VETO for {user.get('username')} on {self.asset} NO: "
+                                             f"conf={_conf_score:+.1f}, OKX 5m Taker={_t5m*100:+.1f}%, 1H ROC={_roc_1h:+.2f}% oppose NO."
+                                         )
+-                                        return
++                                        if not _nb_bypass("L5022 ML-FALLBACK ALIGNMENT VETO for  on"): return
+                                     if side.upper() == "YES" and (_conf_score <= -1.5 or (_t5m <= -0.10 and _roc_1h <= -0.15)):
+                                         logger.info(
+                                             f"[SaaS Multitenant] 🛡️ ML-FALLBACK ALIGNMENT VETO for {user.get('username')} on {self.asset} YES: "
+                                             f"conf={_conf_score:+.1f}, OKX 5m Taker={_t5m*100:+.1f}%, 1H ROC={_roc_1h:+.2f}% oppose YES."
+                                         )
+-                                        return
++                                        if not _nb_bypass("L5028 ML-FALLBACK ALIGNMENT VETO for  on"): return
+                             except Exception as _mlfb_err:
+                                 logger.debug(f"[SaaS Multitenant] ML-fallback alignment guard skipped: {_mlfb_err}")
+ 
+@@ -5055,7 +5057,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛡️ FINAL M02+ ENTRY GUARD: Blocked {user.get('username')} on {self.asset} {side.upper()} @ ${_fin_ask:.2f} "
+                                     f"({int(sec_elapsed or 0)}s elapsed < 120s; waiting for M02+ candle confirmation)."
+                                 )
+-                                return
++                                if not _nb_bypass("L5058 FINAL M02+ ENTRY GUARD: Blocked  on"): return
+                             _fin_unanimous = is_unanimous
+                             if _fin_unanimous is None and isinstance(forecast, dict):
+                                 _fin_unanimous = forecast.get("is_unanimous")
+@@ -5064,7 +5066,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛡️ FINAL UNANIMOUS GUARD: Blocked {user.get('username')} on {self.asset} {side.upper()} @ ${_fin_ask:.2f} "
+                                     f"(is_unanimous=False; blocking active model disagreement)."
+                                 )
+-                                return
++                                if not _nb_bypass("L5067 FINAL UNANIMOUS GUARD: Blocked  on"): return
+                             if _fin_ask < EMPIRICAL_FLOOR - 1e-9:
+                                 logger.info(
+                                     f"[SaaS Multitenant] 🛡️ FINAL CORRIDOR FLOOR GUARD: Blocked {user.get('username')} on {self.asset} {side.upper()} @ ${_fin_ask:.2f} "
+@@ -5083,7 +5085,7 @@ class SaasBroadcasterMixin:
+                                         f"[SaaS Multitenant] 🛡️ FINAL CONFLUENCE GUARD: Blocked {user.get('username')} on {self.asset} {side.upper()} @ ${_fin_ask:.2f} "
+                                         f"(score={_fc_val:+.1f}; requires {'>=+2.5' if side.upper() == 'YES' else '<=-2.5'})."
+                                     )
+-                                    return
++                                    if not _nb_bypass("L5086 FINAL CONFLUENCE GUARD: Blocked  on"): return
+ 
+                         if consume_one_shot:
+ 
+diff --git a/backend/btc/no_blocks.py b/backend/btc/no_blocks.py
+new file mode 100644
+index 0000000..9b236d3
+--- /dev/null
++++ b/backend/btc/no_blocks.py
+@@ -0,0 +1,157 @@
++"""
++No-blocks crypto mode (Dec 14).
++
++When backend/data/entry_rules.json has "no_blocks": true:
++  * Shadow AI never stands down on indicator / AI / timing rules. When its normal logic says PASS, the
++    direction comes from indicator_vote() instead: a weighted read of spot-vs-strike, 5m/15m/30m/1h
++    momentum, 1m EMA9 / Bollinger slope, 1h macro trend and RSI extremes.
++  * The indicator, AI and timing vetoes in saas_broadcaster.py are skipped (each one logs "[NoBlocks] ignored ...").
++  * Still enforced: the entry price limits (entry_rules.json min/max entry price), illiquid spread,
++    account / balance / daily-limit checks, duplicate-order protection, and a hard stop in the last 15 seconds.
++
++Turn it off by setting "no_blocks": false in entry_rules.json; everything goes back to the previous behaviour.
++"""
++from __future__ import annotations
++
++import json
++import logging
++import os
++import time
++from typing import Any, Dict, Optional, Tuple
++
++logger = logging.getLogger(__name__)
++
++_RULES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "entry_rules.json")
++_cache: Dict[str, Any] = {"t": 0.0, "rules": {}}
++_logged: Dict[str, float] = {}
++
++
++def _rules() -> Dict[str, Any]:
++    now = time.time()
++    if now - _cache["t"] > 5.0:
++        try:
++            with open(_RULES_PATH, "r", encoding="utf-8") as f:
++                _cache["rules"] = json.load(f) or {}
++        except Exception:
++            _cache["rules"] = {}
++        _cache["t"] = now
++    return _cache["rules"]
++
++
++def is_enabled() -> bool:
++    return bool(_rules().get("no_blocks", False))
++
++
++def price_limits() -> Tuple[float, float]:
++    r = _rules()
++    try:
++        lo = float(r.get("min_entry_price", 0.39))
++        hi = float(r.get("max_entry_price", 0.68))
++    except (TypeError, ValueError):
++        lo, hi = 0.39, 0.68
++    return lo, hi
++
++
++def bypass(label: str) -> bool:
++    """Used at each broadcaster veto: returns True (skip the veto) when no-blocks mode is on."""
++    if not is_enabled():
++        return False
++    now = time.time()
++    if now - _logged.get(label, 0.0) > 60.0:
++        _logged[label] = now
++        logger.info(f"[NoBlocks] ignored {label}")
++    return True
++
++
++def _clamp(x: float, lo: float = -1.0, hi: float = 1.0) -> float:
++    return max(lo, min(hi, x))
++
++
++def _f(v: Any) -> Optional[float]:
++    try:
++        if v is None:
++            return None
++        x = float(v)
++        return x if x == x else None
++    except (TypeError, ValueError):
++        return None
++
++
++def _norm_price(v: Any) -> float:
++    x = _f(v) or 0.0
++    return x / 100.0 if x > 1.0 else x
++
++
++def indicator_vote(
++    spot: float,
++    strike: float,
++    yes_ask: Any = 0.0,
++    no_ask: Any = 0.0,
++    atr_15m: Any = 0.0,
++    roc_5m: Any = None,
++    roc_15m: Any = None,
++    roc_30m: Any = None,
++    roc_1h: Any = None,
++    rsi_15m: Any = None,
++    ema_9_slope: Any = None,
++    bb_pctb_slope: Any = None,
++    trend_1h_macro: Any = None,
++) -> Dict[str, Any]:
++    """Pick YES or NO from the indicators. Returns PASS only when the chosen side's price is outside the limits."""
++    spot_f, strike_f = _f(spot) or 0.0, _f(strike) or 0.0
++    parts = []
++    score = 0.0
++    delta_pct = ((spot_f - strike_f) / strike_f * 100.0) if (spot_f > 0 and strike_f > 0) else 0.0
++    atr_pct = ((_f(atr_15m) or 0.0) / strike_f * 100.0) if strike_f > 0 else 0.0
++    # 1. Where price is vs the strike, scaled by volatility (this is what settles the contract)
++    d = _clamp(delta_pct / max(0.02, 0.5 * atr_pct), -2.0, 2.0) * 1.5
++    score += d
++    parts.append(f"strike {delta_pct:+.3f}% ({d:+.2f})")
++    # 2. Momentum
++    for name, val, scale, w in (("5m", roc_5m, 0.05, 1.0), ("15m", roc_15m, 0.10, 1.0),
++                                ("30m", roc_30m, 0.15, 0.5), ("1h", roc_1h, 0.25, 0.5)):
++        v = _f(val)
++        if v is None:
++            continue
++        s = _clamp(v / scale) * w
++        score += s
++        parts.append(f"{name} {v:+.3f}% ({s:+.2f})")
++    # 3. 1m slope
++    v = _f(ema_9_slope)
++    if v is not None and v != 0:
++        s = 0.5 if v > 0 else -0.5
++        score += s
++        parts.append(f"1m EMA9 slope ({s:+.2f})")
++    v = _f(bb_pctb_slope)
++    if v is not None:
++        s = _clamp(v / 0.15) * 0.25
++        score += s
++        parts.append(f"BB%b slope ({s:+.2f})")
++    # 4. 1h macro trend
++    t = str(trend_1h_macro or "").upper()
++    if t:
++        s = 0.5 if ("BULL" in t or t in ("UP", "STRONG_UP")) else (-0.5 if ("BEAR" in t or t in ("DOWN", "STRONG_DOWN")) else 0.0)
++        if s:
++            score += s
++            parts.append(f"1h trend {t} ({s:+.2f})")
++    # 5. RSI extremes lean against the move
++    v = _f(rsi_15m)
++    if v is not None and (v >= 75 or v <= 25):
++        s = -0.5 if v >= 75 else 0.5
++        score += s
++        parts.append(f"RSI {v:.0f} ({s:+.2f})")
++
++    if score > 0:
++        side = "YES"
++    elif score < 0:
++        side = "NO"
++    else:
++        side = "YES" if delta_pct >= 0 else "NO"
++    conf = round(50.0 + min(30.0, abs(score) * 8.0), 1)
++    ask = _norm_price(yes_ask if side == "YES" else no_ask)
++    lo, hi = price_limits()
++    reason = f"NoBlocks indicator read {side} (score {score:+.2f}): " + ", ".join(parts)
++    if not (lo <= ask <= hi):
++        return {"direction": "PASS", "confidence": 50.0, "score": round(score, 3), "delta_pct": round(delta_pct, 4),
++                "reason": f"{reason} | {side} ask ${ask:.2f} outside ${lo:.2f}-${hi:.2f} price limit"}
++    return {"direction": side, "confidence": conf, "score": round(score, 3), "delta_pct": round(delta_pct, 4), "reason": reason}
+diff --git a/backend/btc/shadow_ai_engine.py b/backend/btc/shadow_ai_engine.py
+index 39bcb53..7a9f9f8 100644
+--- a/backend/btc/shadow_ai_engine.py
++++ b/backend/btc/shadow_ai_engine.py
+@@ -3599,6 +3599,81 @@ def evaluate_shadow_ai(asset: str, user_id: int = 7) -> Dict[str, Any]:
+         "catalysts": decision.get("catalysts", [decision["reason"]]),
+     }
+ 
++# ── No-blocks mode (Dec 14) ─────────────────────────────────────────────────────────────
++# When entry_rules.json has "no_blocks": true, a Shadow AI stand-down is replaced by a direct read of the
++# indicators (backend/btc/no_blocks.py). Only the entry price limits and bad/stale market data still PASS.
++import inspect as _nb_inspect
++
++_NB_KEEP_PASS = ("Invalid spot/strike", "Stale strike")
++
++_evaluate_momentum_core_guarded = evaluate_momentum_core
++_resolve_shadow_ai_eit_guarded = resolve_shadow_ai_eit
++_NB_CORE_SIG = _nb_inspect.signature(_evaluate_momentum_core_guarded)
++_NB_EIT_SIG = _nb_inspect.signature(_resolve_shadow_ai_eit_guarded)
++
++
++def evaluate_momentum_core(*args, **kwargs) -> Dict[str, Any]:  # noqa: F811 - intentional wrapper
++    res = _evaluate_momentum_core_guarded(*args, **kwargs)
++    try:
++        from backend.btc import no_blocks as _nb
++        if not _nb.is_enabled() or res.get("direction") in ("YES", "NO"):
++            return res
++        if any(k in str(res.get("reason") or "") for k in _NB_KEEP_PASS):
++            return res
++        a = _NB_CORE_SIG.bind_partial(*args, **kwargs).arguments
++        m1 = a.get("micro_1m_data") or {}
++        v = _nb.indicator_vote(
++            spot=a.get("spot"), strike=a.get("strike"), yes_ask=a.get("yes_ask", 0.0), no_ask=a.get("no_ask", 0.0),
++            atr_15m=a.get("atr_15m", 0.0), roc_5m=a.get("roc_5m"), roc_15m=a.get("roc_15m"), roc_30m=a.get("roc_30m"),
++            roc_1h=a.get("roc_1h", 0.0), rsi_15m=a.get("rsi_15m"), ema_9_slope=m1.get("ema_9_slope"),
++            bb_pctb_slope=m1.get("bb_pctb_slope"), trend_1h_macro=a.get("trend_1h_macro"),
++        )
++        out = dict(res)
++        out.update(direction=v["direction"], confidence=v["confidence"], is_prime_setup=False,
++                   reason=f"{v['reason']} [was: {res.get('reason')}]", no_blocks=True)
++        out.setdefault("delta_pct", v.get("delta_pct"))
++        return out
++    except Exception as _nb_e:
++        logger.warning(f"[NoBlocks] momentum core wrapper error: {_nb_e}")
++        return res
++
++
++def resolve_shadow_ai_eit(*args, **kwargs) -> Dict[str, Any]:  # noqa: F811 - intentional wrapper
++    res = _resolve_shadow_ai_eit_guarded(*args, **kwargs)
++    try:
++        from backend.btc import no_blocks as _nb
++        if not _nb.is_enabled() or res.get("direction") in ("YES", "NO"):
++            return res
++        a = _NB_EIT_SIG.bind_partial(*args, **kwargs).arguments
++        sd = a.get("shadow_decision") or {}
++        lo, hi = _nb.price_limits()
++        y_ask, n_ask = _nb._norm_price(a.get("yes_ask", 0.0)), _nb._norm_price(a.get("no_ask", 0.0))
++        sd_dir = str(sd.get("direction") or "").upper()
++        if sd_dir in ("YES", "NO") and lo <= (y_ask if sd_dir == "YES" else n_ask) <= hi:
++            v = {"direction": sd_dir, "confidence": float(sd.get("confidence") or 60.0), "reason": str(sd.get("reason") or "Shadow AI")}
++        else:
++            v = _nb.indicator_vote(
++                spot=a.get("spot"), strike=a.get("strike"), yes_ask=y_ask, no_ask=n_ask,
++                atr_15m=sd.get("atr_15m", 0.0), roc_5m=sd.get("roc_5m"), roc_15m=sd.get("roc_15m"),
++                roc_30m=sd.get("roc_30m"), roc_1h=sd.get("roc_1h"),
++            )
++        if v["direction"] not in ("YES", "NO"):
++            out = dict(res)
++            out["reason"] = v["reason"]
++            return out
++        out = dict(res)
++        out.update(
++            direction=v["direction"], decision="APPROVE", confidence=v["confidence"], tier=2,
++            reason=f"{v['reason']} [was: {res.get('reason')}]", playbook="SHADOW_AI", model="Shadow_AI",
++            is_eit_trade=True, no_blocks=True, timestamp=time.time(),
++        )
++        out["catalysts"] = [f"No-blocks indicator read: {v['reason']}"] + list(res.get("catalysts") or [])
++        return out
++    except Exception as _nb_e:
++        logger.warning(f"[NoBlocks] EIT wrapper error: {_nb_e}")
++        return res
++
++
+ if __name__ == "__main__":
+     print("Testing Shadow AI Engine locally...")
+     for a in ("BTC",):
+diff --git a/backend/data/entry_rules.json b/backend/data/entry_rules.json
+index e2a7588..f2960e3 100644
+--- a/backend/data/entry_rules.json
++++ b/backend/data/entry_rules.json
+@@ -4,5 +4,6 @@
+     "BTC"
+   ],
+   "min_entry_price": 0.39,
+-  "max_entry_price": 0.68
++  "max_entry_price": 0.68,
++  "no_blocks": true
+ }

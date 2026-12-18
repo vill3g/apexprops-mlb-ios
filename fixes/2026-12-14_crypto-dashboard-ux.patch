@@ -1,0 +1,1698 @@
+diff --git a/static/saas_dashboard.html b/static/saas_dashboard.html
+index 01db139..76f1422 100644
+--- a/static/saas_dashboard.html
++++ b/static/saas_dashboard.html
+@@ -2419,12 +2419,12 @@ document.addEventListener('DOMContentLoaded', () => {
+               <!-- Sports PnL Row -->
+               <div id="nav-sports-pnl-wrap" class="flex items-center cursor-pointer hover:opacity-100 transition-all select-none leading-none" onclick="selectUniverse('SPORTS')" title="Sports Universe Net Settled PnL (Click to view)">
+                 <span id="nav-sports-symbol" class="w-3.5 h-3.5 inline-flex justify-center items-center text-[10px] shrink-0 mr-1 text-center leading-none">🏆</span>
+-                <span id="nav-sports-pnl" class="tabular-nums font-bold text-emerald-400 text-[12px] leading-none">$--.--</span>
++                <span id="nav-sports-pnl" class="tabular-nums font-bold text-emerald-400 text-[12px] leading-none">$--.--</span><span class="nav-pnl-cap">sports · all-time</span>
+               </div>
+               <!-- Crypto PnL Row -->
+               <div id="nav-crypto-pnl-wrap" class="flex items-center cursor-pointer hover:opacity-100 transition-all select-none leading-none" onclick="selectUniverse('CRYPTO')" title="Crypto Universe Net Settled PnL (Click to view)">
+                 <span id="nav-crypto-symbol" class="w-3.5 h-3.5 inline-flex justify-center items-center text-[11px] font-bold text-amber-400 shrink-0 mr-1 text-center leading-none">₿</span>
+-                <span id="nav-crypto-pnl" class="tabular-nums font-bold text-emerald-400 text-[12px] leading-none">$--.--</span>
++                <span id="nav-crypto-pnl" class="tabular-nums font-bold text-emerald-400 text-[12px] leading-none">$--.--</span><span class="nav-pnl-cap">crypto · all-time</span>
+               </div>
+               <!-- Investments Universe PnL Row -->
+               <div id="nav-investments-pnl-wrap" class="hidden flex items-center cursor-pointer hover:opacity-100 transition-all select-none leading-none" onclick="selectUniverse('INVESTMENTS')" title="Investments Universe Net PnL (Click to view)">
+@@ -3861,7 +3861,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                         <input type="text" id="pb-ticker-search-input" autocomplete="off" spellcheck="false"
+                                             placeholder="Search symbol, company, or ETF (e.g. NVDA, Apple, SCHD, MO)..."
+                                             class="w-full bg-transparent text-xs font-mono font-bold text-white placeholder-gray-500 outline-none pr-7">
+-                                        <button type="button" id="pb-ticker-clear-btn" onclick="clearTickerSearch()" class="hidden absolute right-2 text-gray-400 hover:text-white text-xs cursor-pointer p-0.5">?</button>
++                                        <button type="button" id="pb-ticker-clear-btn" onclick="clearTickerSearch()" class="hidden absolute right-2 text-gray-400 hover:text-white text-xs cursor-pointer p-0.5">✕</button>
+                                     </div>
+ 
+                                     <!-- Custom Initial Weight Stepper -->
+@@ -3917,7 +3917,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                 <div class="w-full min-w-0 space-y-2.5 pt-1">
+                                     <div class="flex items-center justify-between text-[10px] font-mono text-gray-400 pb-1.5 border-b border-white/5">
+                                         <span class="uppercase tracking-wider font-semibold">Active Allocations &amp; Drift</span>
+-                                        <span class="text-gray-400 text-[9.5px]">Hover to highlight • Click chip to focus • Click ? to remove</span>
++                                        <span class="text-gray-400 text-[9.5px]">Hover to highlight • Click chip to focus • Click ✕ to remove</span>
+                                     </div>
+                                     <div id="pb-allocation-legend" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                                         <!-- Dynamically populated with frosted glass cards -->
+@@ -3940,7 +3940,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                             <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Curated Superinvestors, Congress &amp; Dividend Leaders</span>
+                             <div class="flex items-center gap-1.5 flex-wrap">
+                                 <button type="button" onclick="filterPortfolioCatalog('ALL')" data-cat="ALL" class="pb-cat-filter-btn px-2.5 py-1 rounded-lg text-[9.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-pointer">All</button>
+-                                <button type="button" onclick="filterPortfolioCatalog('CONGRESS_PELOSI')" data-cat="CONGRESS_PELOSI" class="pb-cat-filter-btn px-2.5 py-1 rounded-lg text-[9.5px] font-bold bg-white/5 text-gray-400 hover:text-white border border-white/10 cursor-pointer">? Nancy Pelosi &amp; Congress</button>
++                                <button type="button" onclick="filterPortfolioCatalog('CONGRESS_PELOSI')" data-cat="CONGRESS_PELOSI" class="pb-cat-filter-btn px-2.5 py-1 rounded-lg text-[9.5px] font-bold bg-white/5 text-gray-400 hover:text-white border border-white/10 cursor-pointer">⚡ Nancy Pelosi &amp; Congress</button>
+                                 <button type="button" onclick="filterPortfolioCatalog('SUPERINVESTOR_13F')" data-cat="SUPERINVESTOR_13F" class="pb-cat-filter-btn px-2.5 py-1 rounded-lg text-[9.5px] font-bold bg-white/5 text-gray-400 hover:text-white border border-white/10 cursor-pointer">• Warren Buffett &amp; 13F</button>
+                                 <button type="button" onclick="filterPortfolioCatalog('DIVIDEND_KING')" data-cat="DIVIDEND_KING" class="pb-cat-filter-btn px-2.5 py-1 rounded-lg text-[9.5px] font-bold bg-white/5 text-gray-400 hover:text-white border border-white/10 cursor-pointer">• Dividend Kings</button>
+                                 <button type="button" onclick="filterPortfolioCatalog('MONTHLY_INCOME')" data-cat="MONTHLY_INCOME" class="pb-cat-filter-btn px-2.5 py-1 rounded-lg text-[9.5px] font-bold bg-white/5 text-gray-400 hover:text-white border border-white/10 cursor-pointer">• Monthly Income</button>
+@@ -4117,11 +4117,11 @@ document.addEventListener('DOMContentLoaded', () => {
+                                 </div>
+                                 <div class="flex items-center gap-2 flex-wrap">
+                                     <button onclick="window.syncCreditKarmaLive()" id="btn-sync-ck-live" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-sm">
+-                                        <span id="sync-ck-spinner" class="inline-block">?</span>
++                                        <span id="sync-ck-spinner" class="inline-block">⚡</span>
+                                         <span id="sync-ck-text">Sync (Credit Karma)</span>
+                                     </button>
+                                     <button onclick="window.syncExperianLive()" id="btn-sync-ex-live" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-purple-300 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-sm">
+-                                        <span id="sync-ex-spinner" class="inline-block">?</span>
++                                        <span id="sync-ex-spinner" class="inline-block">⚡</span>
+                                         <span id="sync-ex-text">Sync (Experian FICO)</span>
+                                     </button>
+                                     <button onclick="window.syncCreditDisclosures()" id="btn-sync-credit" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-sm">
+@@ -4150,7 +4150,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                 <!-- Trajectory Progress Bar to 800 -->
+                                 <div class="px-1">
+                                     <div class="flex items-center justify-between text-[10px] font-mono mb-1 text-gray-400">
+-                                        <span>Target Trajectory (300 ? 850 Range)</span>
++                                        <span>Target Trajectory (300 ➔ 850 Range)</span>
+                                         <span class="text-emerald-400 font-bold">Goal: 800+ Tier 1 Prime</span>
+                                     </div>
+                                     <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+@@ -4486,7 +4486,7 @@ document.addEventListener('DOMContentLoaded', () => {
+ 
+                         <!-- Now (Spot) & Diff -->
+                         <div class="flex flex-col shrink-0 min-w-0">
+-                            <div class="text-[9.5px] sm:text-[10px] font-bold tracking-wide mb-0 flex items-center gap-1 whitespace-nowrap leading-tight" id="exec-diff-container">
++                            <div class="text-[9.5px] sm:text-[10px] font-bold tracking-wide mb-0 flex items-center gap-1 whitespace-nowrap leading-tight" id="exec-diff-container" title="Live BTC price. ▲/▼ and the $ amount = how far BTC is above or below the strike right now.">
+                                 <span class="text-emerald-400 font-medium" id="exec-diff-label">Now</span>
+                                 <span id="exec-diff-arrow" class="text-emerald-400"></span>
+                                 <span id="exec-diff-val" class="text-emerald-400"></span>
+@@ -4942,7 +4942,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                     <div id="qt-greeks-ribbon" class="mt-2 pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono select-none" onclick="toggleHeadTraderPanel()" style="cursor:pointer;">
+                         <!-- Digital Delta Dial -->
+                         <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/40 border border-white/5" title="Digital Delta: Rate of binary win probability change per dollar spot move">
+-                            <span class="text-gray-400 font-bold uppercase text-[9px]">? Delta</span>
++                            <span class="text-gray-400 font-bold uppercase text-[9px]">Δ Delta</span>
+                             <span id="qt-greek-delta" class="font-bold text-cyan-400 transition-colors" style="text-shadow: 0 0 8px rgba(6,182,212,0.4);">+0.0000</span>
+                         </div>
+                         <!-- Gamma Cliff Risk Beacon -->
+@@ -5285,7 +5285,10 @@ document.addEventListener('DOMContentLoaded', () => {
+                     <!-- MANUAL TRADING CO-PILOT HUD (Ultra-Compact Pro-Trader Cockpit) -->
+                     <div id="manual-copilot-hud" class="w-full space-y-1.5 select-none">
+                         <!-- Header: Edge-to-Edge 15M Interval UP/DOWN Outcome Tracker -->
+-                        <div id="copilot-interval-ribbon" class="w-full flex items-center justify-between min-h-[18px] overflow-hidden" title="Recent settled 15m interval results (oldest left ? newest right)">
++                        <div class="copilot-ribbon-cap" title="Each arrow is one finished 15-minute window: ▲ BTC closed higher than it opened, ▼ lower. Newest is on the right.">
++                            <span>Last 15-min windows · ▲ up · ▼ down</span><span>newest →</span>
++                        </div>
++                        <div id="copilot-interval-ribbon" class="w-full flex items-center justify-between min-h-[18px] overflow-hidden" title="Recent settled 15m interval results (oldest left → newest right)">
+                             <span class="text-[8.5px] font-mono text-gray-500 w-full text-center">Loading 15m interval results…</span>
+                         </div>
+ 
+@@ -5294,7 +5297,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                             <!-- Gauge 1: P15H / P15L Last Touch & Live Range Position -->
+                             <div id="copilot-p15-card" class="copilot-stat-card space-y-1">
+                                 <div class="flex items-center justify-between leading-tight gap-1">
+-                                    <span class="text-slate-400 font-bold uppercase text-[8px] tracking-wider shrink-0">P15 Touch</span>
++                                    <span class="text-slate-400 font-bold uppercase text-[8px] tracking-wider shrink-0" title="Where BTC sits inside the previous 15-minute candle's range (H = its high, L = its low) and how far it is to the nearest edge.">15m Range</span>
+                                     <span id="copilot-p15-badge" class="font-extrabold text-slate-300 truncate max-w-[100px] text-right tabular-nums">--</span>
+                                 </div>
+                                 <div class="w-full bg-black/50 h-1.5 rounded-full overflow-hidden relative flex items-center">
+@@ -5319,6 +5322,14 @@ document.addEventListener('DOMContentLoaded', () => {
+                             </div>
+                         </div>
+ 
++                        <!-- AI call: what the AI would do right now, what it costs, and why (Dec 14) -->
++                        <div id="copilot-ai-call" title="What the AI would do right now, the price you would pay, and its reason. The % is the market's own odds (the contract price), not the AI's confidence.">
++                            <span class="ai-call-lbl">AI call</span>
++                            <span id="copilot-ai-call-dir" class="ai-call-dir">--</span>
++                            <span id="copilot-ai-call-px" class="ai-call-px"></span>
++                            <span id="copilot-ai-call-why" class="ai-call-why">Waiting for the next read…</span>
++                        </div>
++
+                         <!-- Flush 1-Line Action Guidance Banner -->
+                         <div id="copilot-advice-banner" class="flex items-center gap-1.5 text-[8.5px] leading-tight font-mono">
+                             <span id="copilot-advice-icon" class="text-emerald-400 shrink-0 text-[9.5px]">⚡</span>
+@@ -5427,13 +5438,13 @@ document.addEventListener('DOMContentLoaded', () => {
+                                         dotCls = 'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-emerald-300 shadow-[0_0_7px_rgba(52,211,153,0.95)] transition-all duration-300';
+                                         biasCls = 'truncate text-emerald-300 font-bold';
+                                     } else if (st === 'P15H_BREAK') {
+-                                        badgeTxt = 'P15H BRK ?';
++                                        badgeTxt = 'Broke above H ▲';
+                                         badgeCls = 'font-extrabold text-emerald-400 truncate max-w-[100px] text-right tabular-nums';
+                                         fillCls = 'h-full bg-emerald-400 rounded-full transition-all duration-300 shadow-[0_0_8px_rgba(52,211,153,0.6)]';
+                                         dotCls = 'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-emerald-200 shadow-[0_0_8px_rgba(52,211,153,1)] transition-all duration-300';
+                                         biasCls = 'truncate text-emerald-300 font-bold';
+                                     } else if (st === 'P15L_BREAK') {
+-                                        badgeTxt = 'P15L BRK ?';
++                                        badgeTxt = 'Broke below L ▼';
+                                         badgeCls = 'font-extrabold text-rose-400 truncate max-w-[100px] text-right tabular-nums';
+                                         fillCls = 'h-full bg-rose-500 rounded-full transition-all duration-300 shadow-[0_0_8px_rgba(244,63,94,0.6)]';
+                                         dotCls = 'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-rose-200 shadow-[0_0_8px_rgba(244,63,94,1)] transition-all duration-300';
+@@ -5474,7 +5485,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                         }
+                                     }
+                                     if (p15CardEl) {
+-                                        p15CardEl.title = `P15H: $${Number(p15.p15_high).toFixed(2)} (${p15.h_taps || 0}x) · P15L: $${Number(p15.p15_low).toFixed(2)} (${p15.l_taps || 0}x) · Range Pos: ${Number(p15.range_pct || 0).toFixed(0)}%`;
++                                        p15CardEl.title = `Where BTC sits inside the previous 15-minute candle's range (H = high, L = low). P15H: $${Number(p15.p15_high).toFixed(2)} (${p15.h_taps || 0}x) · P15L: $${Number(p15.p15_low).toFixed(2)} (${p15.l_taps || 0}x) · Range Pos: ${Number(p15.range_pct || 0).toFixed(0)}%`;
+                                     }
+                                 }
+ 
+@@ -5486,7 +5497,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                 if (bt) {
+                                     const wCnt = Number(bt.wins || 0);
+                                     const lCnt = Number(bt.losses || 0);
+-                                    if (wlRecEl) wlRecEl.textContent = (wCnt + lCnt) > 0 ? `BOT ${wCnt}W-${lCnt}L` : 'BOT TAPE';
++                                    if (wlRecEl) { wlRecEl.textContent = (wCnt + lCnt) > 0 ? `Bot last ${wCnt + lCnt}: ${wCnt}W-${lCnt}L` : 'Bot results'; wlRecEl.title = "The bot's most recent settled crypto trades, oldest left. The right-hand tag is Gemini's latest final check on a trade (OK / VETO)."; }
+                                     if (gvEl) {
+                                         const lv = bt.last_veto;
+                                         if (lv) {
+@@ -5495,7 +5506,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                             const cPct = Number(lv.confidence || 0);
+                                             const confStr = cPct > 0 ? ` ${Math.round(cPct)}%` : '';
+                                             const decLbl = dec === 'APPROVE' ? 'OK' : (dec === 'VETO' ? 'VETO' : 'FO');
+-                                            gvEl.textContent = `G${sm} ${decLbl}${confStr}`;
++                                            gvEl.textContent = `Gemini ${decLbl}`;
+                                             gvEl.title = `Gemini (${lv.model || sm}) ${dec}${confStr} on ${lv.asset || d.asset} ${lv.side || ''}: ${lv.reason || ''}`;
+                                             if (dec === 'APPROVE') {
+                                                 gvEl.className = 'font-bold text-emerald-400 text-[7px] truncate text-right';
+@@ -5505,7 +5516,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                                 gvEl.className = 'font-bold text-amber-300 text-[7px] truncate text-right';
+                                             }
+                                         } else {
+-                                            gvEl.textContent = 'G3.8 READY';
++                                            gvEl.textContent = 'Gemini ready';
+                                             gvEl.className = 'font-bold text-cyan-300 text-[7px] truncate text-right';
+                                         }
+                                     }
+@@ -5520,7 +5531,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                                                     const isW = x.wl === 'W';
+                                                     const isLast = idx === bt.recent_wl.length - 1;
+                                                     const pnlTxt = `${x.pnl >= 0 ? '+' : ''}$${Number(x.pnl).toFixed(2)}`;
+-                                                    const tip = `${x.time} · ${x.mode} ${x.asset} ${x.side} @ $${Number(x.entry).toFixed(2)} ? ${isW ? 'WIN' : 'LOSS'} (${pnlTxt})`;
++                                                    const tip = `${x.time} · ${x.mode} ${x.asset} ${x.side} @ $${Number(x.entry).toFixed(2)} → ${isW ? 'WIN' : 'LOSS'} (${pnlTxt})`;
+                                                     const cls = isW
+                                                         ? `bg-emerald-500/25 text-emerald-300 border ${isLast ? 'border-emerald-300/80' : 'border-emerald-500/40'}`
+                                                         : `bg-rose-500/25 text-rose-300 border ${isLast ? 'border-rose-300/80' : 'border-rose-500/40'}`;
+@@ -5538,20 +5549,23 @@ document.addEventListener('DOMContentLoaded', () => {
+                                 const adviceText = document.getElementById('copilot-advice-text');
+ 
+                                 if (adviceBanner && adviceText) {
+-                                    const adv = d.traffic_status || d.reason || 'Signals active.';
++                                    const advRaw = d.traffic_status || d.reason || 'Signals active.';
++                                    let adv = advRaw;
++                                    try { if (typeof window.__plainGuidance === 'function') adv = window.__plainGuidance(d) || advRaw; } catch (e) {}
+                                     adviceText.textContent = adv;
+-                                    adviceText.title = adv;
++                                    adviceText.title = 'Engine: ' + advRaw;
++                                    try { if (typeof window.__renderAiCall === 'function') window.__renderAiCall(d); } catch (e) {}
+                                     if (d.traffic_light === 'GREEN') {
+                                         adviceBanner.className = 'flex items-center gap-1.5 bg-emerald-950/20 border border-emerald-500/25 rounded px-1.5 py-0.5 text-[8px] leading-tight font-mono';
+-                                        if (adviceIcon) { adviceIcon.textContent = '?'; adviceIcon.className = 'text-emerald-400 shrink-0 text-[9px]'; }
++                                        if (adviceIcon) { adviceIcon.textContent = '✓'; adviceIcon.className = 'text-emerald-400 shrink-0 text-[9px]'; }
+                                         if (adviceLabel) adviceLabel.className = 'text-emerald-300 font-bold shrink-0';
+                                     } else if (d.traffic_light === 'RED') {
+                                         adviceBanner.className = 'flex items-center gap-1.5 bg-rose-950/20 border border-rose-500/25 rounded px-1.5 py-0.5 text-[8px] leading-tight font-mono';
+-                                        if (adviceIcon) { adviceIcon.textContent = '?'; adviceIcon.className = 'text-rose-400 shrink-0 text-[9px]'; }
++                                        if (adviceIcon) { adviceIcon.textContent = '⛔'; adviceIcon.className = 'text-rose-400 shrink-0 text-[9px]'; }
+                                         if (adviceLabel) adviceLabel.className = 'text-rose-300 font-bold shrink-0';
+                                     } else {
+                                         adviceBanner.className = 'flex items-center gap-1.5 bg-amber-950/20 border border-amber-500/25 rounded px-1.5 py-0.5 text-[8px] leading-tight font-mono';
+-                                        if (adviceIcon) { adviceIcon.textContent = '??'; adviceIcon.className = 'text-amber-400 shrink-0 text-[9px]'; }
++                                        if (adviceIcon) { adviceIcon.textContent = '⚠️'; adviceIcon.className = 'text-amber-400 shrink-0 text-[9px]'; }
+                                         if (adviceLabel) adviceLabel.className = 'text-amber-300 font-bold shrink-0';
+                                     }
+                                 }
+@@ -5711,7 +5725,7 @@ document.addEventListener('DOMContentLoaded', () => {
+                         <details class="group rounded-xl bg-[#101726] px-3 py-2">
+                             <summary class="text-[10px] font-bold text-gray-400 hover:text-white cursor-pointer flex items-center justify-between list-none">
+                                 <span>• Customize Auto-Buy Size &amp; DRIP Assumptions</span>
+-                                <span class="text-[9px] group-open:rotate-180 transition-transform">?</span>
++                                <span class="text-[9px] group-open:rotate-180 transition-transform">▼</span>
+                             </summary>
+                             <div class="pt-2.5 space-y-2">
+                                 <div class="grid grid-cols-2 gap-2 text-[9.5px]">
+@@ -5767,15 +5781,15 @@ document.addEventListener('DOMContentLoaded', () => {
+                     <!-- Unified Header Bar with Inline Centered Handle -->
+                     <div id="recent-executions-header-bar" onclick="if (!event.target.closest('a, button')) toggleRecentExecutionsDrawer(event)" class="relative w-full flex items-center justify-between px-4 pt-1.5 pb-3 cursor-pointer select-none" style="touch-action: manipulation; -webkit-tap-highlight-color: transparent; outline: none !important; border: none !important;">
+                         <h3 class="text-[11px] font-extrabold text-white uppercase tracking-wider flex items-center gap-1.5 min-w-0 pointer-events-none z-10">
+-                            <span class="text-cyan-400 text-xs">?</span>
++                            <span class="text-cyan-400 text-xs">⚡</span>
+                             <span id="recent-executions-panel-title" class="truncate text-gray-100 font-bold">Recent Trades</span>
+                         </h3>
+ 
+                         <!-- Centered Drag Handle Pill & Gentle Upward Arrows -->
+                         <div id="recent-executions-handle-wrapper" class="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 flex items-center justify-center gap-2 pointer-events-none select-none" style="outline: none !important; border: none !important;">
+-                            <span class="rep-tab-arrow rep-tab-arrow-left">?</span>
++                            <span class="rep-tab-arrow rep-tab-arrow-left">⌃</span>
+                             <div class="rep-handle-bar"></div>
+-                            <span class="rep-tab-arrow rep-tab-arrow-right">?</span>
++                            <span class="rep-tab-arrow rep-tab-arrow-right">⌃</span>
+                         </div>
+ 
+                         <div class="flex items-center gap-2 shrink-0 z-10">
+@@ -6200,7 +6214,7 @@ const soundEngine = {
+             toast.className = 'pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border backdrop-blur-xl shadow-xl transition-all duration-300 transform translate-x-12 opacity-0 text-xs font-mono font-bold';
+ 
+             let border = 'border-blue-500/40 bg-[#0c0c10]/95 text-blue-300';
+-            let icon = '?';
++            let icon = '⚡';
+             if (type === 'success') {
+                 border = 'border-emerald-500/50 bg-[#061810]/95 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.2)]';
+                 icon = '?';
+@@ -7128,7 +7142,7 @@ function updateNavbarUniversePnL(stats) {
+                         }
+                         const tradeObj = data.trade;
+                         const bCount = data.count !== undefined ? data.count : (tradeObj ? tradeObj.count : 'contracts');
+-                        showToast(`? Bought ${bCount} ${normDir} contracts ($${amt.toFixed(2)})!`, 'success', 3500);
++                        showToast(`✓ Bought ${bCount} ${normDir} contracts ($${amt.toFixed(2)})!`, 'success', 3500);
+                         applyOptimisticTradeOpen(tradeObj, normDir, amt, activeAsset);
+                     } else {
+                         let _err = data.detail || data.error || 'Execution failed';
+@@ -7313,7 +7327,7 @@ function updateNavbarUniversePnL(stats) {
+                     updateAutoUI();
+                 }
+                 if (typeof showToast === 'function') {
+-                    showToast(`• Failed to toggle auto-trading${e.message ? ': ' + e.message : ''}`, 'error');
++                    showToast(`⚠️ Failed to toggle auto-trading${e.message ? ': ' + e.message : ''}`, 'error');
+                 }
+             }
+         }
+@@ -7362,7 +7376,7 @@ function updateNavbarUniversePnL(stats) {
+                     badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>Error Saving';
+                     badge.className = 'px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1';
+                 } else {
+-                    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Saved ?';
++                    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Saved ✓';
+                     badge.className = 'px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1';
+                     setTimeout(() => {
+                         if (badge) {
+@@ -7549,7 +7563,7 @@ function updateNavbarUniversePnL(stats) {
+                 });
+ 
+                 if (res.ok) {
+-                    showSettingsToast('? Settings saved', 'success');
++                    showSettingsToast('✓ Settings saved', 'success');
+                 } else {
+                     let errData = {};
+                     try { errData = await res.json(); } catch(_) {}
+@@ -7647,14 +7661,14 @@ function updateNavbarUniversePnL(stats) {
+             }
+             if (status === 'TRIGGERED_SNIPE') {
+                 if (badge) {
+-                    badge.textContent = '? SNIPED';
++                    badge.textContent = '⚡ SNIPED';
+                     badge.className = 'font-black uppercase tracking-wider text-emerald-400';
+                 }
+                 if (text) text.textContent = 'Bought ' + side + ' @ ' + askCents + '¢ (-' + disc + '¢ vs ' + openCents + '¢ Open)';
+                 hud.className = 'px-2.5 py-1 mb-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/20 text-[10px] font-mono flex items-center justify-between gap-2 shadow-[0_0_12px_rgba(16,185,129,0.2)] select-none';
+             } else if (status === 'TRIGGERED_DEADLINE') {
+                 if (badge) {
+-                    badge.textContent = '? DEADLINE';
++                    badge.textContent = '⏳ DEADLINE';
+                     badge.className = 'font-black uppercase tracking-wider text-amber-400';
+                 }
+                 if (text) text.textContent = 'Window expired; True-EIT buy ' + side + ' @ ' + askCents + '¢';
+@@ -7671,7 +7685,7 @@ function updateNavbarUniversePnL(stats) {
+                     badge.className = 'font-black uppercase tracking-wider text-cyan-300';
+                 }
+                 const discSign = disc >= 0 ? '-' : '+';
+-                if (text) text.textContent = side + ' · Open ' + openCents + '¢ ? Now ' + askCents + '¢ (' + discSign + Math.abs(disc) + '¢)';
++                if (text) text.textContent = side + ' · Open ' + openCents + '¢ → Now ' + askCents + '¢ (' + discSign + Math.abs(disc) + '¢)';
+                 hud.className = 'px-2.5 py-1 mb-1.5 rounded-lg border border-cyan-500/30 bg-cyan-950/20 text-[10px] font-mono flex items-center justify-between gap-2 shadow-[0_0_12px_rgba(6,182,212,0.15)] select-none';
+             }
+             if (score) score.textContent = (sniperData.score || 0) + '/100';
+@@ -8786,7 +8800,7 @@ function updateNavbarUniversePnL(stats) {
+             if (s.includes('MOMENTUM')) return { icon: '??', label: 'Momentum Surfer', short: 'Momentum', border: 'border-purple-500/30', bg: 'bg-purple-500/10', text: 'text-purple-300' };
+             if (s.includes('PREDICTION')) return { icon: '??', label: 'Prediction Edge', short: 'Prediction', border: 'border-rose-500/30', bg: 'bg-rose-500/10', text: 'text-rose-300' };
+             if (s.includes('GUARD')) return { icon: '???', label: 'Capital Guard', short: 'Guard', border: 'border-blue-500/30', bg: 'bg-blue-500/10', text: 'text-blue-300' };
+-            if (s.includes('SECOND')) return { icon: '?', label: 'Second Entry', short: '2nd Entry', border: 'border-yellow-500/30', bg: 'bg-yellow-500/10', text: 'text-yellow-300' };
++            if (s.includes('SECOND')) return { icon: '⚡', label: 'Second Entry', short: '2nd Entry', border: 'border-yellow-500/30', bg: 'bg-yellow-500/10', text: 'text-yellow-300' };
+             if (s.includes('MANUAL')) return { icon: '??', label: 'Manual Entry', short: 'Manual', border: 'border-slate-500/30', bg: 'bg-slate-500/10', text: 'text-slate-300' };
+             return { icon: '??', label: style || 'Auto 2.0', short: 'Auto', border: 'border-emerald-500/30', bg: 'bg-emerald-500/10', text: 'text-emerald-300' };
+         }
+@@ -8852,8 +8866,8 @@ function updateNavbarUniversePnL(stats) {
+                 trades = uData.total_trades || 0;
+                 livePnl = Number(uData.live_pnl || 0);
+                 paperPnl = Number(uData.paper_pnl || 0);
+-                if (stat1Label) stat1Label.textContent = '? Crypto Win Rate';
+-                if (stat2Label) stat2Label.textContent = '? BTC Trades';
++                if (stat1Label) stat1Label.textContent = '₿ Crypto Win Rate';
++                if (stat2Label) stat2Label.textContent = '₿ BTC Trades';
+                 if (stat3Label) stat3Label.textContent = 'Crypto Live PnL';
+                 if (stat4Label) stat4Label.textContent = 'Crypto Paper PnL';
+             } else if (univ === 'SPORTS') {
+@@ -9169,7 +9183,7 @@ function updateNavbarUniversePnL(stats) {
+ 
+                                 <div class="flex items-center justify-between text-[7.5px] font-bold uppercase tracking-wider text-amber-400">
+ 
+-                                    <span>? Crypto</span>
++                                    <span>₿ Crypto</span>
+ 
+                                     <span class="text-gray-500 text-[7px]">${uModes.CRYPTO || 'PAPER'}</span>
+ 
+@@ -9382,7 +9396,7 @@ function updateNavbarUniversePnL(stats) {
+             }
+             if (btn) {
+                 btn.disabled = true;
+-                btn.innerHTML = '<span>?</span> Submitting...';
++                btn.innerHTML = '<span>⏳</span> Submitting...';
+             }
+             try {
+                 const userToken = localStorage.getItem('saas_token') || token;
+@@ -9398,7 +9412,7 @@ function updateNavbarUniversePnL(stats) {
+                 if (res.ok && data.success) {
+                     if (textEl) textEl.value = '';
+                     if (msgEl) {
+-                        msgEl.textContent = '? Ticket submitted successfully! Our team and AI Dev Bot will review it.';
++                        msgEl.textContent = '✓ Ticket submitted successfully! Our team and AI Dev Bot will review it.';
+                         msgEl.className = 'text-xs py-2 px-3 rounded-lg font-bold bg-emerald-900/40 text-emerald-300 border border-emerald-800';
+                         msgEl.classList.remove('hidden');
+                     }
+@@ -9600,17 +9614,17 @@ function updateNavbarUniversePnL(stats) {
+                         const iconMap = {
+                             'NFL': '??',
+                             'NCAAF': '??',
+-                            'MLB': '?',
++                            'MLB': '⚾',
+                             'NBA': '??',
+                             'NCAAB': '??',
+                             'WNBA': '??',
+                             'NHL': '??',
+-                            'NPB': '?',
+-                            'KBO': '?',
+-                            'NPB/KBO': '?',
+-                            'NPB_KBO': '?',
+-                            'SOC': '?',
+-                            'SOCCER': '?',
++                            'NPB': '⚾',
++                            'KBO': '⚾',
++                            'NPB/KBO': '⚾',
++                            'NPB_KBO': '⚾',
++                            'SOC': '⚽',
++                            'SOCCER': '⚽',
+                             'UFC': '??',
+                             'MMA': '??',
+                             'TEN': '??',
+@@ -9923,7 +9937,7 @@ function updateNavbarUniversePnL(stats) {
+                                 const sportsList = Array.from(sportsSet).join(' · ') || 'SPORTS';
+                                 const rxMeta = isGrpRollover
+                                     ? `? 100% COMPOUNDER · ${legs.length} Legs · ${sportsList}`
+-                                    : `? COMBO PARLAY · ${legs.length} Legs · ${sportsList}`;
++                                    : `⚡ COMBO PARLAY · ${legs.length} Legs · ${sportsList}`;
+                                 const timestamps = legs.map(l => l.timestamp || l.time).filter(Boolean);
+                                 const earliestTs = timestamps.length ? timestamps[0] : '';
+                                 let entryTime = '--';
+@@ -10058,7 +10072,7 @@ function updateNavbarUniversePnL(stats) {
+ 
+                                             <span class="rx-tags">${rxTags.join('')}</span>
+ 
+-                                            <span id="combo-chev-${cid}" class="rx-go" style="transition: transform 0.2s ease-in-out; display: inline-block; font-size: 11px; transform: ${isExpanded ? 'rotate(180deg)' : 'rotate(0deg)'};">?</span>
++                                            <span id="combo-chev-${cid}" class="rx-go" style="transition: transform 0.2s ease-in-out; display: inline-block; font-size: 11px; transform: ${isExpanded ? 'rotate(180deg)' : 'rotate(0deg)'};">▼</span>
+ 
+                                         </div>
+ 
+@@ -10149,7 +10163,7 @@ function updateNavbarUniversePnL(stats) {
+                                                         if (isManual) {
+                                 badges.push('<span class="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase bg-amber-500/15 text-amber-300 border border-amber-500/35">MANUAL</span>');
+                             } else {
+-                                let styleStr = (t.trading_style && t.trading_style !== "REVERSAL") ? String(t.trading_style).replace(/_/g, ' ') : "• AUTO";
++                                let styleStr = (t.trading_style && t.trading_style !== "REVERSAL") ? String(t.trading_style).replace(/_/g, ' ') : "🤖 AUTO";
+                                 if (t.trading_style === 'SPORTS_SINGLE' || t.trading_style === 'SHADOW_INCOME' || String(t.reason || '').includes('Shadow Income') || String(t.reason || '').includes('Harvest')) {
+                                     styleStr = "• SINGLE";
+                                 }
+@@ -10209,7 +10223,7 @@ function updateNavbarUniversePnL(stats) {
+                             // Confidence
+                             const confStr = t.confidence != null ? Math.round(t.confidence) + '% conf' : (t.probability_percent != null ? Math.round(t.probability_percent) + '% prob' : '');
+                             if (src && !isManual && !src.includes('REVERSAL')) {
+-                                badges.push('<span class="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase border ' + aiColor + '">' + (src === '• BLEND' || src === 'BLEND' ? '• BLEND' : src === 'AI_ONLY' ? '🧠 AI ONLY' : src === 'CHART_ONLY' ? 'CHART' : src) + '</span>');
++                                badges.push('<span class="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase border ' + aiColor + '">' + (src === '⚖️ BLEND' || src === 'BLEND' ? '⚖️ BLEND' : src === 'AI_ONLY' ? '🧠 AI ONLY' : src === 'CHART_ONLY' ? 'CHART' : src) + '</span>');
+                             }
+                             if (modelStr && !isManual) {
+                                 badges.push('<span class="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/35">' + modelStr + '</span>');
+@@ -10302,7 +10316,7 @@ function updateNavbarUniversePnL(stats) {
+                                         rxMeta = '? 100% COMPOUNDER · ' + (t.line || (t.prop_type || '100% Compounder Parlay'));
+                                     } else {
+                                         rxTitle = t.predicted_team || t.team || 'Mega Parlay Combo';
+-                                        rxMeta = '? COMBO PARLAY · ' + (t.line || (t.prop_type || 'Kalshi Parlay Ladder'));
++                                        rxMeta = '⚡ COMBO PARLAY · ' + (t.line || (t.prop_type || 'Kalshi Parlay Ladder'));
+                                     }
+                                 } else if (pt === 'Player Prop') rxTitle = team + (si.line ? ' · ' + si.line : '');
+                                 else if (pt === 'Spread') rxTitle = team + ' ' + (si.spreadAmount || (si.line && si.line !== 'Spread' ? si.line : 'spread'));
+@@ -10336,9 +10350,9 @@ function updateNavbarUniversePnL(stats) {
+                                 if (!a || a === 'NONE') {
+                                     a = ['BTC', 'ETH'].find(x => rxTk.includes(x)) || 'BTC';
+                                 }
+-                                const icons = { BTC: '?', ETH: '?', GOLD: '??', NDQ: '??', SOL: '??', DOGE: '??' };
++                                const icons = { BTC: '₿', ETH: 'Ξ', GOLD: '🥇', NDQ: '📈', SOL: '◎', DOGE: 'Ð' };
+                                 rxTitle = a + (hasValidStrike ? ' · strike ' + formattedStrike : '');
+-                                rxMeta = (icons[a] || '??') + ' ' + a + (t.trading_style && !isManual ? ' · ' + String(t.trading_style).replace(/_/g, ' ').toLowerCase() : '');
++                                rxMeta = (icons[a] || '•') + ' ' + a + (t.trading_style && !isManual ? ' · ' + String(t.trading_style).replace(/_/g, ' ').toLowerCase() : '');
+                             }
+                             /* rxIsOpen defined above */
+                             const rxQty = Number(t.count || t.size || 0) || 0;
+@@ -10363,12 +10377,12 @@ function updateNavbarUniversePnL(stats) {
+                                 rxPos = `${shStr} ${veh === 'OPTION' ? 'ctr' : 'sh'} @ $${inPx.toFixed(2)}`;
+                                 if (costBasis > 0) rxPos += ` ($${costBasis.toFixed(2)})`;
+                                 if (outPx > 0 && Math.abs(outPx - inPx) > 0.001) {
+-                                    rxPos += rxIsOpen ? ` · now $${outPx.toFixed(2)}` : ` ? $${outPx.toFixed(2)}`;
++                                    rxPos += rxIsOpen ? ` · now $${outPx.toFixed(2)}` : ` → $${outPx.toFixed(2)}`;
+                                 }
+                             } else {
+                                 rxPos = rxQty ? rxQty + ' × ' + (rxIn != null ? rxIn + '¢' : '--') : (rxIn != null ? rxIn + '¢' : '');
+                                 if (rxCost != null) rxPos += ' = $' + rxCost.toFixed(2);
+-                                if (rxOut != null) rxPos += rxIsOpen ? ' · now ' + rxOut + '¢' : ' ? ' + rxOut + '¢';
++                                if (rxOut != null) rxPos += rxIsOpen ? ' · now ' + rxOut + '¢' : ' → ' + rxOut + '¢';
+                             }
+                             if (t.mve_leg_stats && t.mve_leg_stats.legs_total) {
+                                 const ls = t.mve_leg_stats;
+@@ -10398,7 +10412,7 @@ function updateNavbarUniversePnL(stats) {
+                             } else {
+                                 if (t.combo_id || String(t.trading_style || '').toUpperCase() === 'SPORTS_COMBO') rxTags.push('<span class="rx-tag bg-cyan-500/20 text-cyan-300 border border-cyan-500/35">COMBO</span>');
+                             }
+-                            if (rxConf) rxTags.push('<span class="rx-tag">' + rxConf + '</span>');
++                            if (rxConf && rxIsSport) rxTags.push('<span class="rx-tag">' + rxConf + '</span>');
+                             if (isReversal) rxTags.push('<span class="rx-tag rx-warn">REVERSAL</span>');
+                             if (exitReason && !['KALSHI_POSITION_RECONCILED', 'AI_SIGNAL', 'SETTLEMENT', 'MANUAL'].includes(exitReason) && !/AI_COPY|REVERSAL|SECOND_ENTRY|THIRD_ENTRY|STOP_LOSS_REENTRY/.test(exitReason)) {
+                                 rxTags.push('<span class="rx-tag rx-warn">' + rxEsc(exitReason.replace(/_/g, ' ')) + '</span>');
+@@ -10416,7 +10430,7 @@ function updateNavbarUniversePnL(stats) {
+                             } else if (isWin) rxState = '<span class="rx-state rx-win">WIN</span>';
+                             else if (isLoss) rxState = '<span class="rx-state rx-loss">LOSS</span>';
+                             else rxState = '<span class="rx-state">CLOSED</span>';
+-                            const rxWhen = entryTime + (!rxIsOpen && exitTime && exitTime !== '--' ? ' ? ' + exitTime : '');
++                            const rxWhen = entryTime + (!rxIsOpen && exitTime && exitTime !== '--' ? ' → ' + exitTime : '');
+                             const rxEdgeCls = rxIsOpen ? 'rx-b-open' : isWin ? 'rx-b-win' : isLoss ? 'rx-b-loss' : 'rx-b-closed';
+                             htmlString += `
+ 
+@@ -10788,7 +10802,7 @@ function updateNavbarUniversePnL(stats) {
+             // Direction badge and Confidence
+             const badge = $('gemini-dossier-dir-badge');
+             if (badge) {
+-                const dirText = dir === 'YES' ? 'YES ?' : dir === 'NO' ? 'NO ?' : dir;
++                const dirText = dir === 'YES' ? 'YES ↑' : dir === 'NO' ? 'NO ↓' : dir;
+                 _setTxt(badge, dirText);
+                 const desiredClass = 'gd-call ' + (dir === 'YES' ? 'yes' : dir === 'NO' ? 'no' : 'pass');
+                 if (badge.className !== desiredClass) badge.className = desiredClass;
+@@ -10888,12 +10902,12 @@ function updateNavbarUniversePnL(stats) {
+             const agree = side => side && dir !== 'PASS' && String(side).toUpperCase().includes(dir);
+             if (m.pure_chart_yes_pct != null) {
+                 const pcUp = Number(m.pure_chart_yes_pct), pcSide = pcUp >= 50 ? 'YES' : 'NO', pcDisp = pcSide === 'YES' ? Math.round(pcUp) : Math.round(100 - pcUp);
+-                tags.push(`<span class="gd-tag ${agree(pcSide) ? 'bull' : 'bear'}" title="100% Kalshi-price-free empirical chart hit rate">Chart Stat ${pcSide} ${pcDisp}% ${agree(pcSide) ? '?' : '?'}</span>`);
++                tags.push(`<span class="gd-tag ${agree(pcSide) ? 'bull' : 'bear'}" title="100% Kalshi-price-free empirical chart hit rate">Chart Stat ${pcSide} ${pcDisp}% ${agree(pcSide) ? '✓' : '✗'}</span>`);
+             }
+             if (m.tier1_mandate) {
+                 const t1m = String(m.tier1_mandate).toUpperCase();
+                 const t1Tone = t1m === 'YES' ? 'bull' : (t1m === 'NO' ? 'bear' : 'neut');
+-                tags.push(`<span class="gd-tag ${t1Tone}" title="Singularity Tier 1 Brownian Survival Cushion">cushion: ${_gdEsc(t1m)} ${agree(t1m) ? '?' : ''}</span>`);
++                tags.push(`<span class="gd-tag ${t1Tone}" title="Singularity Tier 1 Brownian Survival Cushion">cushion: ${_gdEsc(t1m)} ${agree(t1m) ? '✓' : ''}</span>`);
+             }
+             if (m.tier2_status) {
+                 const t2s = String(m.tier2_status).toUpperCase();
+@@ -10909,7 +10923,7 @@ function updateNavbarUniversePnL(stats) {
+             }
+             if (m.tier4_vwap_side && m.tier4_vwap_side !== 'NEUTRAL') {
+                 const t4v = String(m.tier4_vwap_side).toUpperCase();
+-                tags.push(`<span class="gd-tag ${agree(t4v) ? 'bull' : 'bear'}" title="Singularity Tier 4 Session Anchored VWAP">Tier 4 VWAP: ${t4v} ${agree(t4v) ? '?' : ''}</span>`);
++                tags.push(`<span class="gd-tag ${agree(t4v) ? 'bull' : 'bear'}" title="Singularity Tier 4 Session Anchored VWAP">Tier 4 VWAP: ${t4v} ${agree(t4v) ? '✓' : ''}</span>`);
+             }
+             _setHtml($('gemini-dossier-models'), tags.join(''));
+             const ago = d.timestamp ? Math.max(0, Math.round(Date.now() / 1000 - d.timestamp)) : null;
+@@ -10968,10 +10982,10 @@ function updateNavbarUniversePnL(stats) {
+                 const wallPrice = Number(micro.wall_price || 0);
+                 const shield = String(micro.strike_shield_wall || '');
+                 if (wallDetected && wallSide === 'BID_WALL') {
+-                    _setTxt(wallBadge, `• BID ${wallRatio.toFixed(1)}x${wallPrice > 0 ? ' @$' + Math.round(wallPrice) : ''}`);
++                    _setTxt(wallBadge, `🛡️ BID ${wallRatio.toFixed(1)}x${wallPrice > 0 ? ' @$' + Math.round(wallPrice) : ''}`);
+                     wallBadge.className = 'text-emerald-400 font-bold text-[9px]';
+                 } else if (wallDetected && wallSide === 'ASK_WALL') {
+-                    _setTxt(wallBadge, `• ASK ${wallRatio.toFixed(1)}x${wallPrice > 0 ? ' @$' + Math.round(wallPrice) : ''}`);
++                    _setTxt(wallBadge, `🛑 ASK ${wallRatio.toFixed(1)}x${wallPrice > 0 ? ' @$' + Math.round(wallPrice) : ''}`);
+                     wallBadge.className = 'text-rose-400 font-bold text-[9px]';
+                 } else if (shield.includes('BID_WALL')) {
+                     _setTxt(wallBadge, '• BID DEFENSE');
+@@ -11110,7 +11124,7 @@ function updateNavbarUniversePnL(stats) {
+             const anyVetoActive = isSpotVeto || isCushionVeto || isOversoldVeto || isTrendVeto;
+             const shieldsStatusEl = $('qt-shields-status');
+             if (shieldsStatusEl) {
+-                _setTxt(shieldsStatusEl, anyVetoActive ? '🟢 Active Veto Engaged' : '• All Shields Clear');
++                _setTxt(shieldsStatusEl, anyVetoActive ? '⚠️ Active Veto Engaged' : '🛡️ All Shields Clear');
+                 shieldsStatusEl.className = anyVetoActive ? 'text-rose-400 font-bold' : 'text-emerald-400 font-normal';
+             }
+         }
+@@ -11939,11 +11953,11 @@ function renderChartIntervalLines() {
+                     const diffPct = (diff / vwap) * 100;
+                     if (diff > 0.0001) {
+                         pillEl.className = 'px-1.5 py-0.5 rounded text-[8px] sm:text-[8.5px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 whitespace-nowrap shrink-0 inline-flex items-center leading-none';
+-                        pillEl.textContent = 'BULLISH ?';
++                        pillEl.textContent = 'BULLISH ▲';
+                         pillEl.title = `Spread: +${Math.abs(diffPct).toFixed(2)}% (EMA9 vs VWAP)`;
+                     } else if (diff < -0.0001) {
+                         pillEl.className = 'px-1.5 py-0.5 rounded text-[8px] sm:text-[8.5px] font-black uppercase tracking-wider bg-rose-500/20 text-rose-400 border border-rose-500/30 whitespace-nowrap shrink-0 inline-flex items-center leading-none';
+-                        pillEl.textContent = 'BEARISH ?';
++                        pillEl.textContent = 'BEARISH ▼';
+                         pillEl.title = `Spread: -${Math.abs(diffPct).toFixed(2)}% (EMA9 vs VWAP)`;
+                     } else {
+                         pillEl.className = 'px-1.5 py-0.5 rounded text-[8px] sm:text-[8.5px] font-black uppercase tracking-wider bg-white/5 text-gray-400 border border-white/10 whitespace-nowrap shrink-0 inline-flex items-center leading-none';
+@@ -12998,23 +13012,23 @@ function renderChartIntervalLines() {
+             'NFL': '??',
+             'FOOTBALL': '??',
+             'NCAAF': '??',
+-            'MLB': '?',
+-            'BASEBALL': '?',
++            'MLB': '⚾',
++            'BASEBALL': '⚾',
+             'NBA': '??',
+             'NCAAB': '??',
+             'WNBA': '??',
+             'NHL': '??',
+             'HOCKEY': '??',
+-            'NPB': '?',
+-            'KBO': '?',
+-            'NPB/KBO': '?',
+-            'NPB_KBO': '?',
+-            'SOC': '?',
+-            'SOCCER': '?',
+-            'EPL': '?',
+-            'MLS': '?',
+-            'UEFA': '?',
+-            'WC': '?',
++            'NPB': '⚾',
++            'KBO': '⚾',
++            'NPB/KBO': '⚾',
++            'NPB_KBO': '⚾',
++            'SOC': '⚽',
++            'SOCCER': '⚽',
++            'EPL': '⚽',
++            'MLS': '⚽',
++            'UEFA': '⚽',
++            'WC': '⚽',
+             'UFC': '??',
+             'MMA': '??',
+             'TEN': '??',
+@@ -13199,7 +13213,7 @@ function renderChartIntervalLines() {
+             const label = f === 'ALL' ? 'any sport' : f;
+             if (list.length === 0) {
+                 if (window.__sportsLoading) {
+-                    container.innerHTML = '<div class="col-span-full text-center text-cyan-400 text-xs py-6 animate-pulse">? Loading ' + label + ' AI picks...</div>';
++                    container.innerHTML = '<div class="col-span-full text-center text-cyan-400 text-xs py-6 animate-pulse">⚡ Loading ' + label + ' AI picks...</div>';
+                 } else {
+                     container.innerHTML = '<div class="col-span-full text-center text-gray-500 text-xs py-6">No active AI picks for ' + label + ' right now.</div>';
+                 }
+@@ -13488,7 +13502,7 @@ function renderChartIntervalLines() {
+                     capperBadge = `<span class="spc-tag spc-tag-capper ${cCls}" title="Master Capper Grade: ${esc(cGrade)} ${esc(cStars)} (${esc(cTier)})">${esc(cGrade)} ${esc(cStars)}</span>`;
+                 }
+                 const h2hNote = (capperObj && Array.isArray(capperObj.capper_notes)) ? capperObj.capper_notes.find(n => /h2h|series|rivalry|head-to-head/i.test(n)) : null;
+-                const h2hBadge = h2hNote ? `<span class="spc-tag spc-tag-h2h" title="${esc(h2hNote)}">• H2H</span>` : '';
++                const h2hBadge = h2hNote ? `<span class="spc-tag spc-tag-h2h" title="${esc(h2hNote)}">⚔️ H2H</span>` : '';
+                 const netEvHtml = (cNetEv != null && cNetEv > 0)
+                     ? `<span class="spc-edge spc-edge-ev" title="Net Expected Value after Kalshi fees">+${Number(cNetEv).toFixed(1)}% EV</span>`
+                     : '';
+@@ -13504,9 +13518,9 @@ function renderChartIntervalLines() {
+                     const what = isFutures ? 'futures' : isPeriod ? String(segment || 'period').toLowerCase() : isTotal ? 'totals' : String(propType).toLowerCase();
+                     ai = leanTeam
+                         ? `<span class="spc-tag spc-tag-lean" title="The AI predicts full games only. This is its full-game pick, not a ${esc(what)} prediction.">GAME LEAN</span>${stratBadge}${consensusBadge}${capperBadge}${h2hBadge}<span class="spc-ai-pick">${esc(leanTeam)}</span><span class="spc-ai-num">${leanPct.toFixed(0)}% full game</span>${netEvHtml}<span class="spc-ai-go">›</span>`
+-                        : `<span class="spc-ai-none">No AI model for ${esc(what)} markets</span><span class="spc-ai-go">Analyze ?</span>`;
++                        : `<span class="spc-ai-none">No AI model for ${esc(what)} markets</span><span class="spc-ai-go">Analyze ⚡</span>`;
+                 } else if (!hasPick) {
+-                    ai = `<span class="spc-ai-none">${isProp ? 'No AI model for player props yet' : 'No AI pick yet'}</span><span class="spc-ai-go">Analyze ?</span>`;
++                    ai = `<span class="spc-ai-none">${isProp ? 'No AI model for player props yet' : 'No AI pick yet'}</span><span class="spc-ai-go">Analyze ⚡</span>`;
+                 } else if (isProp) {
+                     ai = `<span class="spc-tag spc-tag-est" title="Not a model prediction: based on the market price">EST</span>${stratBadge}${consensusBadge}${capperBadge}<span class="spc-ai-pick">${esc(pick)}</span><span class="spc-ai-num">${conf.toFixed(0)}%</span>${netEvHtml}<span class="spc-ai-go">›</span>`;
+                 } else if (isML) {
+@@ -13719,18 +13733,18 @@ function renderChartIntervalLines() {
+             const powerLegs = getSelectedParlayLegs('POWER_COMBO');
+             const pMetrics = computeComboMetrics(powerLegs, wager, false);
+             const pPayoutEl = document.getElementById('strat-card-power-payout');
+-            if (pPayoutEl) pPayoutEl.textContent = `$${fmtWager} ? Pays $${fmtMoney(pMetrics.payout)} (+$${fmtMoney(pMetrics.profit)})`;
++            if (pPayoutEl) pPayoutEl.textContent = `$${fmtWager} → Pays $${fmtMoney(pMetrics.payout)} (+$${fmtMoney(pMetrics.profit)})`;
+             const pWinEl = document.getElementById('strat-card-power-win');
+             if (pWinEl) pWinEl.textContent = `~${pMetrics.jointWinPct}% Win`;
+             const pRoiEl = document.getElementById('strat-card-power-roi');
+             if (pRoiEl) pRoiEl.textContent = `+${Math.round(pMetrics.roiPct)}% ROI`;
+             const pTitleEl = document.getElementById('strat-card-power-title');
+-            if (pTitleEl) pTitleEl.textContent = `? Power-${powerLegs} Combo`;
++            if (pTitleEl) pTitleEl.textContent = `⚡ Power-${powerLegs} Combo`;
+             // 2. Update Ultra Mega Parlay Card
+             const ultraLegs = getSelectedParlayLegs('ULTRA_COMBO');
+             const uMetrics = computeComboMetrics(ultraLegs, wager, true);
+             const uPayoutEl = document.getElementById('strat-card-ultra-payout');
+-            if (uPayoutEl) uPayoutEl.textContent = `$${fmtWager} ? Pays $${fmtMoney(uMetrics.payout)} (+$${fmtMoney(uMetrics.profit)})`;
++            if (uPayoutEl) uPayoutEl.textContent = `$${fmtWager} → Pays $${fmtMoney(uMetrics.payout)} (+$${fmtMoney(uMetrics.profit)})`;
+             const uWinEl = document.getElementById('strat-card-ultra-win');
+             if (uWinEl) uWinEl.textContent = `~${uMetrics.jointWinPct}% Joint`;
+             const uRoiEl = document.getElementById('strat-card-ultra-roi');
+@@ -13745,13 +13759,13 @@ function renderChartIntervalLines() {
+                 : computeComboMetrics(activeLegs, wager, activeLegs >= 10 || window.currentSportsStrategy === 'ULTRA_COMBO');
+             const barPayoutPill = document.getElementById('sports-strategy-payout-pill');
+             if (barPayoutPill) {
+-                barPayoutPill.textContent = `$${fmtWager} ? $${fmtMoney(barMetrics.payout)} (+$${fmtMoney(barMetrics.profit)})`;
++                barPayoutPill.textContent = `$${fmtWager} → $${fmtMoney(barMetrics.payout)} (+$${fmtMoney(barMetrics.profit)})`;
+             }
+             const buildBtn = document.getElementById('btn-build-power-slip');
+             if (buildBtn && !buildBtn.disabled) {
+                 const isUltra = (window.currentSportsStrategy === 'ULTRA_COMBO' || activeLegs >= 10);
+                 const btnMetrics = computeComboMetrics(activeLegs, wager, isUltra);
+-                buildBtn.innerHTML = `<span>?</span> Build ${activeLegs}-Leg Slip (+$${fmtMoney(btnMetrics.profit)})`;
++                buildBtn.innerHTML = `<span>⚡</span> Build ${activeLegs}-Leg Slip (+$${fmtMoney(btnMetrics.profit)})`;
+                 if (isUltra) {
+                     buildBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-[10px] font-bold transition-all shadow-sm cursor-pointer';
+                 } else {
+@@ -13762,7 +13776,7 @@ function renderChartIntervalLines() {
+             const drawerPreview = document.getElementById('sports-drawer-parlay-preview');
+             if (drawerPreview) {
+                 const dMetrics = computeComboMetrics(activeLegs, wager, activeLegs >= 10);
+-                drawerPreview.textContent = `$${fmtWager} Trade Size × ${activeLegs} Legs (${dMetrics.multiplier.toFixed(2)}×) ? Pays $${fmtMoney(dMetrics.payout)} (+$${fmtMoney(dMetrics.profit)})`;
++                drawerPreview.textContent = `$${fmtWager} Trade Size × ${activeLegs} Legs (${dMetrics.multiplier.toFixed(2)}×) → Pays $${fmtMoney(dMetrics.payout)} (+$${fmtMoney(dMetrics.profit)})`;
+             }
+         }
+         window.updateParlayPayoutPreviews = updateParlayPayoutPreviews;
+@@ -13950,7 +13964,7 @@ function renderChartIntervalLines() {
+             const origHtml = btn ? btn.innerHTML : null;
+             if (btn) {
+                 btn.disabled = true;
+-                btn.innerHTML = `<span>?</span> Building ${count}-Leg Slip...`;
++                btn.innerHTML = `<span>⏳</span> Building ${count}-Leg Slip...`;
+             }
+ 
+             showToast(`Scanning sports slate for top ${count} floor anchor lines ($${wager} trade size)...`, 'info');
+@@ -14024,7 +14038,7 @@ function renderChartIntervalLines() {
+                     try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch(_) {}
+                 }
+                 const metrics = computeComboMetrics(window.sportsTradeSlip, wager);
+-                showToast(`? ${legs.length}-Leg Parlay built! $${wager.toFixed(2)} Wager ? Pays $${metrics.payout.toFixed(2)} (+$${metrics.profit.toFixed(2)} / +${metrics.roiPct}% ROI)`, 'success');
++                showToast(`⚡ ${legs.length}-Leg Parlay built! $${wager.toFixed(2)} Wager → Pays $${metrics.payout.toFixed(2)} (+$${metrics.profit.toFixed(2)} / +${metrics.roiPct}% ROI)`, 'success');
+             } catch (err) {
+                 console.error('[buildPowerComboSlip] Error:', err);
+                 showToast('Failed to build combo slip. Please select picks manually.', 'error');
+@@ -14054,7 +14068,7 @@ function renderChartIntervalLines() {
+ 
+                     <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+ 
+-                        <span class="text-purple-300 font-bold uppercase tracking-wider">? ${m.count}-Leg Parlay Payout</span>
++                        <span class="text-purple-300 font-bold uppercase tracking-wider">⚡ ${m.count}-Leg Parlay Payout</span>
+ 
+                         <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 font-black">${m.multiplier.toFixed(2)}× Multiplier</span>
+ 
+@@ -14153,9 +14167,9 @@ function renderChartIntervalLines() {
+ 
+                         <span class="sp-slip-title text-[11px] font-black text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
+ 
+-                            ? Parlay Builder (${slipLegsCount} Legs)
++                            ⚡ Parlay Builder (${slipLegsCount} Legs)
+ 
+-                            <span class="sp-slip-chevron text-cyan-400 text-xs">?</span>
++                            <span class="sp-slip-chevron text-cyan-400 text-xs">▼</span>
+ 
+                         </span>
+ 
+@@ -14165,7 +14179,7 @@ function renderChartIntervalLines() {
+ 
+                         <span class="text-[9.5px] font-mono text-gray-400 hidden sm:inline">Tap to collapse</span>
+ 
+-                        <button onclick="window.sportsTradeSlip=[]; renderTradeSlip(); updateParlayPayoutPreviews();" class="sp-slip-clear text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/10 text-xs" title="Clear slip">?</button>
++                        <button onclick="window.sportsTradeSlip=[]; renderTradeSlip(); updateParlayPayoutPreviews();" class="sp-slip-clear text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/10 text-xs" title="Clear slip">✖</button>
+ 
+                     </div>
+ 
+@@ -14187,7 +14201,7 @@ function renderChartIntervalLines() {
+ 
+                         <button type="button" onclick="adjustParlayLegs(1, true)" class="w-4 h-4 rounded-none bg-white/10 hover:bg-white/20 text-white font-black flex items-center justify-center cursor-pointer">+</button>
+ 
+-                        <button type="button" onclick="buildPowerComboSlip(document.getElementById('slip-parlay-legs-input')?.value || ${slipLegsCount})" class="ml-0.5 px-1.5 py-0.5 rounded-none bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/35 text-[8.5px] font-bold cursor-pointer" title="Rebuild combo with this many legs">? Auto-Fill</button>
++                        <button type="button" onclick="buildPowerComboSlip(document.getElementById('slip-parlay-legs-input')?.value || ${slipLegsCount})" class="ml-0.5 px-1.5 py-0.5 rounded-none bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/35 text-[8.5px] font-bold cursor-pointer" title="Rebuild combo with this many legs">↻ Auto-Fill</button>
+ 
+                     </div>
+ 
+@@ -14208,7 +14222,7 @@ function renderChartIntervalLines() {
+                 const sportIcons = {
+                     'NHL': '??', 'NFL': '??', 'MLB': '?', 'NBA': '??', 'SOC': '?', 'SOCCER': '?',
+                     'UFC': '??', 'MMA': '??', 'TEN': '??', 'TENNIS': '??', 'NCAAF': '??', 'NCAAB': '??',
+-                    'NPB': '?', 'KBO': '?'
++                    'NPB': '⚾', 'KBO': '⚾'
+                 };
+                 const rawSport = (item.sport || '').toUpperCase();
+                 const icon = sportIcons[rawSport] || (rawSport.includes('NHL') ? '??' : rawSport.includes('NFL') ? '??' : rawSport.includes('TEN') ? '??' : '??');
+@@ -14240,7 +14254,7 @@ function renderChartIntervalLines() {
+ 
+                     <div class="p-2.5 bg-black/50 border border-white/10 hover:border-cyan-500/30 rounded-xl relative group transition-all">
+ 
+-                        <button onclick="window.sportsTradeSlip.splice(${index}, 1); renderTradeSlip(); updateParlayPayoutPreviews();" aria-label="Remove pick" class="sp-slip-remove absolute top-2 right-2 text-gray-500 hover:text-rose-400 cursor-pointer p-0.5 transition-colors">?</button>
++                        <button onclick="window.sportsTradeSlip.splice(${index}, 1); renderTradeSlip(); updateParlayPayoutPreviews();" aria-label="Remove pick" class="sp-slip-remove absolute top-2 right-2 text-gray-500 hover:text-rose-400 cursor-pointer p-0.5 transition-colors">✖</button>
+ 
+                         
+ 
+@@ -14340,7 +14354,7 @@ function renderChartIntervalLines() {
+             const isCombo = (window.sportsTradeSlipMode === 'combo');
+             if (isCombo && window.sportsTradeSlip && window.sportsTradeSlip.length >= 2) {
+                 const m = computeComboMetrics(window.sportsTradeSlip, sportsTradeSize);
+-                btn.textContent = `Execute ${m.count}-Leg Combo ($${sportsTradeSize} ? Pays $${m.payout.toFixed(2)} / +$${m.profit.toFixed(2)})`;
++                btn.textContent = `Execute ${m.count}-Leg Combo ($${sportsTradeSize} → Pays $${m.payout.toFixed(2)} / +$${m.profit.toFixed(2)})`;
+             } else {
+                 btn.textContent = isCombo ? `Approve & Execute Combo ($${sportsTradeSize})` : `Approve & Execute ${window.sportsTradeSlip?.length || ''} Trade${(window.sportsTradeSlip?.length || 1) > 1 ? 's' : ''} ($${sportsTradeSize} ea)`;
+             }
+@@ -14426,7 +14440,7 @@ function renderChartIntervalLines() {
+                         const data = await res.json();
+                         if (res.ok && data.combo_executed) {
+                             if (data.is_single_kalshi_combo) {
+-                                showToast(`? Single Kalshi Combo Ticket Placed! (${data.total_requested} legs on ${data.kalshi_market_ticker})`, 'success');
++                                showToast(`⚡ Single Kalshi Combo Ticket Placed! (${data.total_requested} legs on ${data.kalshi_market_ticker})`, 'success');
+                             } else {
+                                 showToast(`Combo trade executed (${data.trades.length} legs)`, 'success');
+                             }
+@@ -14536,7 +14550,7 @@ function renderChartIntervalLines() {
+ 
+                     </div>
+ 
+-                    <button onclick="closeSportsAIPopup()" class="text-gray-400 hover:text-white cursor-pointer px-1 text-sm font-bold">?</button>
++                    <button onclick="closeSportsAIPopup()" class="text-gray-400 hover:text-white cursor-pointer px-1 text-sm font-bold">✕</button>
+ 
+                 </div>
+ 
+@@ -14700,7 +14714,7 @@ function renderChartIntervalLines() {
+ 
+                                                 ${capper.capper_notes.map(note => `
+                                                     <div class="text-[10px] text-gray-200 bg-white/5 p-1.5 rounded border border-white/5 flex items-start gap-1.5 leading-snug">
+-                                                        <span class="text-amber-400 shrink-0 font-bold">?</span>
++                                                        <span class="text-amber-400 shrink-0 font-bold">▸</span>
+                                                         <span>${esc(note)}</span>
+                                                     </div>
+                                                 `).join('')}
+@@ -14719,7 +14733,7 @@ function renderChartIntervalLines() {
+ 
+                                 <div class="flex items-center justify-between mb-0.5">
+ 
+-                                    <span class="text-[9px] font-bold text-emerald-400 uppercase tracking-widest">${(fullEvt.prop_type === 'Period' || fullEvt.segment || /KXNHL[123]P|KXMLBF5/.test(String(fullEvt.event_ticker || ticker).toUpperCase())) ? '? AI full-game lean' : '? AI Recommended Pick'}</span>
++                                    <span class="text-[9px] font-bold text-emerald-400 uppercase tracking-widest">${(fullEvt.prop_type === 'Period' || fullEvt.segment || /KXNHL[123]P|KXMLBF5/.test(String(fullEvt.event_ticker || ticker).toUpperCase())) ? '✦ AI full-game lean' : '✦ AI Recommended Pick'}</span>
+ 
+                                     ${spreadAmount ? `<span class="text-[9px] font-mono text-purple-300 font-bold">Spread: ${spreadAmount}</span>` : (overUnderAmount && /\d/.test(String(overUnderAmount)) ? `<span class="text-[9px] font-mono text-amber-300 font-bold">Line: ${overUnderAmount}</span>` : '')}
+ 
+@@ -15737,7 +15751,7 @@ function renderChartIntervalLines() {
+             if (!d) return;
+             if (d.success) {
+                 const p = Number(d.pnl);
+-                showToast(`? Profit secured${isFinite(p) ? ` (+$${Math.abs(p).toFixed(2)})` : ''}! Bot re-entry enabled.`, 'success', 2500);
++                showToast(`⚡ Profit secured${isFinite(p) ? ` (+$${Math.abs(p).toFixed(2)})` : ''}! Bot re-entry enabled.`, 'success', 2500);
+             } else {
+                 showToast('Failed to take profit: ' + d.error, 'error');
+             }
+@@ -15809,7 +15823,7 @@ function renderChartIntervalLines() {
+                 : null;
+             const isSport = !isInvestment && window.__isSportTrade ? window.__isSportTrade(t) : false;
+             const sInfo = isSport && window.__getSportInfo ? window.__getSportInfo(t) : null;
+-            const assetType = isInvestment ? `• ROBINHOOD ${invVehicle}` : (isSport && sInfo ? sInfo.sport : String(t.asset || (['BTC','ETH','GOLD','EURUSD','GBPUSD','USDJPY','AUDUSD','NDQ','SOL','DOGE'].find(x => ticker.includes(x)) || 'BTC')).toUpperCase());
++            const assetType = isInvestment ? `📈 ROBINHOOD ${invVehicle}` : (isSport && sInfo ? sInfo.sport : String(t.asset || (['BTC','ETH','GOLD','EURUSD','GBPUSD','USDJPY','AUDUSD','NDQ','SOL','DOGE'].find(x => ticker.includes(x)) || 'BTC')).toUpperCase());
+             const tickerEl = document.getElementById('tdm-ticker');
+             if (isSport && sInfo && window.__fetchGameInfo) window.__fetchGameInfo([ticker]);
+             if (tickerEl) tickerEl.textContent = isInvestment ? `${assetType} · ${invSymbol}` : (isSport && sInfo ? `${sInfo.icon} ${sInfo.sport} · ${(window.__gameInfo && window.__gameInfo[ticker] && window.__gameInfo[ticker].title) ? window.__gameInfoLabel(ticker) : ticker}` : `${assetType} · ${ticker}`);
+@@ -16097,7 +16111,7 @@ function renderChartIntervalLines() {
+                 } else {
+                     let catHtml = '';
+                     catalysts.slice(0, 2).forEach((cStr) => {
+-                        let icon = '?';
++                        let icon = '⚡';
+                         if (cStr.includes('ML Confirmation') || cStr.includes('ML Engine') || cStr.includes('AI Model') || cStr.includes('Model')) {
+                             icon = '??';
+                         } else if (cStr.includes('Head & Shoulders') || cStr.includes('Top') || cStr.includes('Bottom') || cStr.includes('Ribbon') || cStr.includes('Crossover')) {
+@@ -16487,7 +16501,7 @@ function renderChartIntervalLines() {
+                     window.syncNavbarInvestmentsStats();
+                 }
+                 if (typeof showToast === 'function') {
+-                    showToast('Dashboard Refreshed ?', 'success', 1500);
++                    showToast('Dashboard Refreshed ⚡', 'success', 1500);
+                 }
+             } catch(err) {
+                 console.warn('Manual refresh error:', err);
+@@ -16941,7 +16955,7 @@ function renderChartIntervalLines() {
+                                 </button>
+                                 ` : ''}
+                                 <button type="button" class="rx-act rx-act-close" style="min-height:22px;height:22px;padding:0 7px;font-size:9.5px;border-radius:5px;" onclick="event.stopPropagation(); closeTrade('${t.id}', 'MANUAL_CLOSE')">
+-                                    ? Close
++                                    ✕ Close
+                                 </button>
+                             </div>
+                         </div>
+@@ -16950,7 +16964,7 @@ function renderChartIntervalLines() {
+                         <div class="rx-row" style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(255,255,255,0.06);gap:8px;font-size:9.5px;font-family:monospace;color:#94a3b8;flex-wrap:wrap;">
+                             ${expiryStr ? `<span>? <strong class="text-cyan-300">${expiryStr}</strong></span>` : ''}
+                             <span>• Max: <strong class="text-emerald-300">$${count.toFixed(2)}</strong> <span class="text-emerald-400/80">(+$${Math.max(0, count - costBasis).toFixed(2)})</span></span>
+-                            ${confTag ? `<span>✦ <strong class="text-purple-300">${confTag}</strong></span>` : ''}
++                            ${(confTag && isSport) ? `<span>✦ <strong class="text-purple-300">${confTag}</strong></span>` : ''}
+                             ${distanceStr ? `<span>?? ${distanceStr}</span>` : (timeStr ? `<span>?? ${timeStr}</span>` : '')}
+                         </div>
+                     </div>`;
+@@ -16972,7 +16986,7 @@ function renderChartIntervalLines() {
+                         <div class="flex items-center gap-2 font-mono text-[9px]">
+                             <span class="text-gray-400">Total: <strong class="text-white">$${totalInvested.toFixed(2)}</strong></span>
+                             <span class="font-bold ${totalColor}">${totalStr}</span>
+-                            ${__inSports ? `<button type="button" onclick="if(window.__closeSportsOpenBar) window.__closeSportsOpenBar();" class="ml-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200 font-bold text-[8.5px] uppercase tracking-wider border border-white/15 cursor-pointer">Close ?</button>` : ''}
++                            ${__inSports ? `<button type="button" onclick="if(window.__closeSportsOpenBar) window.__closeSportsOpenBar();" class="ml-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200 font-bold text-[8.5px] uppercase tracking-wider border border-white/15 cursor-pointer">Close ▲</button>` : ''}
+                         </div>
+                     </div>
+                     ` : ''}
+@@ -17301,7 +17315,7 @@ function renderChartIntervalLines() {
+                                         </div>
+                                     </div>
+                                     <button onclick="closeEquityModal(); if(typeof openSettings === 'function') openSettings();" class="shrink-0 px-3 py-1.5 rounded-lg bg-black/40 hover:bg-black/60 border border-white/20 text-[9px] font-black uppercase tracking-wider text-white active:scale-95 transition-all cursor-pointer">
+-                                        ${r.action || 'Configure'} ?
++                                        ${r.action || 'Configure'} →
+                                     </button>
+                                 </div>
+                             `;
+@@ -17548,11 +17562,11 @@ function renderChartIntervalLines() {
+ 
+                             <span class="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400/90">
+ 
+-                                <span>?</span> Forward Paper Trades (${tradesList.length})
++                                <span>⚡</span> Forward Paper Trades (${tradesList.length})
+ 
+                             </span>
+ 
+-                            <span class="text-[9px] text-gray-500 group-open:rotate-180 transition-transform">?</span>
++                            <span class="text-[9px] text-gray-500 group-open:rotate-180 transition-transform">▼</span>
+ 
+                         </summary>
+ 
+@@ -17918,13 +17932,15 @@ function renderChartIntervalLines() {
+                     diffLabel.classList.remove('text-emerald-400', 'text-kalshi-red');
+                     diffArrow.classList.remove('text-emerald-400', 'text-kalshi-red');
+                     diffVal.classList.remove('text-emerald-400', 'text-kalshi-red');
++                    window.__liveStrikeDiff = diff;
++                    window.__liveStrikeDiffTs = Date.now();
+                     if (diff >= 0) {
+-                        diffArrow.textContent = '?';
++                        diffArrow.textContent = '▲';
+                         diffLabel.classList.add('text-emerald-400');
+                         diffArrow.classList.add('text-emerald-400');
+                         diffVal.classList.add('text-emerald-400');
+                     } else {
+-                        diffArrow.textContent = '?';
++                        diffArrow.textContent = '▼';
+                         diffLabel.classList.add('text-kalshi-red');
+                         diffArrow.classList.add('text-kalshi-red');
+                         diffVal.classList.add('text-kalshi-red');
+@@ -18316,7 +18332,7 @@ function renderChartIntervalLines() {
+             <!-- Universe Tabs -->
+             <div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
+                 <button onclick="setCommunityUniverse('ALL')" id="commUnivBtn-ALL" class="px-2.5 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider bg-indigo-600 text-white whitespace-nowrap transition-all cursor-pointer shadow-sm">• All Universes</button>
+-                <button onclick="setCommunityUniverse('CRYPTO')" id="commUnivBtn-CRYPTO" class="px-2.5 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider bg-[#0c0c10] text-gray-400 hover:text-white border border-kalshi-border whitespace-nowrap transition-all cursor-pointer">? Crypto</button>
++                <button onclick="setCommunityUniverse('CRYPTO')" id="commUnivBtn-CRYPTO" class="px-2.5 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider bg-[#0c0c10] text-gray-400 hover:text-white border border-kalshi-border whitespace-nowrap transition-all cursor-pointer">₿ Crypto</button>
+                 <button onclick="setCommunityUniverse('SPORTS')" id="commUnivBtn-SPORTS" class="px-2.5 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider bg-[#0c0c10] text-gray-400 hover:text-white border border-kalshi-border whitespace-nowrap transition-all cursor-pointer">• Sports</button>
+             </div>
+             <!-- Execution Mode Toggle -->
+@@ -18370,8 +18386,8 @@ function renderChartIntervalLines() {
+             <div>
+                 <button id="btn-run-quant-cycle" onclick="runQuantLabCycle()" class="w-full h-full min-h-[58px] py-2 px-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl active:scale-95 transition-all font-black uppercase tracking-wider text-[11px] flex flex-col items-center justify-center gap-1 cursor-pointer shadow-[0_0_20px_rgba(168,85,247,0.35)] border border-purple-400/40">
+                     <span class="flex items-center gap-1.5">
+-                        <span id="ql-cycle-spinner" class="hidden animate-spin">?</span>
+-                        <span>? Run Research Cycle</span>
++                        <span id="ql-cycle-spinner" class="hidden animate-spin">⏳</span>
++                        <span>⚡ Run Research Cycle</span>
+                     </span>
+                     <span class="text-[8px] opacity-80 font-normal">Discovers &amp; Tests New Alpha</span>
+                 </button>
+@@ -18498,7 +18514,7 @@ function renderChartIntervalLines() {
+                 </span>
+                 <div class="flex items-center gap-1 bg-black/60 p-1 rounded-lg border border-white/5 text-[9px] font-bold">
+                     <button id="eqTab-all" onclick="switchEquityChart('all')" class="px-2.5 py-1 rounded bg-indigo-600 text-white uppercase tracking-wider cursor-pointer transition-all shadow-sm">All Active</button>
+-                    <button id="eqTab-crypto" onclick="switchEquityChart('crypto')" class="px-2.5 py-1 rounded text-gray-400 hover:text-white uppercase tracking-wider cursor-pointer transition-all">? Crypto Desk</button>
++                    <button id="eqTab-crypto" onclick="switchEquityChart('crypto')" class="px-2.5 py-1 rounded text-gray-400 hover:text-white uppercase tracking-wider cursor-pointer transition-all">₿ Crypto Desk</button>
+                     <button id="eqTab-sports" onclick="switchEquityChart('sports')" class="px-2.5 py-1 rounded text-gray-400 hover:text-white uppercase tracking-wider cursor-pointer transition-all">• Sports Desk</button>
+                 </div>
+             </div>
+@@ -18906,7 +18922,7 @@ function renderChartIntervalLines() {
+                             <!-- Universe 1: Crypto -->
+                             <div class="flex items-center justify-between p-2 rounded-xl bg-black/30 border border-white/[0.05]">
+                                 <div class="flex items-center gap-2">
+-                                    <span class="text-sm">?</span>
++                                    <span class="text-sm">🧪</span>
+                                     <div class="flex flex-col">
+                                         <span class="text-[11px] font-bold text-cyan-300">Crypto</span>
+                                         <span class="text-[10px] text-gray-400 leading-snug mt-0.5">15m BTC markets</span>
+@@ -19123,7 +19139,7 @@ function renderChartIntervalLines() {
+                             <div class="flex flex-col">
+                                 <span class="text-xs font-semibold text-white tracking-tight">Take Profit</span>
+                                 <span class="text-[10px] text-gray-400 leading-snug mt-0.5">Sell when gain reaches this %.</span>
+-                                <span id="tp-recommendation" class="text-[9px] font-semibold mt-1 text-emerald-400 hidden">? AI Recommends: <span id="tp-rec-value">—</span>%</span>
++                                <span id="tp-recommendation" class="text-[9px] font-semibold mt-1 text-emerald-400 hidden">✦ AI Recommends: <span id="tp-rec-value">—</span>%</span>
+                             </div>
+                         </div>
+                         <div class="flex items-center gap-2 shrink-0">
+@@ -19147,7 +19163,7 @@ function renderChartIntervalLines() {
+                             <div class="flex flex-col">
+                                 <span class="text-xs font-semibold text-white tracking-tight">Stop Loss</span>
+                                 <span class="text-[10px] text-gray-400 leading-snug mt-0.5">Exit when loss reaches this %.</span>
+-                                <span id="sl-recommendation" class="text-[9px] font-semibold mt-1 text-amber-400 hidden">? AI Recommends: <span id="sl-rec-value">—</span>%</span>
++                                <span id="sl-recommendation" class="text-[9px] font-semibold mt-1 text-amber-400 hidden">✦ AI Recommends: <span id="sl-rec-value">—</span>%</span>
+                             </div>
+                         </div>
+                         <div class="flex items-center gap-2 shrink-0">
+@@ -19327,35 +19343,35 @@ function renderChartIntervalLines() {
+                         </div>
+                         <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">Black-Scholes Delta</span>
+                             </div>
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">Orderbook Walls</span>
+                             </div>
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">Volatility Squeeze</span>
+                             </div>
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">CF Benchmarks Index</span>
+                             </div>
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">Multi-Timeframe Trend</span>
+                             </div>
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">Fear & Greed Index</span>
+                             </div>
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">Volume Profile POC</span>
+                             </div>
+                             <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-black/30 border border-white/5 text-gray-300">
+-                                <span class="text-emerald-400">?</span>
++                                <span class="text-emerald-400">●</span>
+                                 <span class="truncate">Kalshi MM Toxicity</span>
+                             </div>
+                         </div>
+@@ -20288,7 +20304,7 @@ function renderChartIntervalLines() {
+                     <!-- Daily Singles Tab Visibility -->
+                     <div class="flex items-center justify-between p-2.5 rounded-xl bg-black/30 border border-white/5">
+                         <div class="flex items-center gap-2">
+-                            <span class="text-sm">?</span>
++                            <span class="text-sm">🧪</span>
+                             <div class="flex flex-col">
+                                 <span class="text-[11px] font-bold text-white">Daily Singles (Straight Bets)</span>
+                                 <span class="text-[9.5px] text-gray-400">Single-leg high-certainty daily target engine</span>
+@@ -20769,7 +20785,7 @@ function renderChartIntervalLines() {
+                 <!-- Test & Save Action Buttons -->
+                 <div class="grid grid-cols-2 gap-2 pt-1">
+                     <button type="button" onclick="testRobinhoodMcpConnection()" class="py-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs">
+-                        ? Test MCP
++                        ⚡ Test MCP
+                     </button>
+                     <button type="button" onclick="saveRobinhoodMcpToken()" class="py-2 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs">
+                         ?? Save Token
+@@ -21712,7 +21728,7 @@ function updateTapeHudFromPrint(p, flow) {
+     if (printEl) {
+         const isBuy = p.side === 'BUY';
+         const color = isBuy ? 'text-emerald-400' : 'text-rose-400';
+-        const blockTag = p.is_block ? '<span class="text-amber-300 font-black">? BLOCK</span> ' : '';
++        const blockTag = p.is_block ? '<span class="text-amber-300 font-black">⚡ BLOCK</span> ' : '';
+         printEl.innerHTML = `${blockTag}<span class="${color} font-bold">${p.side}</span> ${p.size} @ $${p.price.toFixed(2)}`;
+     }
+     if (flow) {
+@@ -22110,7 +22126,7 @@ function updateInvestmentTicketSummary() {
+         if (riskSumEl) {
+             const tpPrice = (prem * (1 + tpPct / 100)).toFixed(2);
+             const slPrice = (prem * Math.max(0.05, 1 - slPct / 100)).toFixed(2);
+-            riskSumEl.innerText = `TP: $${tpPrice} (+${tpPct}%) • SL: $${slPrice} (-${slPct}%) • ? ${parseFloat(st.delta || 0.48).toFixed(2)}`;
++            riskSumEl.innerText = `TP: $${tpPrice} (+${tpPct}%) • SL: $${slPrice} (-${slPct}%) • Δ ${parseFloat(st.delta || 0.48).toFixed(2)}`;
+         }
+         if (submitLabel) {
+             submitLabel.innerText = `${st.side} ${contracts} ${st.symbol} $${strike} ${st.optionType}`;
+@@ -22344,7 +22360,7 @@ function renderInvestmentsCards(items) {
+ 
+                         <span class="px-1 py-0.2 rounded bg-white/5 text-gray-300 font-bold text-[8px] uppercase">${vStretch}</span>
+ 
+-                        ${flow.block_sweeps_count > 0 ? `<span class="text-amber-300 font-bold">? ${flow.block_sweeps_count} Sweeps</span>` : ''}
++                        ${flow.block_sweeps_count > 0 ? `<span class="text-amber-300 font-bold">⚡ ${flow.block_sweeps_count} Sweeps</span>` : ''}
+ 
+                     </div>
+ 
+@@ -22390,7 +22406,7 @@ function renderInvestmentsCards(items) {
+ 
+                         class="py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-95 border border-emerald-500/40 rounded-lg text-[9.5px] font-black uppercase tracking-wider text-emerald-300 transition-all cursor-pointer text-center">
+ 
+-                        ? Buy Shares
++                        ⚡ Buy Shares
+ 
+                     </button>
+ 
+@@ -22609,7 +22625,7 @@ function renderInvestmentsActiveHoldings() {
+ 
+                     <div class="flex items-center gap-1.5 flex-wrap">
+ 
+-                        <span>Avg $${parseFloat(pos.entry_price || 0).toFixed(2)} ? Mark $${parseFloat(pos.current_price || 0).toFixed(2)}</span>
++                        <span>Avg $${parseFloat(pos.entry_price || 0).toFixed(2)} → Mark $${parseFloat(pos.current_price || 0).toFixed(2)}</span>
+ 
+                         ${tpBadge}
+ 
+@@ -22666,8 +22682,8 @@ function renderInvestmentsOrderHistory() {
+             ? `<span class="px-1 py-0.2 rounded bg-white/10 text-gray-300 text-[7.5px] font-mono uppercase">MANUAL</span>`
+             : `<span class="px-1 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[7.5px] font-mono uppercase">• AI</span>`;
+         const exitStr = (isClosed && ord.exit_price !== null && ord.exit_price !== undefined)
+-            ? ` ? Exit $${parseFloat(ord.exit_price).toFixed(2)}`
+-            : (ord.current_price ? ` ? Mark $${parseFloat(ord.current_price).toFixed(2)}` : '');
++            ? ` → Exit $${parseFloat(ord.exit_price).toFixed(2)}`
++            : (ord.current_price ? ` → Mark $${parseFloat(ord.current_price).toFixed(2)}` : '');
+         const statusBadge = isClosed
+             ? `<div class="flex flex-col items-end"><span class="text-[10px] font-mono font-bold ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}</span><span class="text-[8px] font-mono text-gray-500 uppercase">${ord.status}</span></div>`
+             : `<div class="flex flex-col items-end"><span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[8.5px] font-mono uppercase">OPEN</span><span class="text-[9px] font-mono ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}</span></div>`;
+@@ -22844,7 +22860,7 @@ async function executeQuickOptionOrder(symbol, optionType) {
+     }
+ }
+ async function toggleInvestmentsKillSwitch() {
+-    const isEngaged = confirm('• EMERGENCY KILL SWITCH: Halt all autonomous & manual trading and immediately flatten open positions?');
++    const isEngaged = confirm('🚨 EMERGENCY KILL SWITCH: Halt all autonomous & manual trading and immediately flatten open positions?');
+     if (!isEngaged) return;
+     const token = localStorage.getItem('saas_token');
+     try {
+@@ -22946,7 +22962,7 @@ async function fetchInvestmentsConfig() {
+         const tokStatus = document.getElementById('inv-rh-mcp-token-status');
+         if (tokStatus) {
+             if (cfg.has_mcp_token) {
+-                tokStatus.textContent = '? Token Encrypted & Active';
++                tokStatus.textContent = '✓ Token Encrypted & Active';
+                 tokStatus.className = 'text-[9px] font-mono text-emerald-400 font-bold';
+             } else {
+                 tokStatus.textContent = 'AES-256 Encrypted';
+@@ -23002,9 +23018,9 @@ async function saveInvestmentsSettingsField(field, val) {
+                 window.cachedInvestmentsConfig[field] = val;
+             }
+             if (typeof showSettingsToast === 'function') {
+-                showSettingsToast('? Investments setting saved', 'success');
++                showSettingsToast('✓ Investments setting saved', 'success');
+             } else {
+-                _invNotify('? Investments setting saved', 'success');
++                _invNotify('✓ Investments setting saved', 'success');
+             }
+             // Live-sync Order Ticket defaults & Scanner when relevant settings change
+             if (field === 'investments_stock_tp_pct') {
+@@ -23077,7 +23093,7 @@ async function startRobinhoodMCPOAuthUI() {
+     const codeBox = document.getElementById('inv-rh-oauth-code-box');
+     if (btn) {
+         btn.disabled = true;
+-        btn.innerHTML = '<span>?</span> Registering OAuth PKCE Session...';
++        btn.innerHTML = '<span>⏳</span> Registering OAuth PKCE Session...';
+     }
+     try {
+         const res = await fetch((window.API_BASE_URL || '') + '/api/engine/investments/mcp/oauth/start', {
+@@ -23209,7 +23225,7 @@ async function testRobinhoodMCPConnectionUI() {
+     const outBox = document.getElementById('inv-rh-mcp-test-output');
+     if (outBox) {
+         outBox.classList.remove('hidden');
+-        outBox.innerHTML = `<span class="text-cyan-400 animate-pulse">? Probing ${mcpUrl}...</span>`;
++        outBox.innerHTML = `<span class="text-cyan-400 animate-pulse">⚡ Probing ${mcpUrl}...</span>`;
+     }
+     try {
+         const res = await fetch((window.API_BASE_URL || '') + '/api/engine/investments/mcp/test', {
+@@ -23229,7 +23245,7 @@ async function testRobinhoodMCPConnectionUI() {
+             if (data.authenticated) {
+                 outBox.innerHTML = `
+ 
+-                    <div class="text-emerald-400 font-bold">? Connected &amp; Authenticated with Robinhood MCP</div>
++                    <div class="text-emerald-400 font-bold">✓ Connected &amp; Authenticated with Robinhood MCP</div>
+ 
+                     <div class="text-gray-400">Endpoint: <span class="text-white">${data.mcp_url}</span></div>
+ 
+@@ -23240,7 +23256,7 @@ async function testRobinhoodMCPConnectionUI() {
+             } else if (data.endpoint_reachable) {
+                 outBox.innerHTML = `
+ 
+-                    <div class="text-emerald-400 font-bold">? Endpoint Online (${data.mcp_url} • HTTP ${data.http_status || 200})</div>
++                    <div class="text-emerald-400 font-bold">✓ Endpoint Online (${data.mcp_url} • HTTP ${data.http_status || 200})</div>
+ 
+                     <div class="text-amber-300/90">${data.message || data.error || 'Paste your MCP Bearer token to authenticate live execution.'}</div>
+ 
+@@ -23820,7 +23836,7 @@ function renderPortfolioPieCards(holdings) {
+         const color = PB_PIE_COLORS[idx % PB_PIE_COLORS.length];
+         const chg = Number(h.change_pct || 0);
+         const chgColor = chg >= 0 ? 'text-emerald-400' : 'text-rose-400';
+-        const chgStr = (chg >= 0 ? '? ' : '? ') + Math.abs(chg).toFixed(2) + '% today';
++        const chgStr = (chg >= 0 ? '▲ ' : '▼ ') + Math.abs(chg).toFixed(2) + '% today';
+         const isDip = h.dip_status === 'STRONG_DIP_BUY' || h.dip_status === 'DIP_BUY_ZONE';
+         const superTag = (h.superinvestors && h.superinvestors[0]) ? h.superinvestors[0] : (h.badge || 'Core Pick');
+         const shares = Number(h.shares || 0);
+@@ -23847,7 +23863,7 @@ function renderPortfolioPieCards(holdings) {
+ 
+                         <span class="text-[10px] text-gray-400 truncate max-w-[140px] sm:max-w-[240px]">${h.name || ''}</span>
+ 
+-                        ${isDip ? `<span class="text-[8.5px] font-mono font-bold text-cyan-300 bg-cyan-500/15 px-1.5 rounded">• Dip</span>` : ''}
++                        ${isDip ? `<span class="text-[8.5px] font-mono font-bold text-cyan-300 bg-cyan-500/15 px-1.5 rounded">🎯 Dip</span>` : ''}
+ 
+                     </span>
+ 
+@@ -23913,7 +23929,7 @@ function renderPortfolioPieCards(holdings) {
+ 
+                         <button type="button" onclick="quickBuyPortfolioSymbol('${h.symbol}', 100)" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-black cursor-pointer transition-all">+$100</button>
+ 
+-                        <button type="button" onclick="removePortfolioStock('${h.symbol}')" title="Remove from Pie" class="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-rose-500/20 text-gray-400 hover:text-rose-300 text-[10px] font-bold cursor-pointer transition-all">?</button>
++                        <button type="button" onclick="removePortfolioStock('${h.symbol}')" title="Remove from Pie" class="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-rose-500/20 text-gray-400 hover:text-rose-300 text-[10px] font-bold cursor-pointer transition-all">✕</button>
+ 
+                     </div>
+ 
+@@ -24015,7 +24031,7 @@ async function syncRobinhoodHoldings() {
+         if (data && data.success) {
+             const count = data.synced_count || 0;
+             if (typeof showToast === 'function') {
+-                showToast(`? Synced with Robinhood: ${count} position${count === 1 ? '' : 's'} updated.`, 'success');
++                showToast(`✅ Synced with Robinhood: ${count} position${count === 1 ? '' : 's'} updated.`, 'success');
+             }
+             if (data.portfolio && data.portfolio.summary) {
+                 renderPortfolioBuilderDashboard(data.portfolio);
+@@ -24105,7 +24121,7 @@ function renderPortfolioCatalog(catalog) {
+                         <span>• Research</span>
+                     </button>
+                     ${inPie
+-                        ? `<button type="button" onclick="quickBuyPortfolioSymbol('${c.symbol}', 25)" class="px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 text-[9.5px] font-black cursor-pointer transition-all">? In Pie · +$25</button>`
++                        ? `<button type="button" onclick="quickBuyPortfolioSymbol('${c.symbol}', 25)" class="px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 text-[9.5px] font-black cursor-pointer transition-all">✓ In Pie · +$25</button>`
+                         : `<button type="button" onclick="addCatalogStockToPie('${c.symbol}')" class="px-2.5 py-1 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-300 text-[9.5px] font-black cursor-pointer transition-all">+ Add to Pie</button>`
+                     }
+                 </div>
+@@ -24202,7 +24218,7 @@ async function openStockResearchModal(symbol) {
+ 
+         const actBtn = document.getElementById('srm-action-btn');
+         if (data.in_user_pie) {
+-            actBtn.innerHTML = `<span>?</span> <span>Update Weight (${data.user_target_weight || 16.67}%)</span>`;
++            actBtn.innerHTML = `<span>✓</span> <span>Update Weight (${data.user_target_weight || 16.67}%)</span>`;
+             actBtn.className = 'px-4 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 font-black text-xs transition-all border border-emerald-500/40 cursor-pointer active:scale-95';
+         } else {
+             actBtn.innerHTML = `<span>+</span> <span>Add to Portfolio Pie</span>`;
+@@ -24310,7 +24326,7 @@ function renderInvestmentsHoldingsTab() {
+         const name = pos.company_name || meta.name || `${sym} Equity`;
+         const rsi = meta.rsi ? Number(meta.rsi).toFixed(1) : '48.2';
+         const dipScore = meta.dip_score ? Number(meta.dip_score).toFixed(0) : '55';
+-        const dipLabel = meta.dip_label || (Number(dipScore) >= 65 ? '• STRONG BUY ZONE' : '• ACCUMULATE ZONE');
++        const dipLabel = meta.dip_label || (Number(dipScore) >= 65 ? '🟢 STRONG BUY ZONE' : '🔵 ACCUMULATE ZONE');
+         const divYield = meta.dividend_yield_pct ? Number(meta.dividend_yield_pct).toFixed(2) + '%' : (pos.dividend_yield ? pos.dividend_yield + '%' : '1.85%');
+         const payoutFreq = meta.payout_frequency || 'Quarterly';
+         const superinvestors = (meta.superinvestors && meta.superinvestors.length) ? meta.superinvestors.join(' · ') : (pos.superinvestor || 'Institutional Moat');
+@@ -24555,7 +24571,7 @@ window.renderTickerSearchResults = function(results, query) {
+         return;
+     }
+     const isTrending = !query || query.trim() === '';
+-    const headerTitle = isTrending ? '• POPULAR HIGH-CONVICTION COMPOUNDERS' : `• MATCHED TICKERS & ETFS (${results.length})`;
++    const headerTitle = isTrending ? '🔥 POPULAR HIGH-CONVICTION COMPOUNDERS' : `🔍 MATCHED TICKERS & ETFS (${results.length})`;
+     let html = `
+ 
+         <div class="px-3 py-1.5 bg-black/40 text-[9.5px] font-mono uppercase tracking-wider text-gray-400 flex items-center justify-between">
+@@ -24607,7 +24623,7 @@ window.renderTickerSearchResults = function(results, query) {
+ 
+                     ${inPie ? `
+                     <span class="px-2 py-1 rounded bg-white/5 border border-white/10 text-[9.5px] font-mono font-bold text-gray-400 flex items-center gap-1">
+-                        ? In Pie
++                        ✓ In Pie
+                     </span>` : `
+                     <button type="button" onclick="event.stopPropagation(); selectTickerSearchResult('${sym}', '${name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold transition-all active:scale-95 cursor-pointer">
+                         + Add (${weight}%)
+@@ -24699,7 +24715,7 @@ async function addCustomPortfolioStock(optSymbol, optWeight, optName) {
+             const data = await res.json();
+             window.currentPortfolioBuilderData = data;
+             renderPortfolioBuilder(data);
+-            if (typeof showToast === 'function') showToast(`? Added ${symbol} (${weight}%) to Target Pie`, 'success');
++            if (typeof showToast === 'function') showToast(`✓ Added ${symbol} (${weight}%) to Target Pie`, 'success');
+         }
+     } catch (e) {
+         console.error('[PortfolioBuilder] addCustomPortfolioStock error:', e);
+@@ -24807,7 +24823,7 @@ async function executePortfolioAccumulate(customSymbol = null, customDollars = n
+     const notional_dollars = customDollars || parseFloat(amtEl ? amtEl.value : '25') || 25.0;
+     if (btn) {
+         btn.disabled = true;
+-        btn.innerHTML = '<span>?</span> Investing...';
++        btn.innerHTML = '<span>⏳</span> Investing...';
+     }
+     try {
+         const res = await fetch((window.API_BASE_URL || '') + '/api/engine/investments/portfolio-builder/accumulate', {
+@@ -24828,10 +24844,10 @@ async function executePortfolioAccumulate(customSymbol = null, customDollars = n
+             if (data.success) {
+                 const syms = (data.executed || []).map(o => `${o.shares.toFixed(4)} ${o.symbol}`).join(', ');
+                 fb.className = 'text-[10px] font-mono px-2.5 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300';
+-                fb.textContent = `? Bought ${syms} ($${Number(data.total_invested || notional_dollars).toFixed(2)})`;
++                fb.textContent = `✓ Bought ${syms} ($${Number(data.total_invested || notional_dollars).toFixed(2)})`;
+             } else {
+                 fb.className = 'text-[10px] font-mono px-2.5 py-1.5 rounded-xl bg-rose-500/20 text-rose-300';
+-                fb.textContent = `? ${data.error || 'Order could not be completed'}`;
++                fb.textContent = `✕ ${data.error || 'Order could not be completed'}`;
+             }
+         }
+         if (data.portfolio) {
+@@ -25179,7 +25195,7 @@ async function savePortfolioAccumulatorConfig() {
+                     }
+                     if (headerTitle) headerTitle.textContent = 'Daily Singles';
+                     if (subBadge) {
+-                        subBadge.textContent = 'Stage 1 Sprint ($10) ? Stage 2 Wage Harvest';
++                        subBadge.textContent = 'Stage 1 Sprint ($10) ➔ Stage 2 Wage Harvest';
+                         subBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-500/20';
+                     }
+                     if (iconContainer) {
+@@ -25408,7 +25424,7 @@ async function savePortfolioAccumulatorConfig() {
+             const originalText = saveBtn ? saveBtn.innerHTML : '';
+             if (saveBtn) {
+                 saveBtn.disabled = true;
+-                saveBtn.innerHTML = '<span>? Saving...</span>';
++                saveBtn.innerHTML = '<span>⏳ Saving...</span>';
+             }
+             const lType = window.__currentLadderType || 'STANDARD';
+             try {
+@@ -25478,14 +25494,14 @@ async function savePortfolioAccumulatorConfig() {
+                             ? 'p-1 sm:p-1.5 rounded-lg border text-center transition-all bg-gradient-to-b from-amber-500/25 to-orange-500/25 border-amber-400 text-white shadow-lg shadow-amber-500/20 ring-2 ring-amber-400/50 animate-pulse'
+                             : 'p-1 sm:p-1.5 rounded-lg border text-center transition-all bg-gradient-to-b from-cyan-500/25 to-indigo-500/25 border-cyan-400 text-white shadow-lg shadow-cyan-500/20 ring-2 ring-cyan-400/50 animate-pulse')
+                         : 'p-1 sm:p-1.5 rounded-lg border text-center transition-all bg-white/[0.03] border-white/5 text-gray-400';
+-                    const stepTag = isCur ? '• Step 1' : `Step ${i}`;
++                    const stepTag = isCur ? '🎯 Step 1' : `Step ${i}`;
+                     stepperHtml += `
+ 
+                         <div class="${cardClass}">
+ 
+                             <div class="text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-wider truncate">${stepTag}</div>
+ 
+-                            <div class="text-[9.5px] sm:text-[10.5px] font-mono font-black mt-0.5 truncate">$${Math.round(stepWager)} ? $${Math.round(stepPayout)}</div>
++                            <div class="text-[9.5px] sm:text-[10.5px] font-mono font-black mt-0.5 truncate">$${Math.round(stepWager)} ➔ $${Math.round(stepPayout)}</div>
+ 
+                         </div>
+ 
+@@ -25497,7 +25513,7 @@ async function savePortfolioAccumulatorConfig() {
+             if (activeStepSection && activeStepSection.children.length === 0) {
+                 const accentBorder = isSpeedrun ? 'border-amber-500/40' : 'border-cyan-500/30';
+                 const tagColor = isSpeedrun ? 'text-amber-300' : 'text-cyan-300';
+-                const ticketTitle = isSpeedrun ? '? 3-HOUR SPEEDRUN TICKET' : '• ACTIVE PARLAY TICKET';
++                const ticketTitle = isSpeedrun ? '⚡ 3-HOUR SPEEDRUN TICKET' : '🔥 ACTIVE PARLAY TICKET';
+                 const targetText = isSpeedrun ? 'Target: +70.0% Profit (3h)' : 'Target: +78.0% Profit';
+                 const priceText = isSpeedrun ? '$0.588' : '$0.562';
+                 activeStepSection.innerHTML = `
+@@ -25850,7 +25866,7 @@ async function savePortfolioAccumulatorConfig() {
+                     const isCur = (i === currentStepNum);
+                     let cardClass = 'p-1 sm:p-1.5 rounded-lg border text-center transition-all ';
+                     let stepTag = `Step ${i}`;
+-                    let valueText = `$${Math.round(stepItem.wager)} ? $${Math.round(stepItem.projected_payout)}`;
++                    let valueText = `$${Math.round(stepItem.wager)} ➔ $${Math.round(stepItem.projected_payout)}`;
+                     if (isPassed) {
+                         cardClass += 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300';
+                         stepTag = `? Step ${i}`;
+@@ -25891,7 +25907,7 @@ async function savePortfolioAccumulatorConfig() {
+                 const isStepActive = (activeStep.status === 'ACTIVE');
+                 const accentBorder = isSpeedrun ? 'border-amber-500/40' : 'border-cyan-500/30';
+                 const tagColor = isSpeedrun ? 'text-amber-300' : 'text-cyan-300';
+-                const ticketTitle = isSpeedrun ? '? 3-HOUR SPEEDRUN PARLAY TICKET' : '• ACTIVE PARLAY TICKET';
++                const ticketTitle = isSpeedrun ? '⚡ 3-HOUR SPEEDRUN PARLAY TICKET' : '🔥 ACTIVE PARLAY TICKET';
+                 const targetText = isSpeedrun ? `Target: +${profitPct}% Profit (3h)` : `Target: +${profitPct}% Profit`;
+                 let legsHtml = '';
+                 if (legs.length > 0) {
+@@ -25914,7 +25930,7 @@ async function savePortfolioAccumulatorConfig() {
+ 
+                                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+ 
+-                                 <span>? WON</span>
++                                 <span>✓ WON</span>
+ 
+                                </span>`
+                             : `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">?? ${oddsPct}% Kalshi Odds</span>`;
+@@ -25923,7 +25939,7 @@ async function savePortfolioAccumulatorConfig() {
+ 
+                                  <span>${escapeHtml(leg.team || leg.line || 'High Probability Pick')}</span>
+ 
+-                                 <span class="text-emerald-400 font-black text-base">?</span>
++                                 <span class="text-emerald-400 font-black text-base">✓</span>
+ 
+                                </div>`
+                             : `<div class="text-sm font-black text-white mt-1">${escapeHtml(leg.team || leg.line || 'High Probability Pick')}</div>`;
+@@ -25968,9 +25984,9 @@ async function savePortfolioAccumulatorConfig() {
+ 
+                                         ${escapeHtml(leg.prop_type || 'Market')}: <strong class="${isLegHit ? 'text-emerald-300' : 'text-emerald-400'}">${escapeHtml(leg.side || 'YES')}</strong> @ $${Number(leg.price || 0.75).toFixed(2)}
+ 
+-                                        ${leg.historical_hit_rate ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[9px] font-bold">? ${Number(leg.historical_hit_rate).toFixed(0)}% HIST</span>` : ''}
++                                        ${leg.historical_hit_rate ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[9px] font-bold">⚡ ${Number(leg.historical_hit_rate).toFixed(0)}% HIST</span>` : ''}
+ 
+-                                        ${isLegHit ? '<span class="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/30 text-emerald-200 text-[9px] font-black uppercase">WON ?</span>' : ''}
++                                        ${isLegHit ? '<span class="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/30 text-emerald-200 text-[9px] font-black uppercase">WON ✓</span>' : ''}
+ 
+                                     </div>
+ 
+@@ -26018,7 +26034,7 @@ async function savePortfolioAccumulatorConfig() {
+                 } else if (isAuto) {
+                     actionButtonHtml = `<button type="button" onclick="deployCurrentLadderStep(${currentStepNum})" class="w-full sm:w-auto px-8 py-3 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-cyan-500/25 transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95">
+                          <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-300 animate-pulse"></span>
+-                         <span>? AUTO-MODE ACTIVE · LEVEL ${currentStepNum} ARMED ($${wager})</span>
++                         <span>⚡ AUTO-MODE ACTIVE · LEVEL ${currentStepNum} ARMED ($${wager})</span>
+                          <span class="text-[10.5px] opacity-80 font-normal lowercase tracking-normal">(tap to deploy now)</span>
+                        </button>`;
+                 } else {
+@@ -26159,7 +26175,7 @@ async function savePortfolioAccumulatorConfig() {
+                                         <div class="flex items-center justify-between gap-1.5">
+                                             <span class="px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wider ${isLegWon ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-400/40' : 'bg-white/10 text-cyan-300 border border-cyan-500/20'}">${l.sport || 'SPORTS'}</span>
+                                             ${isLegWon
+-                                                ? '<span class="text-[9.5px] font-black text-emerald-300 flex items-center gap-1">? WON</span>'
++                                                ? '<span class="text-[9.5px] font-black text-emerald-300 flex items-center gap-1">✓ WON</span>'
+                                                 : `<span class="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded border border-emerald-500/25">${oddsPct}% Odds ($${legPrice})</span>`
+                                             }
+                                         </div>
+@@ -26168,7 +26184,7 @@ async function savePortfolioAccumulatorConfig() {
+                                             <div class="text-[11px] font-bold text-cyan-300 mt-0.5 line-clamp-1" title="${esc(l.team || l.line || 'Pick')}">${esc(l.team || l.line || 'Pick')}</div>
+                                             <div class="text-[10px] text-gray-400 font-mono mt-0.5">
+                                                 ${l.prop_type ? `${esc(l.prop_type)} · ` : ''}<strong>${esc(l.side || 'YES')}</strong>
+-                                                ${l.historical_hit_rate ? `<span class="ml-1 text-cyan-400 font-bold">? ${Math.round(Number(l.historical_hit_rate))}% Hist</span>` : ''}
++                                                ${l.historical_hit_rate ? `<span class="ml-1 text-cyan-400 font-bold">⚡ ${Math.round(Number(l.historical_hit_rate))}% Hist</span>` : ''}
+                                             </div>
+                                         </div>
+                                         <div class="flex items-center justify-between text-[10px] text-gray-400 font-mono pt-1.5 border-t border-white/5">
+@@ -26193,7 +26209,7 @@ async function savePortfolioAccumulatorConfig() {
+                                             <div class="flex items-center gap-2">
+                                                 <span class="text-xs font-bold text-white uppercase tracking-wider">Step ${st.step_number} Slate</span>
+                                                 <span class="text-[10px] font-mono ${isSpeedrun ? 'text-amber-300/80' : 'text-cyan-300/80'}">?? ${formattedTime}</span>
+-                                                ${st.status === 'SETTLED_WIN' ? '<span class="px-2 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9.5px] font-black border border-emerald-400/40">? WON</span>' : ''}
++                                                ${st.status === 'SETTLED_WIN' ? '<span class="px-2 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9.5px] font-black border border-emerald-400/40">✓ WON</span>' : ''}
+                                             </div>
+                                         </div>
+                                     </div>
+@@ -26224,7 +26240,7 @@ async function savePortfolioAccumulatorConfig() {
+             const deployBtn = (typeof event !== 'undefined' && event && event.target) ? event.target.closest('button') : null;
+             if (deployBtn) {
+                 deployBtn.disabled = true;
+-                deployBtn.innerHTML = `<span>? Deploying Step ${stepNum}...</span>`;
++                deployBtn.innerHTML = `<span>⏳ Deploying Step ${stepNum}...</span>`;
+             }
+             try {
+                 const uid = window.currentUserId || 7;
+@@ -26442,7 +26458,7 @@ async function savePortfolioAccumulatorConfig() {
+                     <span style="font-size:18px">✦</span>
+                     <span style="font-size:14px;font-weight:900;color:#f8fafc">Replace Staged Leg · Top 5 Alternate High-Probability Legs</span>
+                 </div>
+-                <button type="button" class="lgb-modal-close" onclick="closeLadderLegSwapModal()" aria-label="Close" style="background:none;border:none;color:var(--mut);font-size:18px;cursor:pointer">?</button>
++                <button type="button" class="lgb-modal-close" onclick="closeLadderLegSwapModal()" aria-label="Close" style="background:none;border:none;color:var(--mut);font-size:18px;cursor:pointer">✕</button>
+             </div>
+             <div class="lgb-modal-body" style="padding:14px 18px;gap:0">
+                 <div id="ladder-swap-modal-desc" style="font-size:11.5px;color:var(--mut);margin-bottom:12px;line-height:1.4">
+@@ -26472,7 +26488,7 @@ async function savePortfolioAccumulatorConfig() {
+                         <span id="lgb-modal-subheading" style="font-size:9.5px;color:#94a3b8;font-weight:500;">10-Step Autonomous Compounding Desk</span>
+                     </div>
+                 </div>
+-                <button type="button" class="lgb-modal-close" onclick="closeLadderCustomizerModal()" aria-label="Close">?</button>
++                <button type="button" class="lgb-modal-close" onclick="closeLadderCustomizerModal()" aria-label="Close">✕</button>
+             </div>
+             <div class="lgb-modal-body">
+                 <!-- Starting Stake Config -->
+@@ -26616,7 +26632,7 @@ async function savePortfolioAccumulatorConfig() {
+                         </div>
+                         <div class="lgb-modal-opt-card active" id="lgb-opt-enabled-card" onclick="toggleLadderModalEnabledCard()">
+                             <div class="lgb-modal-opt-head">
+-                                <span>? Master Status</span>
++                                <span>⚡ Master Status</span>
+                                 <span class="lgb-chip won" id="lgb-opt-enabled-status" style="font-size:9px;padding:1px 6px">ENABLED</span>
+                             </div>
+                             <div class="lgb-modal-opt-desc">When enabled, autonomous engine places vetted parlay orders at each level.</div>
+@@ -26640,7 +26656,7 @@ async function savePortfolioAccumulatorConfig() {
+                     <span>✦</span>
+                     <span>Customize Top 10 Singles Trader</span>
+                 </div>
+-                <button type="button" class="lgb-modal-close" onclick="closeSinglesCustomizerModal()" aria-label="Close">?</button>
++                <button type="button" class="lgb-modal-close" onclick="closeSinglesCustomizerModal()" aria-label="Close">✕</button>
+             </div>
+             <div class="lgb-modal-body">
+                 <!-- Sizing Mode Switcher -->
+@@ -26933,7 +26949,7 @@ async function savePortfolioAccumulatorConfig() {
+             : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+         const label = (i === pts.length - 1) ? rangeLabel : new Date(pts[i].t * 1000).toLocaleString([], timeOpts);
+         chg.className = 'text-xs font-mono font-semibold ' + (up ? 'text-emerald-400' : 'text-rose-400');
+-        chg.innerHTML = `${up ? '?' : '?'} ${fmtD(Math.abs(d))} (${Math.abs(pct).toFixed(2)}%) <span class="text-gray-500 font-normal">${label}</span>`;
++        chg.innerHTML = `${up ? '▲' : '▼'} ${fmtD(Math.abs(d))} (${Math.abs(pct).toFixed(2)}%) <span class="text-gray-500 font-normal">${label}</span>`;
+     }
+     function draw() {
+         const line = document.getElementById('inv-hero-line');
+@@ -27223,7 +27239,7 @@ async function savePortfolioAccumulatorConfig() {
+ <div id="stock-research-modal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+     <div class="relative w-full max-w-2xl bg-[#0c121e] border border-white/15 rounded-2xl shadow-2xl p-4 sm:p-6 space-y-4">
+         <!-- Close Button -->
+-        <button type="button" onclick="closeStockResearchModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white text-base bg-white/5 hover:bg-white/10 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-all">?</button>
++        <button type="button" onclick="closeStockResearchModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white text-base bg-white/5 hover:bg-white/10 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-all">✕</button>
+ 
+         <!-- Header: Symbol, Name, Badges -->
+         <div class="flex items-start justify-between pr-8 flex-wrap gap-2">
+@@ -27734,7 +27750,7 @@ async function savePortfolioAccumulatorConfig() {
+                     } else if (peakGain >= 0.05) {
+                         ratchetFloor = entryP + 0.01;
+                         rTier = 4;
+-                        rLabel = 'BREAKEVEN+ FLOOR ?';
++                        rLabel = 'BREAKEVEN+ FLOOR ✅';
+                     }
+ 
+                     const targetBucket = info[assetKey];
+@@ -27933,8 +27949,8 @@ async function savePortfolioAccumulatorConfig() {
+         for (let repeat = 0; repeat < 3; repeat++) {
+             tickerItems.forEach(item => {
+                 ctx.fillStyle = item.up ? '#10b981' : '#f43f5e';
+-                ctx.fillText(item.sym + ' ' + item.tag + ' ' + (item.up ? '?' : '?'), curX, 12.2);
+-                curX += ctx.measureText(item.sym + ' ' + item.tag + ' ?').width + 18;
++                ctx.fillText(item.sym + ' ' + item.tag + ' ' + (item.up ? '▲' : '▼'), curX, 12.2);
++                curX += ctx.measureText(item.sym + ' ' + item.tag + ' ▲').width + 18;
+             });
+         }
+         ctx.restore();
+@@ -27944,7 +27960,7 @@ async function savePortfolioAccumulatorConfig() {
+         ctx.font = 'bold 5px monospace';
+         ctx.fillText('NYC •', 18, 20);
+         ctx.fillText('LON •', 118, 20);
+-        ctx.fillText(inCrunch ? `? TWAP ${secLeft}s` : 'CF-BENCH •', 212, 20);
++        ctx.fillText(inCrunch ? `⚡ TWAP ${secLeft}s` : 'CF-BENCH •', 212, 20);
+     }
+ 
+     // =========================================================================
+@@ -28062,7 +28078,7 @@ async function savePortfolioAccumulatorConfig() {
+ 
+         ctx.fillStyle = trimColor;
+         ctx.font = 'bold 4.8px sans-serif';
+-        ctx.fillText(isBtc ? '?' : '?', -10.3, -5.2);
++        ctx.fillText(isBtc ? '₿' : 'Ξ', -10.3, -5.2);
+ 
+         // Mini Candlestick Bars inside Monitor 1 (Graphical Upgrade #3)
+         for (let ci = 0; ci < 4; ci++) {
+@@ -28104,7 +28120,7 @@ async function savePortfolioAccumulatorConfig() {
+         if (isSolCoPilot) {
+             ctx.fillStyle = '#14f195';
+             ctx.font = 'bold 4.5px sans-serif';
+-            ctx.fillText('?', 2.2, -5.5);
++            ctx.fillText('◎', 2.2, -5.5);
+             const solWave = Math.sin(bgTick * 4.5 + person.id) * 1.3;
+             ctx.strokeStyle = posDetails.SOL.pnl >= 0 ? '#14f195' : '#f43f5e';
+             ctx.lineWidth = 0.8;
+@@ -28885,7 +28901,7 @@ async function savePortfolioAccumulatorConfig() {
+             const isHarvest = p.walkPurpose === 'early_harvest';
+             const folderFill = isHarvest ? '#10b981' : (isBtc ? '#f59e0b' : (isSol ? '#a855f7' : '#6366f1'));
+             const folderGlow = isHarvest ? '#34d399' : (isBtc ? '#fbbf24' : (isSol ? '#14f195' : '#818cf8'));
+-            const folderSym = isHarvest ? '$' : (isBtc ? '?' : (isSol ? '?' : '?'));
++            const folderSym = isHarvest ? '$' : (isBtc ? '₿' : (isSol ? '◎' : 'Ξ'));
+ 
+             ctx.save();
+             ctx.translate(3.5, 0 + bob);
+@@ -28916,7 +28932,7 @@ async function savePortfolioAccumulatorConfig() {
+             drawThoughtBubble(ctx, 0, -17.8 + bob, fillTxt, '#10b981', p.facing);
+         } else if (p.state === 'spotted') {
+             const sideLbl = p.orderSide || 'BUY';
+-            const symChar = p.carryingAsset === 'BTC' ? '?' : (p.carryingAsset === 'SOL' ? '?' : '?');
++            const symChar = p.carryingAsset === 'BTC' ? '₿' : (p.carryingAsset === 'SOL' ? '◎' : 'Ξ');
+             const symColor = p.carryingAsset === 'BTC' ? '#fbbf24' : (p.carryingAsset === 'SOL' ? '#14f195' : '#818cf8');
+             drawThoughtBubble(ctx, 0, -17.8 + bob, `! ${symChar} ${sideLbl}`, symColor, p.facing);
+         } else if (p.busyBubbleText && p.busyBubbleUntil > Date.now()) {
+@@ -29125,7 +29141,7 @@ async function savePortfolioAccumulatorConfig() {
+                 { bot: alex, text: `? ${pnlStr} ${pos.BTC.pnl >= 0 ? '??' : '???'}`, color: pnlColor },
+                 { bot: maya, text: bFloor > 0 ? `RATCHET $${bFloor.toFixed(2)} ??` : '5-TIER ARMED ??', color: '#10b981' },
+                 { bot: alex, text: bMax > pos.BTC.entry ? `PEAK $${bMax.toFixed(2)} ??` : 'CVD FLOW ?', color: '#38bdf8' },
+-                { bot: maya, text: `HOLD ? ${pos.BTC.side}`, color: '#fbbf24' },
++                { bot: maya, text: `HOLD ₿ ${pos.BTC.side}`, color: '#fbbf24' },
+                 { bot: alex, text: bFloor > pos.BTC.entry ? 'FLOOR LOCKED ??' : 'VWAP HOLD ??', color: '#10b981' },
+                 { bot: maya, text: pos.BTC.peakGainPct >= 0.20 ? 'TIER 3 LOCK ???' : 'CUSHION $35 OK', color: '#38bdf8' }
+             ];
+@@ -29151,8 +29167,8 @@ async function savePortfolioAccumulatorConfig() {
+                 { bot: leo, text: eFloor > 0 ? `RATCHET $${eFloor.toFixed(2)} ??` : '5-TIER ARMED ??', color: '#10b981' },
+                 { bot: marcus, text: eMax > pos.ETH.entry ? `PEAK $${eMax.toFixed(2)} ??` : `HOLD ? ${pos.ETH.side}`, color: '#818cf8' },
+                 { bot: leo, text: pos.ETH.currentBid >= 0.88 ? 'DEEP ITM 100¢ ??' : 'CUSHION $3.50 OK', color: '#38bdf8' },
+-                { bot: marcus, text: eFloor > pos.ETH.entry ? 'BREAKEVEN+ ?' : 'OB FLOW ?', color: '#10b981' },
+-                { bot: leo, text: 'NO-CHOP LOCK ?', color: '#c084fc' }
++                { bot: marcus, text: eFloor > pos.ETH.entry ? 'BREAKEVEN+ ✅' : 'OB FLOW ▲', color: '#10b981' },
++                { bot: leo, text: 'NO-CHOP LOCK ⚡', color: '#c084fc' }
+             ];
+             const pick = ethCallouts[(busyTickCounter + 1) % ethCallouts.length];
+             if (pick.bot.state === 'at_desk' || pick.bot.state === 'huddling') {
+@@ -29194,7 +29210,7 @@ async function savePortfolioAccumulatorConfig() {
+                         maya.state = 'walking';
+                         const huddleMsg = pos.BTC.floor > 0 ? 'RATCHET OK? ??' : 'SYNC ? ??';
+                         setBusyBubble(maya, huddleMsg, '#fbbf24', 2500);
+-                        setBusyBubble(humans[0], pos.BTC.floor > 0 ? 'FLOOR SET ?' : 'EDGE OK ?', '#10b981', 2500);
++                        setBusyBubble(humans[0], pos.BTC.floor > 0 ? 'FLOOR SET ✅' : 'EDGE OK ⚡', '#10b981', 2500);
+                     }
+                 } else if (ethOpen) {
+                     if (busyTickCounter % 4 === 1) {
+@@ -29506,7 +29522,7 @@ async function savePortfolioAccumulatorConfig() {
+                 const sData = pos[secondaryAsset];
+                 bodyHtml += `
+                     <div style="margin-top:6px;padding-top:6px;border-top:1px dashed rgba(148,163,184,0.2);display:flex;justify-content:space-between;">
+-                        <span style="color:#14f195;font-weight:700;">? SOL Co-Pilot:</span>
++                        <span style="color:#14f195;font-weight:700;">◎ SOL Co-Pilot:</span>
+                         <span style="color:${sData.pnl >= 0 ? '#14f195' : '#f43f5e'};font-weight:700;">${sData.side} ${sData.pnl >= 0 ? '+' : '-'}$${Math.abs(sData.pnl).toFixed(2)}</span>
+                     </div>
+                 `;
+@@ -29520,7 +29536,7 @@ async function savePortfolioAccumulatorConfig() {
+                     <strong style="font-size:12px;color:#ffffff;">${bot.name}</strong>
+                     <span style="font-size:9.5px;color:#94a3b8;">• ${bot.roleTitle}</span>
+                 </div>
+-                <button type="button" id="close-bot-dossier-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:12px;line-height:1;padding:0 2px;">?</button>
++                <button type="button" id="close-bot-dossier-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:12px;line-height:1;padding:0 2px;">✕</button>
+             </div>
+             ${bodyHtml}
+         `;
+@@ -30098,7 +30114,7 @@ window.renderCreditDashboard = function(data) {
+             return `
+                 <tr class="hover:bg-white/[0.02] transition-colors">
+                     <td class="p-2.5 font-bold text-white flex items-center gap-1.5">
+-                        <span class="${isDerog ? 'text-red-400' : 'text-emerald-400'}">?</span>
++                        <span class="${isDerog ? 'text-red-400' : 'text-emerald-400'}">●</span>
+                         <span>${t.creditor_name}</span>
+                     </td>
+                     <td class="p-2.5 text-gray-400 font-bold">${t.bureau}</td>
+@@ -30166,7 +30182,7 @@ document.addEventListener('DOMContentLoaded', function() {
+     <div id="daytrade-bottom-drawer" class="fixed bottom-0 left-0 right-0 z-[70] bg-[#0a0f1d]/95 backdrop-blur-xl border-t border-cyan-500/30 shadow-[0_-10px_40px_rgba(0,0,0,0.75)] transition-all duration-300 hidden">
+         <div onclick="toggleDaytradeBottomDrawer(event)" class="flex items-center justify-between px-4 py-2 cursor-pointer select-none hover:bg-white/[0.03]">
+             <div class="flex items-center gap-2">
+-                <span class="text-cyan-400 text-xs">?</span>
++                <span class="text-cyan-400 text-xs">⚡</span>
+                 <span class="text-[11px] font-black uppercase tracking-wider text-white">Day Trading Executions</span>
+                 <span id="daytrade-drawer-badge" class="px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">0</span>
+             </div>
+@@ -30792,5 +30808,144 @@ body.universe-investments{padding-bottom:calc(env(safe-area-inset-bottom,0px) +
+   setTimeout(function(){ mountDiscover(); if(window.currentPortfolioBuilderData) window.renderInvDiscoverPage(); if(window.showInvestmentsPage) window.showInvestmentsPage(); }, 1000);
+ })();
+ </script>
++<!-- ===== Crypto Universe UX pass (Dec 14 2026): labels, AI call, desktop layout. Remove this block to revert. ===== -->
++<style id="crypto-ux-dec14">
++    .nav-pnl-cap { margin-left: 5px; font-size: 8px; line-height: 1; color: rgba(148, 163, 184, 0.75); text-transform: lowercase; letter-spacing: 0.02em; white-space: nowrap; }
++    .copilot-ribbon-cap { display: flex; justify-content: space-between; align-items: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 7.5px; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(148, 163, 184, 0.7); margin-bottom: 1px; cursor: help; }
++    #copilot-ai-call { display: flex; align-items: center; gap: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; line-height: 1.2; padding: 3px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.09); cursor: help; }
++    #copilot-ai-call .ai-call-lbl { flex-shrink: 0; font-size: 8px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
++    #copilot-ai-call .ai-call-dir { flex-shrink: 0; font-weight: 900; padding: 0 5px; border-radius: 3px; color: #cbd5e1; background: rgba(148, 163, 184, 0.15); }
++    #copilot-ai-call .ai-call-dir.is-yes { color: #6ee7b7; background: rgba(16, 185, 129, 0.18); }
++    #copilot-ai-call .ai-call-dir.is-no { color: #fda4af; background: rgba(244, 63, 94, 0.18); }
++    #copilot-ai-call .ai-call-px { flex-shrink: 0; color: #94a3b8; font-variant-numeric: tabular-nums; }
++    #copilot-ai-call .ai-call-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cbd5e1; }
++    #copilot-advice-text { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
++
++    /* Phone / tablet: give the chart the spare height instead of leaving a gap above Recent Trades */
++    @media (max-width: 1023px) {
++        body.universe-crypto #chart-sports-wrapper { height: clamp(280px, calc(100svh - var(--cux-below-chart, 560px)), 480px) !important; }
++    }
++
++    /* Desktop: tall chart on the left; controls + Recent Trades docked on the right (no hidden drawer) */
++    @media (min-width: 1024px) {
++        body.universe-crypto main { padding-bottom: 12px !important; }
++        body.universe-crypto #chart-sports-wrapper { height: max(360px, calc(100vh - 165px)) !important; }
++        body.universe-crypto #recent-executions-panel,
++        body.universe-crypto #recent-executions-panel.collapsed {
++            position: relative !important;
++            transform: none !important;
++            inset: auto !important;
++            margin: 0 !important;
++            max-width: none !important;
++            width: 100% !important;
++            flex: none !important;
++            height: max(280px, calc(100vh - var(--cux-trades-top, 360px) - 12px)) !important;
++            border-radius: 12px !important;
++            border: 1px solid rgba(255, 255, 255, 0.08) !important;
++            box-shadow: none !important;
++            z-index: 1 !important;
++        }
++        body.universe-crypto #recent-executions-panel #tradesContainer {
++            opacity: 1 !important;
++            visibility: visible !important;
++            pointer-events: auto !important;
++            overflow-y: auto !important;
++            flex: 1 1 0 !important;
++            min-height: 0 !important;
++        }
++        body.universe-crypto #recent-executions-handle-wrapper { display: none !important; }
++        body.universe-crypto #recent-executions-header-bar { cursor: default !important; padding-bottom: 6px !important; }
++    }
++</style>
++<script id="crypto-ux-dec14-js">
++(function () {
++    function money(v) { return '$' + Math.abs(Number(v) || 0).toFixed(2); }
++
++    // Live distance to the strike: prefer the strike bar's live number (updates every tick) so the
++    // guidance never disagrees with the price bar; fall back to the copilot's last read.
++    function liveDiff(d) {
++        var fresh = window.__liveStrikeDiffTs && (Date.now() - window.__liveStrikeDiffTs) < 6000;
++        if (fresh && isFinite(window.__liveStrikeDiff)) return Number(window.__liveStrikeDiff);
++        return Number(d && d.delta_dollar);
++    }
++
++    window.__plainGuidance = function (d) {
++        if (!d) return '';
++        var raw = String(d.traffic_status || d.reason || '');
++        var diff = liveDiff(d);
++        var need = Number(d.cushion_required_dollar);
++        var where = isFinite(diff) ? (money(diff) + (diff >= 0 ? ' above' : ' below') + ' the strike') : '';
++        var hasNeed = isFinite(need) && need > 0;
++        if (/CHOP BAND/i.test(raw) && where && hasNeed) {
++            return 'Wait: BTC is ' + where + '. It needs ' + money(need) + ' of room before a trade makes sense.';
++        }
++        if (d.traffic_light === 'GREEN' && where) {
++            return 'Clear: BTC is ' + where + (hasNeed ? ' (needs ' + money(need) + ')' : '') + '. ' + raw.replace(/^[A-Z ]+:\s*/, '');
++        }
++        return raw.replace(/\bREQ\b/g, 'needed').replace(/\bVETO:\s*/i, 'Blocked: ');
++    };
++
++    window.__renderAiCall = function (d) {
++        var dirEl = document.getElementById('copilot-ai-call-dir');
++        var pxEl = document.getElementById('copilot-ai-call-px');
++        var whyEl = document.getElementById('copilot-ai-call-why');
++        if (!dirEl || !d) return;
++        var dir = String(d.recommended_direction || 'PASS').toUpperCase();
++        var y = Number(d.yes_ask), n = Number(d.no_ask);
++        var c = function (v) { return isFinite(v) && v > 0 ? Math.round(v * 100) + '¢' : '--'; };
++        if (dir === 'YES' || dir === 'NO') {
++            var px = dir === 'YES' ? y : n;
++            dirEl.textContent = 'BUY ' + dir;
++            dirEl.className = 'ai-call-dir ' + (dir === 'YES' ? 'is-yes' : 'is-no');
++            if (pxEl) pxEl.textContent = c(px) + (isFinite(px) && px > 0 ? ' (market says ' + Math.round(px * 100) + '%)' : '');
++        } else {
++            dirEl.textContent = 'SKIP';
++            dirEl.className = 'ai-call-dir';
++            if (pxEl) pxEl.textContent = 'YES ' + c(y) + ' · NO ' + c(n);
++        }
++        if (whyEl) {
++            var why = String(d.reason || '').trim() || 'No reason given';
++            whyEl.textContent = why;
++            whyEl.title = why;
++        }
++    };
++
++    // Phone: measure what sits below the chart so the chart can take the leftover height.
++    function fitPhoneChart() {
++        if (window.innerWidth >= 1024) return;
++        var chart = document.getElementById('chart-sports-wrapper');
++        var hud = document.getElementById('activePositionHud');
++        if (!chart || !hud) return;
++        var below = hud.getBoundingClientRect().bottom - chart.getBoundingClientRect().bottom;
++        var top = chart.getBoundingClientRect().top + window.scrollY;
++        var reserve = Math.round(top + below + 62); // + collapsed Recent Trades bar
++        if (reserve > 200 && reserve < 1200) document.documentElement.style.setProperty('--cux-below-chart', reserve + 'px');
++    }
++
++    // Desktop: Recent Trades is docked open, so make sure it is rendered.
++    function openDockedTrades() {
++        if (window.innerWidth < 1024) return;
++        if (!document.body.classList.contains('universe-crypto')) return;
++        var panel = document.getElementById('recent-executions-panel');
++        if (panel) {
++            var topPx = Math.round(panel.getBoundingClientRect().top + window.scrollY);
++            if (topPx > 80 && topPx < 2000) document.documentElement.style.setProperty('--cux-trades-top', topPx + 'px');
++        }
++        if (panel && panel.classList.contains('collapsed')) {
++            panel.classList.remove('collapsed');
++            if (typeof window.renderTradesContainer === 'function') {
++                window._lastTradesContainerKey = null;
++                try { window.renderTradesContainer(window.lastDashboardStats); } catch (e) {}
++            }
++        }
++    }
++
++    function tick() { try { fitPhoneChart(); } catch (e) {} try { openDockedTrades(); } catch (e) {} }
++    window.addEventListener('resize', tick);
++    window.addEventListener('load', function () { setTimeout(tick, 800); setTimeout(tick, 3000); });
++    setInterval(tick, 5000);
++})();
++</script>
++
+ </body>
+ </html>

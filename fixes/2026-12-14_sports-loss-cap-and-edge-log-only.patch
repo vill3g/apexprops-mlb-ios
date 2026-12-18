@@ -1,0 +1,69 @@
+diff --git a/backend/btc/edge_model.py b/backend/btc/edge_model.py
+index 23a723f..63e8d24 100644
+--- a/backend/btc/edge_model.py
++++ b/backend/btc/edge_model.py
+@@ -131,6 +131,9 @@ def get_rules() -> Dict[str, Any]:
+             rules["sniper_authorized_floor"] = min(0.99, max(0.01, float(raw.get("sniper_authorized_floor", 0.30))))
+             rules["chop_deadzone_floor"] = min(0.99, max(0.01, float(raw.get("chop_deadzone_floor", 0.45))))
+             rules["chop_deadzone_ceiling"] = min(0.99, max(rules["chop_deadzone_floor"], float(raw.get("chop_deadzone_ceiling", 0.51))))
++            # The edge model only blocks trades if this is explicitly true (audit Dec 14: its own
++            # 7-day scorecard showed allowed trades doing worse than blocked ones).
++            rules["edge_model_enforce"] = bool(raw.get("edge_model_enforce", False))
+             _rules_cache.update(mtime=mtime, rules=rules)
+             logger.info(f"[EntryRules] Loaded {rules}")
+         except Exception as e:
+@@ -397,8 +400,15 @@ def shadow_evaluate(ticker: str, side: str, price: float, min_edge_cents: float
+ 
+ 
+ def check_edge_gate(ticker: str, side: str, price: float, min_edge_cents: float = 0.0) -> Tuple[bool, str, Dict[str, Any]]:
+-    """Active entry gate powered by edge_model: blocks negative/sub-threshold expected edge."""
++    """Entry gate powered by edge_model. LOG-ONLY unless entry_rules.json sets
++    "edge_model_enforce": true - turn that on only once the scorecard in edge_model.json
++    shows "model_adds_value": true over several weeks."""
+     verdict = shadow_evaluate(ticker, side, price, min_edge_cents=min_edge_cents)
++    if not get_rules().get("edge_model_enforce", False):
++        if verdict.get("available") and not verdict.get("would_allow", False):
++            logger.debug(f"[EdgeModel] log-only: would have blocked {ticker} {side} @ {float(price):.2f} "
++                         f"(net_edge={verdict.get('net_edge_cents')}c)")
++        return True, "", verdict
+     if verdict.get("available") and not verdict.get("would_allow", False):
+         net_c = verdict.get("net_edge_cents")
+         req_c = float(min_edge_cents or 0.0)
+diff --git a/backend/routes/engine_sports.py b/backend/routes/engine_sports.py
+index b50c6cd..ddcf8f1 100644
+--- a/backend/routes/engine_sports.py
++++ b/backend/routes/engine_sports.py
+@@ -3491,6 +3491,16 @@ def api_sports_combo_execute(
+     mode = get_user_universe_mode(user, "SPORTS") if user else "PAPER"
+     wager = float(trade_size) if trade_size is not None and trade_size > 0 else 10.0
+ 
++    # Daily sports loss cap (backend/sports_engine/risk_guard.py). Applies to automated callers
++    # (ladders, compounders, Double-or-Nothing, singles, shadow income call this function
++    # directly, so request is None). Trades you place from the dashboard are not blocked.
++    if request is None:
++        from backend.sports_engine.risk_guard import daily_loss_block
++        _cap_hit, _cap_why = daily_loss_block(uid, str(mode or "PAPER").upper())
++        if _cap_hit:
++            return {"status": "error", "error": _cap_why, "message": _cap_why, "combo_executed": False,
++                    "total_requested": total_legs, "total_executed": 0}
++
+     combo_id = f"combo_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+ 
+     # Resolve constituent markets for each leg
+diff --git a/backend/sports_bridge/executor.py b/backend/sports_bridge/executor.py
+index b2f528b..d4cb113 100644
+--- a/backend/sports_bridge/executor.py
++++ b/backend/sports_bridge/executor.py
+@@ -939,6 +939,12 @@ class SportsBridgeExecutor:
+             logger.info(f"[SportsBridge] User {uid} reached daily {mode} sports risk cap (${daily_risk_spent:.2f}/${max_daily_risk:.2f}). Skipping.")
+             return
+ 
++        from backend.sports_engine.risk_guard import daily_loss_block
++        _cap_hit, _cap_why = daily_loss_block(uid, mode)
++        if _cap_hit:
++            logger.info(f"[SportsBridge] User {uid}: {_cap_why}")
++            return
++
+ 
+         sports_sport_config = None
+         raw_sport_config = user.get("sports_sport_config")

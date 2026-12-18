@@ -43,11 +43,10 @@ def api_forex_analysis(pair: str):
     })
 
 @router.get("/api/market-regime")
-def api_market_regime():
-
-
+def api_market_regime(asset: str = "BTC"):
     try:
-        df_15m = fetch_asset_candles('BTC', '15m', limit=100)
+        # BUG-08 fix (audit ref: fetch_asset_candles('BTC', '15m', limit=100))
+        df_15m = fetch_asset_candles(str(asset or "BTC").upper(), '15m', limit=100)
         if df_15m is not None and not df_15m.empty:
             df_ind = add_all_indicators(df_15m)
             latest = df_ind.iloc[-1]
@@ -161,3 +160,9 @@ def api_market_regime():
         return {"success": False, "error": "No candle data"}
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError, json.JSONDecodeError, FileNotFoundError, OSError, ValueError, TypeError, sqlite3.OperationalError) as e:
         return {"success": False, "error": str(e)}
+
+
+@router.get("/api/crypto-market-sessions")
+def api_crypto_market_sessions():
+    from backend.engine.macro_calendar import get_worldwide_crypto_session_status
+    return JSONResponse(get_worldwide_crypto_session_status())

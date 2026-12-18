@@ -8,7 +8,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from backend.btc.ml_ensemble import GodTierEnsemble
+from backend.btc.ml_ensemble import VotingEnsemble, GodTierEnsemble
 
 logger = logging.getLogger(__name__)
 
@@ -226,7 +226,7 @@ FEATURE_KEYS = [
 ]
 
 NEUTRAL_FEATURE_DEFAULTS = {
-    "rsi": 50.0,
+    "rsi": 0.5,
     "bb_percent_b": 0.5,
     "delta_to_target": 0.0,
     "heuristic_score": 0.0,
@@ -311,9 +311,12 @@ def normalize_features(raw: dict) -> dict:
         val = float(norm["cvd_value"])
         norm["cvd_value"] = math.copysign(math.log1p(abs(val)), val)
         
+    if "rsi" in norm and norm["rsi"] is not None and float(norm["rsi"]) > 1.5:
+        norm["rsi"] = float(norm["rsi"]) / 100.0
+
     for i in range(5):
         k = f"rsi_lag_{i}"
-        if k in norm and float(norm[k]) > 1.5:
+        if k in norm and norm[k] is not None and float(norm[k]) > 1.5:
             norm[k] = float(norm[k]) / 100.0
 
     return norm
@@ -443,6 +446,10 @@ def build_feature_row(df_ind, i: int) -> dict:
                 lag_features[f"{feat}_lag_{step}"] = val
 
     raw_feat = {
+        "p15h": float(p_high),
+        "p15l": float(p_low),
+        "p15_mid": float((p_high + p_low) / 2.0),
+        "p15_range": float(max(1e-5, p_high - p_low)),
         "rsi": rsi_val,
         "bb_upper": float(p.get("bb_upper", target_price)),
         "bb_lower": float(p.get("bb_lower", target_price)),
@@ -451,7 +458,7 @@ def build_feature_row(df_ind, i: int) -> dict:
         "ema_21": ema21_val,
         "ema_50": float(p.get("ema_50", target_price)),
         "atr": float(p.get("atr", 100)),
-        "price_vs_vwap": float(target_price - p.get("vwap", target_price)),
+        "price_vs_vwap": float(p_close - float(p["vwap"])) if p.get("vwap") is not None and not pd.isna(p.get("vwap")) else 0.0,
         "cvd_value": float(p.get("cvd", 0.0)),
         "delta_to_target": float(hist_delta),
         "heuristic_score": float(hist_score),
@@ -662,6 +669,10 @@ def build_live_ml_features(
                 lag_features[f"{feat}_lag_{step}"] = val
 
     features = {
+        "p15h": float(p_high),
+        "p15l": float(p_low),
+        "p15_mid": float((p_high + p_low) / 2.0),
+        "p15_range": float(max(1e-5, p_high - p_low)),
         "rsi": rsi,
         "bb_upper": bb_upper,
         "bb_lower": bb_lower,
@@ -740,7 +751,7 @@ class MLEngine:
         self.asset = asset
         asset_suffix = "" if asset == "BTC" else f"_{asset}"
         self.history_file = os.path.join(data_dir, f"trades_history{asset_suffix}.json")
-        self.model = GodTierEnsemble()
+        self.model = VotingEnsemble()
         self.is_trained = False
         self.last_trained_mtime = 0.0
         self.last_train_sample_count = 0
@@ -915,13 +926,24 @@ class MLEngine:
             res = str(t.get("result", "")).upper().strip()
             direction = str(t.get("direction", "")).upper().strip()
             official_result = str(t.get("official_result", "")).upper().strip()
+            exit_reason = str(t.get("exit_reason") or t.get("close_reason") or "").upper().strip()
+            _early_tokens = ("TAKE_PROFIT", "STOP_LOSS", "TRAILING", "EARLY", "MANUAL", "PROFIT_TAKE")
+            _is_early_exit = (
+                any(tok in exit_reason for tok in _early_tokens)
+                or any(tok in res for tok in _early_tokens)
+                or res in ("TP", "SL")
+                or " TP" in res
+                or "(TP" in res
+                or " SL" in res
+                or "(SL" in res
+            )
 
             label = None
             # 1. Direct official Kalshi outcome: YES = market >= strike (1), NO = market < strike (0)
             if official_result in ["YES", "NO"]:
                 label = 1 if official_result == "YES" else 0
             # 2. Kalshi contract settlement dollar/cent value: 1.0/100.0 means YES settled ITM (1), 0.0/0 means NO settled ITM (0)
-            elif strike is not None and settle_price is not None:
+            elif not _is_early_exit and strike is not None and settle_price is not None:
                 try:
                     s_val = float(strike)
                     sp_val = float(settle_price)
@@ -931,11 +953,16 @@ class MLEngine:
                         label = 0
                     elif s_val > 1000 and sp_val > 1000:
                         label = 1 if sp_val >= s_val else 0
+                    elif 0.0 < sp_val < 1.0:
+                        # Intermediate mark-to-market exit price is not a binary terminal settlement
+                        _is_early_exit = True
                 except (ValueError, TypeError):
                     label = None
 
-            # 3. Trade result fallback: WIN/LOSS relative to trade side/direction
+            # 3. Trade result fallback: WIN/LOSS relative to trade side/direction (settled only, never early exits)
             if label is None:
+                if _is_early_exit or t.get("status") != "SETTLED":
+                    continue
                 is_win = ("WIN" in res) or ("WON" in res)
                 is_loss = ("LOSS" in res) or ("LOST" in res)
                 if not is_win and not is_loss:
@@ -943,8 +970,8 @@ class MLEngine:
 
                 legacy_fallback_count = getattr(self, "_legacy_fallback_count", 0) + 1
                 self._legacy_fallback_count = legacy_fallback_count
-                if legacy_fallback_count == 1 or legacy_fallback_count % 10 == 0:
-                    logger.warning(f"[MLEngine] Legacy fallback direction labeling used for {legacy_fallback_count} trade(s) lacking settle_price/strike.")
+                if legacy_fallback_count == 1:
+                    logger.info("[MLEngine] Legacy fallback direction labeling enabled for historical trades lacking settle_price/strike.")
 
                 if direction == "ABOVE" or side == "YES":
                     label = 1 if is_win else 0
@@ -1017,6 +1044,9 @@ class MLEngine:
         
     def _is_model_compatible(self, loaded) -> bool:
         if not getattr(loaded, "is_normalized", False):
+            return False
+        if not hasattr(loaded, "lgb") or not hasattr(loaded, "cb"):
+            logger.warning("[MLEngine] Cached model is missing LightGBM or CatBoost estimators. Invalidating cache.")
             return False
         scaler = getattr(loaded, "scaler", None)
         if scaler is None:
@@ -1163,8 +1193,12 @@ class MLEngine:
                         os.remove(cache_file)
                     except OSError:
                         pass
-            except (FileNotFoundError, OSError, ValueError, TypeError) as e:
-                logger.warning(f"[MLEngine] Failed to load robust cache fallback: {e}")
+            except Exception as e:
+                logger.warning(f"[MLEngine] Failed to load robust cache fallback ({cache_file}): {e}. Removing corrupt cache to retrain cleanly.")
+                try:
+                    os.remove(cache_file)
+                except OSError:
+                    pass
 
         # Enforce OPTIMAL_TRAINING_WINDOW_BARS + 50 warmup context (Task 4)
         if len(df_ind) > OPTIMAL_TRAINING_WINDOW_BARS + 50:
@@ -1345,11 +1379,134 @@ class MLEngine:
             prob = self.model.predict_proba_calibrated(X_pred)[0]
         return float(prob)
 
+    def predict_consensus(self, current_raw_features: dict) -> dict:
+        """
+        Calculates consensus across XGBoost, LightGBM, and CatBoost.
+        Returns dict containing:
+        - ensemble_prob / p_ensemble: float
+        - individual_probs / model_probs: dict of component probabilities
+        - agreement_ratio: float (1.0 for unanimous 3/3, 0.67 for majority 2/3)
+        - is_unanimous: bool
+        - consensus_direction: str ("YES", "NO", "NEUTRAL")
+        - spread: float
+        - variance: float
+        """
+        if not self.is_trained:
+            import threading
+            threading.Thread(target=self.train, daemon=True).start()
+            return {
+                "ensemble_prob": 0.5,
+                "p_ensemble": 0.5,
+                "consensus_direction": "NEUTRAL",
+                "agreement_count": 3,
+                "agreement_ratio": 1.0,
+                "is_unanimous": True,
+                "individual_probs": {"xgb": 0.5, "lgb": 0.5, "cb": 0.5},
+                "model_probs": {"xgboost": 0.5, "lightgbm": 0.5, "catboost": 0.5},
+                "spread": 0.0,
+                "variance": 0.0,
+            }
+
+        current_raw_features = self._normalize_features(current_raw_features)
+
+        feature_vec = []
+        for k in self.feature_keys:
+            default_val = NEUTRAL_FEATURE_DEFAULTS.get(k, 0.0)
+            val = current_raw_features.get(k, default_val)
+            try:
+                val = float(val) if val is not None else default_val
+                if not math.isfinite(val):
+                    val = default_val
+            except (TypeError, ValueError):
+                logger.warning(f"[MLEngine] Unparseable feature {k}={val}. Aborting prediction.")
+                return {
+                    "ensemble_prob": 0.5,
+                    "p_ensemble": 0.5,
+                    "consensus_direction": "NEUTRAL",
+                    "agreement_count": 3,
+                    "agreement_ratio": 1.0,
+                    "is_unanimous": True,
+                    "individual_probs": {"xgb": 0.5, "lgb": 0.5, "cb": 0.5},
+                    "model_probs": {"xgboost": 0.5, "lightgbm": 0.5, "catboost": 0.5},
+                    "spread": 0.0,
+                    "variance": 0.0,
+                }
+            feature_vec.append(val)
+
+        X_pred = np.nan_to_num(np.array([feature_vec]), nan=0.0, posinf=0.0, neginf=0.0)
+        with self._lock:
+            if hasattr(self.model, "predict_consensus"):
+                res = self.model.predict_consensus(X_pred)
+            elif hasattr(self.model, "evaluate_consensus"):
+                res = self.model.evaluate_consensus(X_pred)
+            else:
+                prob = self.model.predict_proba_calibrated(X_pred)[0]
+                res = {
+                    "ensemble_prob": float(prob),
+                    "p_ensemble": float(prob),
+                    "consensus_direction": "YES" if prob > 0.5 else ("NO" if prob < 0.5 else "NEUTRAL"),
+                    "agreement_count": 3,
+                    "agreement_ratio": 1.0,
+                    "is_unanimous": True,
+                    "individual_probs": {"xgb": float(prob), "lgb": float(prob), "cb": float(prob)},
+                    "model_probs": {"xgboost": float(prob), "lightgbm": float(prob), "catboost": float(prob)},
+                    "spread": 0.0,
+                    "variance": 0.0,
+                }
+        return res
+
+    def calculate_kelly_wager(
+        self,
+        current_raw_features: dict = None,
+        market_price: float = 0.50,
+        available_capital: float = None,
+        max_position_cap: float = None,
+        capital: float = None,
+        max_cap: float = None,
+        bankroll: float = None,
+        p_win: float = None,
+        is_unanimous: bool = None,
+        agreement_ratio: float = None,
+        slippage_buffer: float = 0.04,
+        **kwargs
+    ) -> dict:
+        """
+        Calculates dynamic Kelly Criterion contract sizing scaled by model consensus.
+        """
+        from backend.btc.fees import calculate_binary_kelly_position
+
+        avail_cap = available_capital if available_capital is not None else (capital if capital is not None else (bankroll if bankroll is not None else 1000.0))
+        pos_cap = max_position_cap if max_position_cap is not None else (max_cap if max_cap is not None else avail_cap)
+
+        if p_win is None and current_raw_features is not None:
+            consensus = self.predict_consensus(current_raw_features)
+            p_win = consensus.get("p_ensemble", 0.50)
+            if is_unanimous is None:
+                is_unanimous = consensus.get("is_unanimous", False)
+            if agreement_ratio is None:
+                agreement_ratio = consensus.get("agreement_ratio", None)
+        elif p_win is None:
+            p_win = 0.50
+
+        if is_unanimous is None:
+            is_unanimous = False
+
+        return calculate_binary_kelly_position(
+            win_prob=p_win,
+            ask_price=market_price,
+            available_capital=avail_cap,
+            max_position_cap=pos_cap,
+            slippage_buffer=slippage_buffer,
+            is_unanimous=is_unanimous,
+            agreement_ratio=agreement_ratio,
+            **kwargs
+        )
+
 
 
 
 # =====================================================================
-# SINGLETON FACTORY
+# SINGLETON FACTORY & DUAL ENGINE BINDINGS
 # =====================================================================
 _ml_engine_instances = {}
 _ml_engine_lock = threading.Lock()
@@ -1366,3 +1523,6 @@ def get_ml_engine(data_dir: str = None, trading_style: str = "SNIPER", asset: st
                 engine.train()
                 _ml_engine_instances[key] = engine
     return _ml_engine_instances[key]
+
+
+

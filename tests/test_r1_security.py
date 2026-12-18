@@ -105,11 +105,23 @@ def test_sports_endpoints_unauthenticated_proxy_returns_401(client):
         ("POST", "/api/engine/sports/slip/submit"),
     ]
 
+    removed_get_routes = {
+        "/api/engine/sports/execute?event_ticker=KXNFL-TEST",
+        "/api/engine/sports/combo?event_tickers=KXNFL-TEST",
+        "/api/engine/sports/combo/execute?event_tickers=KXNFL-TEST",
+        "/api/engine/sports/trade/manual",
+    }
     for method, path in endpoints_to_test:
         if method == "GET":
             res = client.get(path, headers=proxy_headers)
         else:
             res = client.post(path, json={}, headers=proxy_headers)
+
+        if method == "GET" and path in removed_get_routes:
+            assert res.status_code == 405, (
+                f"CSRF-hardened {method} {path} should return 405 Method Not Allowed, got {res.status_code}"
+            )
+            continue
 
         assert res.status_code in (401, 403), (
             f"Endpoint {method} {path} should return 401/403 when called with X-Forwarded-For and no auth, "

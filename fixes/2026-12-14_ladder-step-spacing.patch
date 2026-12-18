@@ -1,0 +1,107 @@
+diff --git a/backend/sports_engine/ladder_executor.py b/backend/sports_engine/ladder_executor.py
+index c926910..67949d7 100644
+--- a/backend/sports_engine/ladder_executor.py
++++ b/backend/sports_engine/ladder_executor.py
+@@ -38,7 +38,11 @@ logger = logging.getLogger(__name__)
+ # A step can only be placed after the previous step has WON, so every leg of step N+1 must start
+ # after step N's games are over and Kalshi has settled them. Steps staged on overlapping games
+ # could never execute and sat stuck (e.g. Compounder step 2 at 9:00 PM while step 1 ran to ~10:15 PM).
+-STEP_SETTLE_BUFFER = timedelta(minutes=30)
++try:
++    from backend.sports_engine.ladder_picker import LADDER_SETTLE_BUFFER_MIN as _SETTLE_MIN
++except Exception:
++    _SETTLE_MIN = 20
++STEP_SETTLE_BUFFER = timedelta(minutes=_SETTLE_MIN)
+ _SPORT_GAME_HOURS = (
+     ("KXNFL", 3.5), ("KXNCAAF", 3.75), ("KXNBA", 2.75), ("KXNCAAMB", 2.5), ("KXNCAAB", 2.5),
+     ("KXNHL", 2.75), ("KXMLB", 3.25), ("KXATP", 3.0), ("KXWTA", 2.5), ("KXUFC", 4.0), ("KXMMA", 4.0),
+diff --git a/backend/sports_engine/ladder_picker.py b/backend/sports_engine/ladder_picker.py
+index 2031d92..0a262a7 100644
+--- a/backend/sports_engine/ladder_picker.py
++++ b/backend/sports_engine/ladder_picker.py
+@@ -326,11 +326,18 @@ SPORT_DURATIONS_HOURS: Dict[str, float] = {
+     "NHL": 2.5,
+     "MLB": 2.75,
+     "NFL": 3.25,
++    "NCAAF": 3.5,   # Dec 14: college football was falling back to the 2.5h default, under-estimating by ~1h
++    "NCAAB": 2.25,
++    "NCAAMB": 2.25,
+     "TEN": 2.5,
+     "TENNIS": 2.5,
+ }
+ DEFAULT_SPORT_DURATION_HOURS = 2.5
+ 
++# Gap between one ladder step's last game ending and the next step's first game starting, so Kalshi has time
++# to settle the previous step before the next one is placed. Shared with LadderExecutor's sequencing check.
++LADDER_SETTLE_BUFFER_MIN = 20
++
+ # Speedrun 3-Hour thresholds (slightly wider corridor for rapid 3-hour step execution)
+ SPEEDRUN_MIN_LEG_ODDS = 0.65
+ SPEEDRUN_MAX_LEG_ODDS = 0.88
+@@ -4571,7 +4578,9 @@ class LadderPicker:
+             cursor = cursor.astimezone(et_tz)
+ 
+         cfg = cls.get_rollover_90_custom_config(user_id=user_id)
+-        pref_legs = max(5, min(12, int(cfg.get("legs_per_step") or 5)))
++        # Dec 14: was max(5, ...) which ignored a 3-leg setting and made every wave hunt for 5+ legs,
++        # stretching each wave across the whole night (≈1 step/day). Use the configured leg count.
++        pref_legs = max(2, min(12, int(cfg.get("legs_per_step") or 3)))
+         active_guards = {str(g).upper() for g in (cfg.get("guards") or [])}
+         max_pg = 3 if pref_legs >= 9 else 2
+         min_games_for_wave = max(2, math.ceil(pref_legs / max_pg))
+@@ -4659,7 +4668,7 @@ class LadderPicker:
+                 if not hit:
+                     continue
+                 is_soc = (sp_tag == "SOCCER")
+-                dur_h = 2.25 if is_soc else 3.0
++                dur_h = get_sport_duration_hours("SOCCER" if is_soc else sp_tag)
+                 for g in hit[1]:
+                     dt = g.get("dt")
+                     if not isinstance(dt, datetime):
+@@ -4740,7 +4749,7 @@ class LadderPicker:
+             waves: List[Dict[str, Any]] = []
+ 
+             guard_iter = 0
+-            while len(waves) < 4 and guard_iter < 24:
++            while len(waves) < 6 and guard_iter < 24:
+                 guard_iter += 1
+                 avail = [g for g in day_games if g["start_dt"] >= wave_cursor]
+                 if not avail:
+@@ -4816,8 +4825,8 @@ class LadderPicker:
+                     "candidates": len(packed_cands),
+                 }
+                 waves.append(wave_obj)
+-                # Strictly non-overlapping: next wave must start at or after this wave settles
+-                wave_cursor = w_end
++                # Strictly non-overlapping: next wave must start at or after this wave settles (+ settlement buffer)
++                wave_cursor = w_end + timedelta(minutes=LADDER_SETTLE_BUFFER_MIN)
+ 
+             day_total = len(waves)
+             for w in waves:
+@@ -4928,7 +4937,7 @@ class LadderPicker:
+                         _ds = datetime.fromisoformat(str(_st).replace("Z", "+00:00"))
+                         _a_ends.append((_ds.replace(tzinfo=et_tz) if _ds.tzinfo is None else _ds.astimezone(et_tz)) + timedelta(hours=3.0))
+                 if _a_ends:
+-                    wave_plan_start = max(time_floor, max(_a_ends))
++                    wave_plan_start = max(time_floor, max(_a_ends) + timedelta(minutes=LADDER_SETTLE_BUFFER_MIN))
+             except Exception:
+                 pass
+ 
+@@ -5101,7 +5110,7 @@ class LadderPicker:
+                 if isinstance(step_end, datetime):
+                     step_end = step_end.replace(tzinfo=et_tz) if step_end.tzinfo is None else step_end.astimezone(et_tz)
+                     step_est_end_iso = step_end.isoformat()
+-                    time_floor = step_end
++                    time_floor = step_end + timedelta(minutes=LADDER_SETTLE_BUFFER_MIN)
+             elif assigned_wave is not None:
+                 # Wave IS scheduled on the day's calendar, but Kalshi legs aren't ready yet -> PLACEHOLDER!
+                 is_placeholder_step = True
+@@ -5135,7 +5144,7 @@ class LadderPicker:
+                     "day_wave_index": w_idx,
+                     "game_count": w_gc,
+                 }]
+-                time_floor = assigned_wave["est_end_dt"]
++                time_floor = assigned_wave["est_end_dt"] + timedelta(minutes=LADDER_SETTLE_BUFFER_MIN)
+             else:
+                 combined_price = default_comb_price
+                 _def_net = calc_kalshi_net_parlay_payout(step_wager, combined_price)

@@ -13,7 +13,7 @@
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = (v) => (v >= 0 ? '+$' : '-$') + Math.abs(Number(v) || 0).toFixed(2);
     const pnlCls = (v) => (Number(v) >= 0 ? 'text-emerald-400' : 'text-rose-400');
-    const ALL_ASSETS = ['BTC', 'ETH', 'SOL', 'DOGE', 'GOLD', 'NDQ', 'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD'];
+    const ALL_ASSETS = ['BTC', 'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD'];
 
     let built = false;
     let running = false;
@@ -294,23 +294,12 @@
     };
 
     // ---- Dynamic ATR readout under the settings toggle (throttled) ----
-    let atrLastFetch = 0;
-    window.refreshAtrReadout = async function (force) {
+    window.refreshAtrReadout = async function () {
         const toggle = document.getElementById('atr-risk-toggle');
         const out = document.getElementById('atr-mult-readout');
         if (!toggle || !out) return;
         if (!toggle.checked) { out.classList.add('hidden'); return; }
-        if (!force && Date.now() - atrLastFetch < 60000) { out.classList.remove('hidden'); return; }
-        atrLastFetch = Date.now();
-        try {
-            const res = await fetch(API() + '/api/risk/atr', { headers: authHeaders() });
-            if (!res.ok) return;
-            const d = await res.json();
-            const parts = Object.entries(d.assets || {})
-                .filter(([, v]) => v && v.ratio != null)
-                .map(([k, v]) => `${k} ${Number(v.multiplier).toFixed(2)}×`);
-            out.textContent = parts.length ? ('Live: ' + parts.join(' · ')) : 'Live volatility warming up…';
-            out.classList.remove('hidden');
-        } catch (e) { /* non-critical */ }
+        out.textContent = 'Dynamic ATR sizing active';
+        out.classList.remove('hidden');
     };
 })();

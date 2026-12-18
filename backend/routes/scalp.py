@@ -2,7 +2,8 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from typing import Optional
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -14,11 +15,25 @@ from backend.forex.auto_executor import ACTIVE_PAIRS
 
 
 class ScalpConfigUpdate(BaseModel):
-    max_risk_dollars: float = 50.0
-    target_profit_dollars: float = 5.0
-    max_open_positions: int = 2
-    entry_confidence_threshold: float = 80.0
-    tick_interval_ms: int = 500
+    """P0-17 fix: aligns with ScalpEngine config schema (all fields optional for PATCH)."""
+    enabled: Optional[bool] = None
+    mode: Optional[str] = Field(None, pattern="^(PAPER|LIVE)$")
+    price_move_threshold: Optional[float] = Field(None, ge=0.01, le=10.0)
+    profit_target: Optional[float] = Field(None, ge=0.01, le=50.0)
+    loss_target: Optional[float] = Field(None, ge=0.01, le=50.0)
+    take_profit_atr: Optional[float] = Field(None, ge=0.1, le=20.0)
+    max_contracts: Optional[int] = Field(None, ge=1, le=500)
+    max_trades_per_interval: Optional[int] = Field(None, ge=1, le=50)
+    interval_seconds: Optional[int] = Field(None, ge=60, le=86400)
+    trade_cooldown_seconds: Optional[int] = Field(None, ge=1, le=3600)
+    rolling_window_seconds: Optional[int] = Field(None, ge=5, le=3600)
+    minimum_conviction: Optional[str] = Field(None, pattern="^(A\\+|A|B\\+|B|C|D)$")
+    # Backward-compatible optional aliases
+    max_risk_dollars: Optional[float] = None
+    target_profit_dollars: Optional[float] = None
+    max_open_positions: Optional[int] = None
+    entry_confidence_threshold: Optional[float] = None
+    tick_interval_ms: Optional[int] = None
 
 
 

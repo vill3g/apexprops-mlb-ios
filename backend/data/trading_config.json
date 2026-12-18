@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "mode": "LIVE",
+  "mode": "PAPER",
   "min_conviction": "GRADE A+ SETUP",
   "max_contracts": 7,
   "prediction_mode": true,
@@ -21,7 +21,7 @@
     "execDelay": 1,
     "pollInterval": 5,
     "verboseLog": true,
-    "dryRun": false,
+    "dryRun": true,
     "ignorePass": false,
     "ignorePassTechnicalOnly": false,
     "tradingStyle": "AUTO",

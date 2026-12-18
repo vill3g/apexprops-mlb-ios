@@ -1,0 +1,143 @@
+/* ═══ Glass Theme v3 — iOS-safe ═══
+   Blur (backdrop-filter) is limited to ~6 top-level surfaces; everything else
+   gets the glass *look* via translucent gradients + highlights (no GPU layers).
+   v2 applied blur to ~300 elements, which makes iOS Safari blank out / reload. */
+
+/* --- missing arbitrary utilities (not in tailwind-compiled.css) --- */
+.text-\[7px\]{font-size:7px}.text-\[8px\]{font-size:8px}.text-\[8\.5px\]{font-size:8.5px}
+.text-\[9px\]{font-size:9px}.text-\[9\.5px\]{font-size:9.5px}.text-\[10px\]{font-size:10px}
+.text-\[10\.5px\]{font-size:10.5px}.text-\[11px\]{font-size:11px}.text-\[12px\]{font-size:12px}
+.border-white\/\[0\.05\]{border-color:rgba(255,255,255,.05)}.border-white\/\[0\.06\]{border-color:rgba(255,255,255,.06)}
+.border-white\/\[0\.08\]{border-color:rgba(255,255,255,.08)}.bg-white\/\[0\.02\]{background-color:rgba(255,255,255,.02)}
+.bg-white\/\[0\.03\]{background-color:rgba(255,255,255,.03)}
+
+/* --- base --- */
+body.font-sans,.font-sans{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",system-ui,sans-serif}
+body{-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1200px 600px at 10% -10%,rgba(56,189,248,.07),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(168,85,247,.07),transparent 60%)}
+
+/* --- glass LOOK for cards (no blur) --- */
+.rounded-xl.border,.rounded-2xl.border{
+  background-image:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.008));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.border-white\/5{border-color:rgba(255,255,255,.055)}
+.border-white\/10{border-color:rgba(255,255,255,.08)}
+
+/* --- main surfaces: glass look --- */
+#stats-bar-target,#gemini-live-dossier-card,#activePositionHud>div,
+#trade-execution-panel,#recent-executions-panel,.rx-card{
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015)),rgba(12,17,28,.92)!important;
+  border:1px solid rgba(255,255,255,.07)!important;
+  box-shadow:0 10px 30px -14px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06)!important}
+
+/* --- REAL blur only on the few bars that float over content --- */
+#main-header,#assetSelectorBar{
+  background:rgba(8,12,22,.94)!important;border-color:rgba(255,255,255,.08)!important;
+  -webkit-backdrop-filter:blur(20px) saturate(160%)!important;backdrop-filter:blur(20px) saturate(160%)!important}
+@media(max-width:640px){
+  #main-header{background:#080c16!important}
+  #assetSelectorBar{background:#0b101d!important}
+}
+
+/* --- iPhone & Mobile Safe-Area Header & Sticky Layout --- */
+#main-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
+  padding-bottom: 6px !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  height: auto !important;
+  min-height: calc(67px + env(safe-area-inset-top, 0px)) !important;
+  box-sizing: border-box !important;
+}
+
+#main-header > div {
+  height: 54px !important;
+  min-height: 54px !important;
+  max-height: 54px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+#main-header #exec-mode-badge,
+#main-header #nav-auto-badge {
+  width: auto !important;
+  min-width: 64px !important;
+  white-space: nowrap !important;
+}
+
+html {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  height: auto !important;
+  min-height: 100% !important;
+}
+
+body.overflow-y-auto:not(.modal-open) {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  height: auto !important;
+  min-height: 100% !important;
+}
+
+main {
+  padding-top: var(--actual-header-h, calc(67px + env(safe-area-inset-top, 0px))) !important;
+}
+
+#assetSelectorBar {
+  position: -webkit-sticky !important;
+  position: sticky !important;
+  top: var(--actual-header-h, calc(67px + env(safe-area-inset-top, 0px))) !important;
+}
+
+#profileDropdown {
+  top: calc(var(--actual-header-h, calc(67px + env(safe-area-inset-top, 0px))) + 4px) !important;
+}
+#ai-disclaimer-banner{
+  background:linear-gradient(90deg,rgba(245,158,11,.12),rgba(245,158,11,.06),rgba(245,158,11,.12))!important;
+  border-bottom:1px solid rgba(245,158,11,.22)!important;
+  padding:6px 12px!important}
+
+/* strike bar */
+#stats-bar-target{margin:0!important;border-radius:0!important;width:100%!important;max-width:100%!important;border-left:0!important;border-right:0!important}
+#exec-strike{font-size:15px!important;font-weight:600!important;letter-spacing:-.02em}
+
+/* ShadowAI card */
+#gemini-live-dossier-card{margin:0!important;border-radius:0!important;padding:9px 12px!important;width:100%!important;max-width:100%!important;border-left:0!important;border-right:0!important;
+  border-color:rgba(168,85,247,.2)!important;--tw-ring-color:transparent!important;
+  box-shadow:0 10px 30px -14px rgba(0,0,0,.7),0 0 22px -10px rgba(168,85,247,.35),inset 0 1px 0 rgba(255,255,255,.06)!important}
+#gemini-live-dossier-card .gd-title{font-size:10.5px;font-weight:650;letter-spacing:.14em}
+#gemini-dossier-history-row{background:rgba(255,255,255,.02)!important;border-radius:0;margin-top:6px;border:1px solid rgba(255,255,255,.04)!important}
+
+/* position scanner */
+#activePositionHud{padding:0!important;margin:0!important;width:100%!important;max-width:100%!important}
+#activePositionHud>div{border-radius:0!important;margin:0!important;gap:10px;border-left:0!important;border-right:0!important;border-color:rgba(34,211,238,.18)!important}
+
+/* trade panels */
+#trade-execution-panel,#recent-executions-panel{margin:0!important;border-radius:0!important;border-left:0!important;border-right:0!important}
+.rx-card{
+  border-radius:14px!important;
+  border:1px solid rgba(15,23,42,0.85)!important;
+  box-shadow:0 4px 12px rgba(0,0,0,0.45)!important;
+}
+#recent-executions-panel h3{font-size:9.5px;letter-spacing:.16em;font-weight:600}
+
+/* buy buttons */
+#btn-buy-yes,#btn-buy-no{border-radius:0!important;padding-top:10px!important;padding-bottom:10px!important}
+#btn-buy-yes{background:linear-gradient(180deg,rgba(16,185,129,.18),rgba(16,185,129,.05))!important;border-color:rgba(52,211,153,.28)!important;
+  box-shadow:0 8px 22px -12px rgba(16,185,129,.55),inset 0 1px 0 rgba(255,255,255,.08)!important}
+#btn-buy-no{background:linear-gradient(180deg,rgba(244,63,94,.18),rgba(244,63,94,.05))!important;border-color:rgba(251,113,133,.28)!important;
+  box-shadow:0 8px 22px -12px rgba(244,63,94,.55),inset 0 1px 0 rgba(255,255,255,.08)!important}
+#btn-buy-yes>span:first-child,#btn-buy-no>span:first-child{font-size:10.5px;font-weight:700;letter-spacing:.14em}
+#kalshi-yes,#kalshi-no{font-size:13px!important;font-weight:600!important}
+#trade-execution-panel .grid-cols-3>button{border-radius:0!important;font-size:9px!important;font-weight:600!important;letter-spacing:.12em!important;
+  background-image:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+
+/* asset selector */
+#market-universe-label{font-size:9.5px!important;font-weight:650!important;letter-spacing:.14em!important}
+.asset-btn{border-radius:999px!important;padding:3px 10px!important;font-size:10.5px!important;font-weight:650!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+
+/* inputs: focus glow only (don't override backgrounds of toggles/selects) */
+input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 3px rgba(34,211,238,.12)}
+
+/* phone spacing */
+@media(max-width:480px){.p-4{padding:12px}.p-5{padding:14px}.p-6{padding:16px}}

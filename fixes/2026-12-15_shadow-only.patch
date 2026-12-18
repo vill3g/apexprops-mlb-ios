@@ -1,0 +1,138 @@
+diff --git a/backend/btc/auto_executor/saas_broadcaster.py b/backend/btc/auto_executor/saas_broadcaster.py
+index 6f24cfd..16b7cb6 100644
+--- a/backend/btc/auto_executor/saas_broadcaster.py
++++ b/backend/btc/auto_executor/saas_broadcaster.py
+@@ -207,6 +207,7 @@ from backend.btc.indicators import add_all_indicators
+ from backend.btc.io_utils import atomic_json_write as _atomic_json_write
+ 
+ from backend.btc.no_blocks import bypass as _nb_bypass  # Dec 14: "no_blocks" mode in entry_rules.json
++from backend.btc.no_blocks import shadow_only as _shadow_only  # Dec 15: "shadow_only" mode in entry_rules.json
+ 
+ from backend.btc.kalshi_trader import PAPER_LATENCY_TAX_DOLLARS, KalshiTrader
+ 
+@@ -1439,6 +1440,8 @@ class SaasBroadcasterMixin:
+ 
+                     try:
+ 
++                        _shadow_side = None  # Dec 15 shadow-only: Shadow AI's own YES/NO for this window
++
+                         _dc_score = 0.0
+ 
+                         _dir_conf_res = {}
+@@ -1882,6 +1885,9 @@ class SaasBroadcasterMixin:
+                             if gemini_decision:
+ 
+                                 g_dir = str(gemini_decision.get("direction", "PASS")).upper().strip()
++                                if _shadow_only() and g_dir in ("YES", "NO"):
++                                    # Shadow-only: other models' calls are ignored; Shadow AI decides below.
++                                    g_dir = "PASS"
+ 
+                                 g_conf = float(gemini_decision.get("confidence", 50.0) or 50.0)
+ 
+@@ -1902,7 +1908,7 @@ class SaasBroadcasterMixin:
+                                         f"[SaaS Multitenant] ⏳ SWARM_ONLY_MODE: holding {self.asset} {current_interval_id} "
+                                         f"for {user.get('username')} until Swarm Desk publishes override."
+                                     )
+-                                    return
++                                    if not _shadow_only(): return
+ 
+                                 # ── Empirical 15M Calibration Model Gate (14-Day Walk-Forward v2.1.0 + >= +2¢ Edge Engine, shared 3s cache across users) ──
+                                 if not (is_one_shot or is_test_market):
+@@ -2329,6 +2335,9 @@ class SaasBroadcasterMixin:
+ 
+                                             logger.warning(f"[SaaS Multitenant] Chop evaluation error for {user.get('username')}: {e}")
+ 
++                                    if _shadow_only() and g_dir in ("YES", "NO"):
++                                        logger.info(f"[ShadowOnly] ignoring non-Shadow pick {g_dir} ({g_model}) on {current_interval_id}; asking Shadow AI")
++                                        g_dir = "PASS"
+                                     if g_dir not in ("YES", "NO"):
+                                         if _is_shadow_ai_exec or is_eit_family:
+                                             from backend.btc.shadow_ai_engine import evaluate_shadow_ai, resolve_shadow_ai_eit
+@@ -2396,6 +2405,7 @@ class SaasBroadcasterMixin:
+                                             else:
+                                                 g_dir = "PASS"
+                                                 g_reason = (_sh_eval or {}).get("reason", g_reason)
++                                            _shadow_side = g_dir if g_dir in ("YES", "NO") else None
+ 
+                                             # Post-EIT / Post-ShadowAI Gate: Never let EIT or ShadowAI fallback bypass Empirical15M v2.1 (+2¢ EV, side alignment), M4/M10 A+ guard, Anti-Fade P15, or 1H Macro Trend Veto
+                                             if g_dir in ("YES", "NO") and not (is_one_shot or is_test_market) and ('_emp_res' in locals() and isinstance(_emp_res, dict)):
+@@ -5048,6 +5058,51 @@ class SaasBroadcasterMixin:
+                                             return
+                             except Exception:
+                                 pass
++                            # ── SHADOW-ONLY ENFORCEMENT (Dec 15) ──────────────────────────────────────────────
++                            # Whatever flipped or replaced the side above (other models, reversal/flip rules,
++                            # "execute opposite"), the order goes on Shadow AI's own call or not at all.
++                            if _shadow_only():
++                                if _shadow_side not in ("YES", "NO"):
++                                    try:
++                                        from backend.btc.shadow_ai_engine import evaluate_shadow_ai as _so_eval, resolve_shadow_ai_eit as _so_eit
++                                        _so_e = _so_eval(self.asset, user_id=user.get("id", 7))
++                                        _so_dir = str((_so_e or {}).get("direction") or "PASS").upper()
++                                        if _so_dir not in ("YES", "NO") and is_eit_family:
++                                            _so_r = _so_eit(
++                                                asset=self.asset, spot=c_close_top, strike=strike, sec_elapsed=sec_elapsed,
++                                                df_ind=df_ind_base, yes_ask=float(yes_ask or 0.0), no_ask=float(no_ask or 0.0),
++                                                yes_bid=float(yes_bid or 0.0), no_bid=float(no_bid or 0.0), shadow_decision=_so_e,
++                                            )
++                                            _so_dir = str((_so_r or {}).get("direction") or "PASS").upper()
++                                        _shadow_side = _so_dir if _so_dir in ("YES", "NO") else None
++                                    except Exception as _so_err:
++                                        logger.warning(f"[ShadowOnly] Shadow AI evaluation failed on {current_interval_id}: {_so_err}")
++                                        _shadow_side = None
++                                if _shadow_side not in ("YES", "NO"):
++                                    logger.info(f"[ShadowOnly] Shadow AI has no call on {current_interval_id} for {user.get('username')}; no trade.")
++                                    return
++                                if str(side or "").upper() != _shadow_side:
++                                    logger.info(
++                                        f"[ShadowOnly] side was changed to {str(side).upper()} after Shadow AI called {_shadow_side} "
++                                        f"on {current_interval_id}; using Shadow AI's {_shadow_side}."
++                                    )
++                                    side = _shadow_side.lower()
++                                    direction = _shadow_side
++                                    try:
++                                        _so_ask = active_m.get(f"{side}_ask")
++                                        market_price = float(_so_ask) if _so_ask is not None else 0.0
++                                    except (TypeError, ValueError):
++                                        market_price = 0.0
++                                    if market_price > 1.0:
++                                        market_price = round(market_price / 100.0, 4)
++                                    if forecast:
++                                        forecast = dict(forecast)
++                                        forecast["direction"] = direction
++                                    if not (EMPIRICAL_FLOOR - 1e-9 <= market_price <= effective_ceiling + 1e-9):
++                                        logger.info(
++                                            f"[ShadowOnly] Shadow AI's {_shadow_side} costs ${market_price:.2f}, outside the price limit; no trade."
++                                        )
++                                        return
+                             # ── FINAL EXECUTION GUARDS (OTM + M02+ Entry Floor + Unanimous + Signed Confluence before Gemini/Kalshi) ──
+                             _fin_spot = float(c_close_top or c_close or strike or 0.0)
+                             _fin_strike = float(strike or 0.0)
+diff --git a/backend/btc/no_blocks.py b/backend/btc/no_blocks.py
+index 9b236d3..4c15790 100644
+--- a/backend/btc/no_blocks.py
++++ b/backend/btc/no_blocks.py
+@@ -42,6 +42,11 @@ def is_enabled() -> bool:
+     return bool(_rules().get("no_blocks", False))
+ 
+ 
++def shadow_only() -> bool:
++    """Dec 15: when "shadow_only": true, every crypto trade must be Shadow AI's own YES/NO call."""
++    return bool(_rules().get("shadow_only", False))
++
++
+ def price_limits() -> Tuple[float, float]:
+     r = _rules()
+     try:
+diff --git a/backend/data/entry_rules.json b/backend/data/entry_rules.json
+index f2960e3..b06b005 100644
+--- a/backend/data/entry_rules.json
++++ b/backend/data/entry_rules.json
+@@ -5,5 +5,6 @@
+   ],
+   "min_entry_price": 0.39,
+   "max_entry_price": 0.68,
+-  "no_blocks": true
++  "no_blocks": true,
++  "shadow_only": true
+ }

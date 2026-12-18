@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-2 m-0 flex justify-center">
+
+  <!-- Profile Menu Card -->
+  <div class="w-full max-w-[340px] bg-[#0c1220] border border-white/10 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.85)] overflow-hidden text-xs">
+
+    <!-- 1. Header with Avatar & Status -->
+    <div class="px-4 py-3 bg-gradient-to-b from-slate-800/50 to-transparent border-b border-white/[0.06] flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="relative shrink-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500/25 to-blue-600/25 border border-cyan-400/30 flex items-center justify-center font-black text-cyan-300">
+            V
+          </div>
+          <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0c1220]"></span>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="font-bold text-white truncate text-sm">Vill3</span>
+            <span class="px-1.5 py-0.5 text-[8.5px] font-black uppercase tracking-wider rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">PRO</span>
+          </div>
+          <div class="text-[10px] text-slate-400 font-mono truncate">Shadow AI • Terminal</div>
+        </div>
+      </div>
+      <span class="px-2 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/25 shrink-0">
+        PAPER
+      </span>
+    </div>
+
+    <!-- 2. Performance HUD Strip -->
+    <div class="grid grid-cols-2 gap-px bg-white/[0.06] border-b border-white/[0.06]">
+      <div class="bg-[#0c1220] px-3.5 py-2">
+        <div class="text-[9.5px] uppercase tracking-wider text-slate-400 font-semibold">Today P&amp;L</div>
+        <div class="text-sm font-bold font-mono text-emerald-400 mt-0.5">+$70.90</div>
+      </div>
+      <div class="bg-[#0c1220] px-3.5 py-2">
+        <div class="text-[9.5px] uppercase tracking-wider text-slate-400 font-semibold">Win Rate</div>
+        <div class="text-sm font-bold font-mono text-white mt-0.5">66.7% <span class="text-[10px] text-slate-400 font-normal">(6W-3L)</span></div>
+      </div>
+    </div>
+
+    <!-- 3. UNIVERSE SELECTOR DROPDOWN MENU -->
+    <div class="p-3 bg-black/40 border-b border-white/[0.06]">
+      <label class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400 mb-1.5 px-0.5">
+        Active Trading Universe
+      </label>
+
+      <!-- Dropdown Trigger Button -->
+      <div class="relative">
+        <button id="universeDropdownBtn" onclick="toggleUniverseDropdown()" class="w-full flex items-center justify-between p-2.5 rounded-xl border border-cyan-500/35 bg-cyan-950/20 hover:bg-cyan-950/35 transition active:scale-[0.99] cursor-pointer">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="currentUnivIcon" class="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xs shrink-0">₿</span>
+            <div class="text-left min-w-0">
+              <div id="currentUnivTitle" class="text-xs font-black uppercase tracking-wider text-white">Crypto Universe</div>
+              <div id="currentUnivDesc" class="text-[9.5px] font-mono text-cyan-300">15m Binary Contracts</div>
+            </div>
+          </div>
+          <svg id="universeChevron" class="w-4 h-4 text-cyan-400 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+          </svg>
+        </button>
+
+        <!-- Dropdown Menu List -->
+        <div id="universeDropdownList" class="hidden mt-1.5 space-y-1 p-1 rounded-xl bg-[#090e1a] border border-white/10 shadow-2xl transition-all">
+          
+          <!-- Option 1: Crypto -->
+          <button onclick="selectUniverse('Crypto', '15m Binary Contracts', '₿')" class="w-full flex items-center justify-between p-2 rounded-lg bg-cyan-500/10 border border-cyan-400/30 text-left hover:bg-cyan-500/15 transition cursor-pointer">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-6 h-6 rounded-md bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xs">₿</span>
+              <div>
+                <div class="font-bold text-white text-xs">Crypto</div>
+                <div class="text-[9px] font-mono text-cyan-300">15m Binary Contracts</div>
+              </div>
+            </div>
+            <span class="text-cyan-400 font-black text-xs pr-1">✓</span>
+          </button>
+
+          <!-- Option 2: Sports AI -->
+          <button onclick="selectUniverse('Sports AI', 'Player Props & Spreads', '🏀')" class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-white/[0.05] text-left transition cursor-pointer">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-6 h-6 rounded-md bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xs">🏀</span>
+              <div>
+                <div class="font-bold text-slate-200 text-xs">Sports AI</div>
+                <div class="text-[9px] font-mono text-slate-400">Player Props &amp; Spreads</div>
+              </div>
+            </div>
+          </button>
+
+          <!-- Option 3: Stocks & Options -->
+          <button onclick="selectUniverse('Stocks & Options', 'Robinhood Equities', '📈')" class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-white/[0.05] text-left transition cursor-pointer">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-6 h-6 rounded-md bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-xs">📈</span>
+              <div>
+                <div class="font-bold text-slate-200 text-xs">Stocks &amp; Options</div>
+                <div class="text-[9px] font-mono text-slate-400">Robinhood Equities</div>
+              </div>
+            </div>
+          </button>
+
+          <!-- Option 4: Credit Intelligence -->
+          <button onclick="selectUniverse('Credit Intelligence', 'FICO 800+ Tier', '💳')" class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-white/[0.05] text-left transition cursor-pointer">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-6 h-6 rounded-md bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xs text-emerald-400">💳</span>
+              <div>
+                <div class="font-bold text-emerald-300 text-xs">Credit Intelligence</div>
+                <div class="text-[9px] font-mono text-emerald-400/80">FICO 800+ Tier</div>
+              </div>
+            </div>
+          </button>
+
+        </div>
+      </div>
+    </div>
+
+
+    <!-- 5. ANALYTICS & ACCOUNT -->
+    <div class="p-2 space-y-0.5">
+      <div class="px-2 pt-1 pb-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">Analytics &amp; Tools</div>
+
+      <button class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl hover:bg-white/[0.05] transition text-left group cursor-pointer">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-[11px]">📊</span>
+          <div class="font-semibold text-slate-200 group-hover:text-white">Equity &amp; Trade History</div>
+        </div>
+        <span class="text-slate-500 text-xs group-hover:translate-x-0.5 transition-transform">›</span>
+      </button>
+
+      <button class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl hover:bg-white/[0.05] transition text-left group cursor-pointer">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center text-[11px]">🧪</span>
+          <div class="font-semibold text-slate-200 group-hover:text-white">AI Quant Lab</div>
+        </div>
+        <span class="text-slate-500 text-xs group-hover:translate-x-0.5 transition-transform">›</span>
+      </button>
+    </div>
+
+    <!-- 6. Sign Out Footer -->
+    <div class="p-2 border-t border-white/[0.06] bg-black/30">
+      <button class="w-full py-1.5 rounded-xl font-bold text-rose-400 hover:bg-rose-500/10 transition text-center cursor-pointer">
+        Sign Out
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    function toggleUniverseDropdown() {
+      const list = document.getElementById('universeDropdownList');
+      const chev = document.getElementById('universeChevron');
+      const isHidden = list.classList.contains('hidden');
+      if (isHidden) {
+        list.classList.remove('hidden');
+        chev.classList.add('rotate-180');
+      } else {
+        list.classList.add('hidden');
+        chev.classList.remove('rotate-180');
+      }
+    }
+
+    function selectUniverse(title, desc, icon) {
+      document.getElementById('currentUnivTitle').innerText = title + ' Universe';
+      document.getElementById('currentUnivDesc').innerText = desc;
+      document.getElementById('currentUnivIcon').innerText = icon;
+      toggleUniverseDropdown();
+    }
+  </script>
+
+</body>
+</html>

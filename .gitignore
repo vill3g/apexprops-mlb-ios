@@ -80,3 +80,7 @@ get_shortcut.py
 get_shortcut.ps1
 out.txt
 
+# Credential backups (audit 2026-12-18): any copy of the Kalshi credentials file
+kalshi_credentials*
+backend/kalshi_credentials*
+*.pem.bak

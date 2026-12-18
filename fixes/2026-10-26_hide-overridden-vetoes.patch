@@ -1,0 +1,93 @@
+diff --git a/backend/btc/auto_executor/executor.py b/backend/btc/auto_executor/executor.py
+index d031ce0..f65ca21 100644
+--- a/backend/btc/auto_executor/executor.py
++++ b/backend/btc/auto_executor/executor.py
+@@ -68,7 +68,7 @@ CONFIG_FILE = os.path.join(DATA_DIR, "trading_config.json")
+ from .risk_manager import RiskManagerMixin
+ from .saas_broadcaster import SaasBroadcasterMixin
+ from .settlement import SettlementMixin
+-from .shared import _history_lock, classify_auto_regime
++from .shared import _history_lock, classify_auto_regime, split_overridden_vetoes
+ from .stop_manager import StopManagerMixin
+ 
+ 
+@@ -1429,6 +1429,7 @@ class AutoExecutor(SaasBroadcasterMixin, RiskManagerMixin, StopManagerMixin, Set
+                             "pnl": 0.0,
+                             "catalysts": [f"100% AI Prediction{' (Force Trade)' if ignore_pass else ' at Start'}: AI model predicted {raw_score:.1f}% {'UP' if direction == 'ABOVE' else 'DOWN'}"] + list(forecast.get("catalysts", [])) if (one_shot_ai or ignore_pass) else forecast.get("catalysts", [])
+                         }
++                        trade_record["catalysts"], trade_record["overridden_vetoes"] = split_overridden_vetoes(trade_record.get("catalysts"))
+         
+                         trades.append(trade_record)
+                         self._save_trades_history(trades)
+diff --git a/backend/btc/auto_executor/saas_broadcaster.py b/backend/btc/auto_executor/saas_broadcaster.py
+index c09cf56..012df9a 100644
+--- a/backend/btc/auto_executor/saas_broadcaster.py
++++ b/backend/btc/auto_executor/saas_broadcaster.py
+@@ -82,6 +82,7 @@ from .shared import (
+     _user_trader_cache,
+     _user_trader_cache_lock,
+     classify_auto_regime,
++    split_overridden_vetoes,
+ )
+ 
+ # ── Per-user signal snapshot (read by the dashboard's AI Intelligence panel) ──────────
+@@ -1855,7 +1856,8 @@ class SaasBroadcasterMixin:
+                             "trading_style": eff_style,
+                             "signal_source": "SONNET_5_5_HEAD_TRADER" if (is_gemini_every_interval or gemini_authoritative) else u_source,
+                             "model_choice": "CLAUDE_SONNET_5_5" if (is_gemini_every_interval or gemini_authoritative) else user.get("model_choice", "RL_DQN"),
+-                            "catalysts": forecast.get("catalysts", []) if forecast else [],
++                            "catalysts": split_overridden_vetoes(forecast.get("catalysts", []) if forecast else [])[0],
++                            "overridden_vetoes": split_overridden_vetoes(forecast.get("catalysts", []) if forecast else [])[1],
+                             "strike": strike,
+                             "target_limit_price": order_limit_price,
+                             "dynamic_contracts": dyn_contracts,
+diff --git a/backend/btc/auto_executor/shared.py b/backend/btc/auto_executor/shared.py
+index e52239b..01a9e72 100644
+--- a/backend/btc/auto_executor/shared.py
++++ b/backend/btc/auto_executor/shared.py
+@@ -225,12 +225,44 @@ def classify_auto_regime(df_ind: Optional[pd.DataFrame], sec_left: Optional[floa
+         }
+     }
+ 
++# ── Veto catalysts on placed trades (audit item #3) ─────────────────────────────────
++# The analyzer adds veto/block catalysts ("ML Veto", "Trend Alignment Block", "Loss Guard
++# Veto", ...). They only stop a trade when the forecast has no direction; once a side is
++# chosen (Gemini head trader, force trade) the trade goes ahead anyway. Showing them on a
++# placed trade made the log look like a blocked trade was taken. On placed trades they are
++# moved out of "catalysts" into "overridden_vetoes" (kept for analysis, not displayed).
++VETO_CATALYST_MARKERS = (
++    "ML Veto",
++    "Trend Alignment Block",
++    "Loss Guard Veto",
++    "PASS (LOSS GUARD)",
++    "Macro Event Risk Gate",
++    "Counter-Strike Block",
++    "Longshot Block",
++    "Chop Corridor Block",
++    "Capital Guard active",
++    "Dead zone filter",
++    "STRIKE PIN",
++    "No technical chart setup fired",
++    "Model edge too weak",
++)
++
++
++def split_overridden_vetoes(catalysts):
++    """Return (catalysts_to_show, overridden_vetoes) for a trade that was actually placed."""
++    kept, vetoes = [], []
++    for c in list(catalysts or []):
++        (vetoes if any(m in str(c) for m in VETO_CATALYST_MARKERS) else kept).append(c)
++    return kept, vetoes
++
++
+ __all__ = [
+     "DATA_DIR", "HISTORY_FILE", "CONFIG_FILE",
+     "_history_lock", "_saas_candle_cache", "_saas_candle_cache_lock", "_SAAS_CANDLE_TTL",
+     "_saas_users_cache", "_saas_users_cache_lock", "_SAAS_USERS_TTL",
+     "_user_trader_cache", "_user_trader_cache_lock",
+     "_user_last_traded_cache", "_user_last_traded_lock",
+-    "classify_auto_regime"
++    "classify_auto_regime",
++    "VETO_CATALYST_MARKERS", "split_overridden_vetoes",
+ ]
+ 

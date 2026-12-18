@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top Nav — 10 Concepts</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#05070c;color:#e5e7eb;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter",Segoe UI,Roboto,sans-serif;padding:18px 12px 60px}
+  h1{font-size:18px;font-weight:900;letter-spacing:-.01em;margin:0 auto 4px;max-width:460px}
+  .sub{font-size:12px;color:#6b7280;max-width:460px;margin:0 auto 18px}
+  .opt{max-width:460px;margin:0 auto 26px}
+  .opt-h{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+  .opt-n{font-size:11px;font-weight:900;color:#22d3ee;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.3);border-radius:999px;padding:2px 8px}
+  .opt-t{font-size:14px;font-weight:800}
+  .opt-d{font-size:11px;color:#6b7280;margin-top:6px;line-height:1.45}
+  /* Stage: fake dashboard content under the nav so glass/blur is visible */
+  .stage{position:relative;height:150px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.06);
+    background:#070a12}
+  .stage .bg{position:absolute;inset:0;padding:74px 12px 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .stage .bg::before{content:'';position:absolute;inset:0;background:
+     radial-gradient(120px 80px at 18% 30%,rgba(34,211,238,.35),transparent 70%),
+     radial-gradient(140px 90px at 80% 20%,rgba(168,85,247,.35),transparent 70%),
+     radial-gradient(160px 80px at 60% 80%,rgba(16,185,129,.25),transparent 70%)}
+  .card{position:relative;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);padding:8px 10px}
+  .card b{display:block;font-size:9px;color:#6b7280;letter-spacing:.12em}
+  .card span{font-size:15px;font-weight:800}
+  .spark{position:absolute;left:0;right:0;top:0;height:70px;opacity:.9}
+  .nav{position:absolute;top:0;left:0;right:0;height:67px;display:flex;align-items:center;justify-content:space-between;z-index:5}
+  .av{width:42px;height:42px;border-radius:12px;overflow:hidden;flex-shrink:0}
+  .av img{width:100%;height:100%;object-fit:cover;display:block}
+  .tn{font-variant-numeric:tabular-nums}
+  .up{color:#34d399}
+  svg{display:block}
+  .row{display:flex;align-items:center}
+  .col{display:flex;flex-direction:column}
+
+  /* ---------- 1. Frosted Glass (current) ---------- */
+  .v1{padding:0 10px;background:linear-gradient(180deg,rgba(24,30,48,.62),rgba(8,11,20,.58));backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.06)}
+  .v1::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(34,211,238,.5) 30%,rgba(168,85,247,.45) 70%,transparent)}
+  .v1 .av{padding:1.5px;background:linear-gradient(135deg,#22d3ee,#a855f7);border-radius:13px}
+  .v1 .av img{border-radius:11.5px}
+  .v1 .chip{margin-left:10px;padding:5px 11px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.075);gap:2px}
+  .v1 .lbl{font-size:8.5px;font-weight:800;letter-spacing:.14em;color:#9ca3af;width:26px;display:inline-block}
+  .v1 .bal{font-size:14px;font-weight:800}.v1 .pnl{font-size:11.5px;font-weight:700}
+  .v1 .pill{height:18px;min-width:62px;border-radius:999px;font-size:8.5px;font-weight:800;letter-spacing:.12em;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#9ca3af}
+  .v1 .pill.m{color:#67e8f9;background:rgba(34,211,238,.12);border-color:rgba(34,211,238,.38)}
+  .v1 .stack{gap:4px;margin-right:6px}
+  .v1 .ib{width:36px;height:36px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;color:#d1d5db;margin-left:6px}
+
+  /* ---------- 2. Floating Island ---------- */
+  .v2wrap{padding:8px 8px 0;background:transparent}
+  .v2{position:relative;height:54px;width:100%;border-radius:20px;padding:0 6px 0 6px;display:flex;align-items:center;justify-content:space-between;
+      background:rgba(14,18,30,.55);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);
+      border:1px solid rgba(255,255,255,.1);box-shadow:0 14px 40px -12px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.1)}
+  .v2 .av{width:40px;height:40px;border-radius:14px}
+  .v2 .bal{font-size:15px;font-weight:800;letter-spacing:-.01em}
+  .v2 .pnl{font-size:11px;font-weight:700}
+  .v2 .meta{margin-left:10px;line-height:1.15}
+  .v2 .seg{display:flex;padding:3px;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.07);margin-right:6px}
+  .v2 .seg span{font-size:8.5px;font-weight:800;letter-spacing:.1em;padding:6px 9px;border-radius:999px;color:#6b7280}
+  .v2 .seg .on{background:rgba(34,211,238,.18);color:#67e8f9;box-shadow:inset 0 0 0 1px rgba(34,211,238,.35)}
+  .v2 .ib{width:38px;height:38px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#e5e7eb;background:rgba(255,255,255,.06)}
+  .v2 .ib+.ib{margin-left:5px}
+
+  /* ---------- 3. Aurora ---------- */
+  .v3{padding:0 10px;overflow:hidden;background:rgba(6,8,16,.55);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-bottom:1px solid rgba(255,255,255,.08)}
+  .v3::before{content:'';position:absolute;inset:-40px -20px;z-index:-1;filter:blur(28px);opacity:.55;
+    background:conic-gradient(from 0deg at 50% 50%,#22d3ee,#a855f7,#ec4899,#10b981,#22d3ee);animation:spin 12s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .v3 .av{border:2px solid rgba(255,255,255,.35);box-shadow:0 0 20px rgba(168,85,247,.6)}
+  .v3 .meta{margin-left:10px}
+  .v3 .bal{font-size:17px;font-weight:900;letter-spacing:-.02em;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+  .v3 .pnl{font-size:11px;font-weight:800;color:#a7f3d0}
+  .v3 .pill{font-size:8.5px;font-weight:900;letter-spacing:.12em;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);color:#fff;margin-right:6px}
+  .v3 .ib{width:36px;height:36px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;color:#fff;margin-left:6px}
+
+  /* ---------- 4. Minimal Mono ---------- */
+  .v4{padding:0 14px;background:#000;border-bottom:1px solid #1a1a1a}
+  .v4 .av{width:34px;height:34px;border-radius:999px;filter:grayscale(.2)}
+  .v4 .meta{margin-left:12px}
+  .v4 .bal{font-size:16px;font-weight:600;letter-spacing:-.02em}
+  .v4 .pnl{font-size:11px;font-weight:500}
+  .v4 .st{font-size:10px;font-weight:600;color:#9ca3af;display:flex;align-items:center;gap:6px;margin-right:14px}
+  .v4 .dot{width:6px;height:6px;border-radius:99px;background:#22d3ee}
+  .v4 .dot.off{background:#3f3f46}
+  .v4 .ib{color:#a1a1aa;margin-left:14px}
+
+  /* ---------- 5. Neon Cyber ---------- */
+  .v5{padding:0 10px;background:linear-gradient(180deg,#02040a,#050a14);border-bottom:1px solid rgba(34,211,238,.5);box-shadow:0 0 24px -4px rgba(34,211,238,.45)}
+  .v5 .av{border-radius:8px;border:1px solid #22d3ee;box-shadow:0 0 12px rgba(34,211,238,.7),inset 0 0 8px rgba(34,211,238,.4)}
+  .v5 .meta{margin-left:10px;font-family:"SF Mono",ui-monospace,Consolas,monospace}
+  .v5 .bal{font-size:15px;font-weight:700;color:#e0faff;text-shadow:0 0 10px rgba(34,211,238,.8)}
+  .v5 .pnl{font-size:11px;color:#39ff9f;text-shadow:0 0 8px rgba(57,255,159,.7)}
+  .v5 .lbl{color:#0e7490;font-size:9px;margin-right:4px}
+  .v5 .pill{font-family:ui-monospace,Consolas,monospace;font-size:9px;font-weight:700;letter-spacing:.12em;height:18px;min-width:62px;display:flex;align-items:center;justify-content:center;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);background:rgba(34,211,238,.15);color:#67e8f9;border-top:1px solid #22d3ee}
+  .v5 .pill.off{background:rgba(255,255,255,.04);color:#475569;border-top-color:#334155}
+  .v5 .stack{gap:4px;margin-right:6px}
+  .v5 .ib{width:34px;height:34px;border:1px solid rgba(34,211,238,.5);border-radius:8px;color:#22d3ee;display:flex;align-items:center;justify-content:center;margin-left:6px;box-shadow:inset 0 0 10px rgba(34,211,238,.2)}
+
+  /* ---------- 6. Terminal Pro ---------- */
+  .v6{padding:0 10px;background:#0b0d10;border-bottom:1px solid #1f2329}
+  .v6 .av{width:36px;height:36px;border-radius:6px}
+  .v6 .blk{padding:0 12px;border-right:1px solid #1f2329;height:34px;display:flex;flex-direction:column;justify-content:center}
+  .v6 .blk:first-of-type{border-left:1px solid #1f2329;margin-left:10px}
+  .v6 .lbl{font-size:8px;font-weight:700;letter-spacing:.16em;color:#f59e0b}
+  .v6 .bal{font-size:15px;font-weight:700;letter-spacing:-.01em}
+  .v6 .pnl{font-size:13px;font-weight:700}
+  .v6 .tag{font-size:9px;font-weight:800;letter-spacing:.1em;padding:3px 6px;border-radius:3px;background:#f59e0b;color:#000;margin-right:4px}
+  .v6 .tag.g{background:#1f2329;color:#9ca3af}
+  .v6 .ib{width:32px;height:32px;border-radius:6px;background:#15181d;border:1px solid #262a31;display:flex;align-items:center;justify-content:center;color:#9ca3af;margin-left:5px}
+
+  /* ---------- 7. Liquid Glass (iOS 26) ---------- */
+  .v7{padding:0 10px;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03));backdrop-filter:blur(30px) saturate(200%) brightness(1.1);-webkit-backdrop-filter:blur(30px) saturate(200%) brightness(1.1);
+      border-bottom:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  .v7 .av{border-radius:999px;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 6px 16px rgba(0,0,0,.5)}
+  .v7 .chip{margin-left:10px;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 1px rgba(255,255,255,.35),0 6px 16px -8px rgba(0,0,0,.6);display:flex;align-items:center;gap:10px}
+  .v7 .bal{font-size:15px;font-weight:700}
+  .v7 .pnl{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(52,211,153,.18)}
+  .v7 .grp{display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 1px rgba(255,255,255,.35)}
+  .v7 .grp .t{font-size:8.5px;font-weight:800;letter-spacing:.1em;padding:0 9px;height:30px;display:flex;align-items:center;border-radius:999px;color:#fff;background:rgba(34,211,238,.28)}
+  .v7 .grp .ib{width:30px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#fff}
+
+  /* ---------- 8. Split Cards ---------- */
+  .v8{padding:0 8px;background:linear-gradient(180deg,rgba(5,7,12,.85),rgba(5,7,12,.35) 85%,transparent)}
+  .v8 .cd{height:50px;border-radius:16px;background:rgba(20,26,40,.6);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.08);box-shadow:0 10px 24px -12px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.07);display:flex;align-items:center}
+  .v8 .c1{padding:0 12px 0 4px}.v8 .c1 .av{width:42px;height:42px;border-radius:12px}
+  .v8 .meta{margin-left:9px}
+  .v8 .bal{font-size:14px;font-weight:800}.v8 .pnl{font-size:11px;font-weight:700}
+  .v8 .c2{padding:0 10px;flex-direction:column;justify-content:center;gap:4px;margin-left:auto;margin-right:6px}
+  .v8 .s{font-size:8.5px;font-weight:800;letter-spacing:.12em;display:flex;align-items:center;gap:5px;color:#9ca3af}
+  .v8 .s i{width:6px;height:6px;border-radius:99px;background:#22d3ee;box-shadow:0 0 6px #22d3ee}
+  .v8 .s i.off{background:#4b5563;box-shadow:none}
+  .v8 .c3{padding:0 4px;gap:2px}
+  .v8 .ib{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#d1d5db}
+
+  /* ---------- 9. Gradient Edge ---------- */
+  .v9{padding:0 12px;background:#0a0f1e;border-top:2px solid transparent;border-image:linear-gradient(90deg,#22d3ee,#a855f7,#ec4899) 1;border-bottom:1px solid #141b2e}
+  .v9 .av{border-radius:12px}
+  .v9 .meta{margin-left:11px}
+  .v9 .bal{font-size:18px;font-weight:900;letter-spacing:-.02em;background:linear-gradient(90deg,#fff,#a5f3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .v9 .pnl{font-size:11px;font-weight:700}
+  .v9 .combo{font-size:9px;font-weight:800;letter-spacing:.1em;padding:7px 11px;border-radius:999px;background:linear-gradient(90deg,rgba(34,211,238,.18),rgba(168,85,247,.18));border:1px solid rgba(168,85,247,.35);color:#e9d5ff;margin-right:6px;display:flex;align-items:center;gap:6px}
+  .v9 .combo i{width:1px;height:10px;background:rgba(255,255,255,.25)}
+  .v9 .ib{width:36px;height:36px;border-radius:999px;background:#121a30;display:flex;align-items:center;justify-content:center;color:#c4b5fd;margin-left:6px}
+
+  /* ---------- 10. Status Rail ---------- */
+  .v10{padding:0 10px;background:rgba(9,12,20,.7);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,.06)}
+  .v10 .av{width:40px;height:40px;border-radius:999px;padding:2px;background:conic-gradient(#34d399 0 72%,rgba(255,255,255,.1) 72% 100%)}
+  .v10 .av img{border-radius:999px;border:2px solid #090c14}
+  .v10 .meta{margin-left:10px}
+  .v10 .bal{font-size:15px;font-weight:800}
+  .v10 .pnl{font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:3px}
+  .v10 .rail{display:flex;align-items:center;height:38px;border-radius:13px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);padding:0 4px}
+  .v10 .rail .s{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 9px;height:100%;border-right:1px solid rgba(255,255,255,.08)}
+  .v10 .rail .s b{font-size:7px;letter-spacing:.14em;color:#6b7280;font-weight:800}
+  .v10 .rail .s span{font-size:9.5px;font-weight:800;letter-spacing:.06em}
+  .v10 .rail .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:#d1d5db;border-radius:9px}
+</style>
+</head>
+<body>
+<h1>Top Nav — 10 Concepts</h1>
+<div class="sub">Each preview sits on top of sample dashboard content so you can see the blur/glass. Pick a number and I'll apply it to the dashboard.</div>
+<div id="list"></div>
+
+<script>
+const R='<svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>';
+const G='<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>';
+const AV='<div class="av"><img src="./assets/icon.png" alt=""></div>';
+const BAL='$1,284.52', PNL='+$86.40';
+
+const V=[
+ ['Frosted Glass (current)','Today\'s look: frosted see-through bar, gradient ring around the avatar, BAL/PNL in a glass panel, two stacked status pills.',
+  `<div class="nav v1"><div class="row">${AV}<div class="chip col"><div><span class="lbl">BAL</span><span class="bal tn">${BAL}</span></div><div><span class="lbl">PNL</span><span class="pnl tn up">${PNL}</span></div></div></div>
+   <div class="row"><div class="col stack"><div class="pill m">PAPER</div><div class="pill">AUTO</div></div><div class="ib">${R}</div><div class="ib">${G}</div></div></div>`],
+ ['Floating Island','The bar floats off the screen edges as a rounded capsule with a heavy shadow. PAPER/AUTO become a single segmented switch.',
+  `<div class="nav v2wrap"><div class="v2"><div class="row">${AV}<div class="meta col"><span class="bal tn">${BAL}</span><span class="pnl tn up">${PNL} today</span></div></div>
+   <div class="row"><div class="seg"><span class="on">PAPER</span><span>AUTO</span></div><div class="ib">${R}</div><div class="ib">${G}</div></div></div></div>`],
+ ['Aurora','A slowly rotating color glow behind the frosted glass. Bold, energetic, very "premium app".',
+  `<div class="nav v3"><div class="row">${AV}<div class="meta col"><span class="bal tn">${BAL}</span><span class="pnl tn">${PNL}</span></div></div>
+   <div class="row"><span class="pill">PAPER · AUTO</span><div class="ib">${R}</div><div class="ib">${G}</div></div></div>`],
+ ['Minimal Mono','Pure black and plain text, no boxes. A round avatar and small dots for status. Apple-clean and very quiet.',
+  `<div class="nav v4"><div class="row">${AV}<div class="meta col"><span class="bal tn">${BAL}</span><span class="pnl tn up">${PNL}</span></div></div>
+   <div class="row"><div class="col" style="gap:4px"><span class="st"><i class="dot"></i>Paper</span><span class="st"><i class="dot off"></i>Auto</span></div><span class="ib">${R}</span><span class="ib">${G}</span></div></div>`],
+ ['Neon Cyber','Glowing cyan edges, monospace numbers and angled status tags. Has a trading-terminal-from-the-future feel.',
+  `<div class="nav v5"><div class="row">${AV}<div class="meta col"><span class="bal tn"><span class="lbl">BAL</span>${BAL}</span><span class="pnl tn"><span class="lbl">PNL</span>${PNL}</span></div></div>
+   <div class="row"><div class="col stack"><div class="pill">PAPER</div><div class="pill off">AUTO</div></div><div class="ib">${R}</div><div class="ib">${G}</div></div></div>`],
+ ['Terminal Pro','Bloomberg-style: flat, dense, amber labels, numbers in divided columns. Serious and data-first.',
+  `<div class="nav v6"><div class="row">${AV}<div class="blk"><span class="lbl">BALANCE</span><span class="bal tn">${BAL}</span></div><div class="blk"><span class="lbl">P&amp;L</span><span class="pnl tn up">${PNL}</span></div></div>
+   <div class="row"><span class="tag">PAPER</span><span class="tag g">AUTO</span><div class="ib">${R}</div><div class="ib">${G}</div></div></div>`],
+ ['Liquid Glass (iOS 26)','Bright, very see-through glass with shiny highlights and fully rounded pills. Mode and buttons share one capsule.',
+  `<div class="nav v7"><div class="row">${AV}<div class="chip"><span class="bal tn">${BAL}</span><span class="pnl tn up">${PNL}</span></div></div>
+   <div class="grp"><span class="t">PAPER</span><span class="ib">${R}</span><span class="ib">${G}</span></div></div>`],
+ ['Split Cards','Three separate floating glass cards (profile + balance, status, controls) that fade into the content.',
+  `<div class="nav v8"><div class="cd c1">${AV}<div class="meta col"><span class="bal tn">${BAL}</span><span class="pnl tn up">${PNL}</span></div></div>
+   <div class="cd c2"><span class="s"><i></i>PAPER</span><span class="s"><i class="off"></i>AUTO</span></div><div class="cd c3"><span class="ib">${R}</span><span class="ib">${G}</span></div></div>`],
+ ['Gradient Edge','Solid deep navy with a cyan to purple to pink strip on top. A big gradient balance, and mode + auto merged into one pill.',
+  `<div class="nav v9"><div class="row">${AV}<div class="meta col"><span class="bal tn">${BAL}</span><span class="pnl tn up">${PNL}</span></div></div>
+   <div class="row"><span class="combo">PAPER<i></i>AUTO OFF</span><div class="ib">${R}</div><div class="ib">${G}</div></div></div>`],
+ ['Status Rail','The avatar ring fills to show win rate. Mode, auto and both buttons sit in one tidy rail, like an instrument panel.',
+  `<div class="nav v10"><div class="row">${AV}<div class="meta col"><span class="bal tn">${BAL}</span><span class="pnl tn up">▲ ${PNL}</span></div></div>
+   <div class="rail"><div class="s"><b>MODE</b><span style="color:#67e8f9">PAPER</span></div><div class="s"><b>AUTO</b><span style="color:#6b7280">OFF</span></div><span class="ib">${R}</span><span class="ib">${G}</span></div></div>`],
+];
+
+const bg=`<div class="bg"><svg class="spark" viewBox="0 0 440 70" preserveAspectRatio="none"><polyline fill="none" stroke="#22d3ee" stroke-width="2" points="0,50 30,42 60,48 90,30 120,36 150,20 180,28 210,14 240,22 270,10 300,26 330,18 360,30 390,12 440,20"/><polyline fill="none" stroke="#a855f7" stroke-width="2" opacity=".7" points="0,30 40,38 80,22 120,40 160,26 200,44 240,30 280,46 320,28 360,40 400,24 440,34"/></svg>
+  <div class="card"><b>BTC 15M</b><span>$71,240</span></div><div class="card"><b>WIN RATE</b><span class="up">68%</span></div></div>`;
+
+document.getElementById('list').innerHTML=V.map((v,i)=>`<div class="opt"><div class="opt-h"><span class="opt-n">#${i+1}</span><span class="opt-t">${v[0]}</span></div>
+  <div class="stage">${bg}${v[2]}</div><div class="opt-d">${v[1]}</div></div>`).join('');
+</script>
+</body>
+</html>

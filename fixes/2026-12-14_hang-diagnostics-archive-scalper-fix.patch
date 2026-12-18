@@ -1,0 +1,71 @@
+diff --git a/backend/btc/auto_executor/saas_broadcaster.py b/backend/btc/auto_executor/saas_broadcaster.py
+index 825ea61..9859cfc 100644
+--- a/backend/btc/auto_executor/saas_broadcaster.py
++++ b/backend/btc/auto_executor/saas_broadcaster.py
+@@ -1437,7 +1437,7 @@ class SaasBroadcasterMixin:
+ 
+                 # 3. Route to users in parallel for maximum execution speed and zero slippage
+ 
+-                def _execute_single_user_trade(user, strike=strike):
++                def _execute_single_user_trade(user, strike=strike, _cycle_sec_left=sec_left):
+ 
+                     try:
+ 
+@@ -1485,9 +1485,9 @@ class SaasBroadcasterMixin:
+ 
+                                 # later positions are held to settlement / normal stop-loss & take-profit.
+ 
+-                                if (900 - float(sec_left)) > 240:
++                                if (900 - float(_cycle_sec_left)) > 240:
+ 
+-                                    logger.info(f"[SaaS Scalper] User {user.get('username')} skipped: sec_elapsed={900 - float(sec_left):.0f} > 240s limit")
++                                    logger.info(f"[SaaS Scalper] User {user.get('username')} skipped: sec_elapsed={900 - float(_cycle_sec_left):.0f} > 240s limit")
+ 
+                                     return
+ 
+@@ -1569,7 +1569,7 @@ class SaasBroadcasterMixin:
+ 
+                                 vec = [base_feats[k] for k in keys]
+ 
+-                                vec.extend([pos_type, unrealized_pnl, yes_ask, yes_bid, no_ask, no_bid, float(sec_left)])
++                                vec.extend([pos_type, unrealized_pnl, yes_ask, yes_bid, no_ask, no_bid, float(_cycle_sec_left)])
+ 
+                                 state = np.array(vec, dtype=np.float32)
+ 
+diff --git a/backend/saas_settler.py b/backend/saas_settler.py
+index 40687f2..8319345 100644
+--- a/backend/saas_settler.py
++++ b/backend/saas_settler.py
+@@ -2252,7 +2252,7 @@ def archive_old_trades(max_age_days: int = 30) -> None:
+                         logger.warning(f"[Archive] Error loading {archive_path}: {e}")
+                 existing_archive.extend(to_archive)
+ 
+-                from backend.core.atomic_io import atomic_json_write
++                from backend.btc.io_utils import atomic_json_write
+                 atomic_json_write(archive_path, existing_archive, indent=2)
+                 atomic_json_write(hist_path, keep, indent=4)
+ 
+diff --git a/backend/worker.py b/backend/worker.py
+index f056bcf..68a2414 100644
+--- a/backend/worker.py
++++ b/backend/worker.py
+@@ -295,6 +295,19 @@ def run_worker():
+                         logger.critical(
+                             f"[Worker] Crypto cycle hung for {elapsed_f:.1f}s (> 120s limit); exiting process so watchdog respawns a clean worker."
+                         )
++                        # Diagnostics (Dec 14): log exactly where each crypto thread is stuck before exiting,
++                        # so the cause of the hang shows up in the log. Search for "HUNG THREAD".
++                        try:
++                            import sys as _sys
++                            _names = {t.ident: t.name for t in threading.enumerate()}
++                            for _tid, _frame in _sys._current_frames().items():
++                                _tname = _names.get(_tid, str(_tid))
++                                if not str(_tname).startswith("CryptoAssetLoop"):
++                                    continue
++                                _stack = "".join(traceback.format_stack(_frame)[-25:])
++                                logger.critical(f"[Worker] HUNG THREAD {_tname} stack:\n{_stack}")
++                        except Exception as _dump_err:
++                            logger.critical(f"[Worker] Could not dump hung thread stacks: {_dump_err}")
+                         os._exit(1)
+                     if elapsed_f > 30.0 and heartbeat_tick % 15 == 0:
+                         logger.warning(f"[Worker] Crypto cycle still running ({elapsed_f:.1f}s); skipping duplicate submit.")

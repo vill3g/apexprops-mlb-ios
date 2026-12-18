@@ -35,12 +35,9 @@ def _simulate(trades, tp_pct: float, sl_pct: float):
         pnl         : actual realised PnL ($) — used to scale simulated PnL
 
     Logic:
-        For YES trades, a win means exit_price > entry_price.
+        For both YES and NO trades, a win means exit_price > entry_price.
             gain_pct = (exit_price - entry_price) / entry_price * 100
             loss_pct = (entry_price - exit_price) / entry_price * 100
-        For NO  trades, a win means exit_price < entry_price.
-            gain_pct = (entry_price - exit_price) / entry_price * 100
-            loss_pct = (exit_price - entry_price) / entry_price * 100
 
         If gain_pct >= tp_pct  → simulated TP hit  (count as win)
         If loss_pct >= sl_pct  → simulated SL hit  (count as loss)
@@ -62,12 +59,8 @@ def _simulate(trades, tp_pct: float, sl_pct: float):
 
         total += 1
 
-        if side == "YES":
-            gain_pct = (exit_p - entry) / entry * 100.0
-            loss_pct = (entry - exit_p) / entry * 100.0
-        else:
-            gain_pct = (entry - exit_p) / entry * 100.0
-            loss_pct = (exit_p - entry) / entry * 100.0
+        gain_pct = (exit_p - entry) / entry * 100.0
+        loss_pct = (entry - exit_p) / entry * 100.0
 
         if gain_pct >= tp_pct:
             # TP triggered — use actual win magnitude scaled by tp ratio

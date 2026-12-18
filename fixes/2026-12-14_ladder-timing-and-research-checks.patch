@@ -1,0 +1,267 @@
+diff --git a/backend/sports_engine/ladder_executor.py b/backend/sports_engine/ladder_executor.py
+index e978725..0d357df 100644
+--- a/backend/sports_engine/ladder_executor.py
++++ b/backend/sports_engine/ladder_executor.py
+@@ -34,6 +34,105 @@ from backend.database.models import get_all_active_users, get_user_by_id
+ logger = logging.getLogger(__name__)
+ 
+ 
++# ── Step sequencing + research requirements (Dec 14 audit) ─────────────────────────────────
++# A step can only be placed after the previous step has WON, so every leg of step N+1 must start
++# after step N's games are over and Kalshi has settled them. Steps staged on overlapping games
++# could never execute and sat stuck (e.g. Compounder step 2 at 9:00 PM while step 1 ran to ~10:15 PM).
++STEP_SETTLE_BUFFER = timedelta(minutes=30)
++_SPORT_GAME_HOURS = (
++    ("KXNFL", 3.5), ("KXNCAAF", 3.75), ("KXNBA", 2.75), ("KXNCAAMB", 2.5), ("KXNCAAB", 2.5),
++    ("KXNHL", 2.75), ("KXMLB", 3.25), ("KXATP", 3.0), ("KXWTA", 2.5), ("KXUFC", 4.0), ("KXMMA", 4.0),
++)
++_SOCCER_HINTS = ("EPL", "LALIGA", "SERIEA", "BUNDESLIGA", "LIGUE1", "UCL", "UEL", "UECL", "MLS", "LIGAMX",
++                 "EREDIVISIE", "EFL", "SOC", "COPA", "FACUP", "DFB")
++
++
++def _parse_et(val: Any) -> Optional[datetime]:
++    if not val:
++        return None
++    try:
++        dt = datetime.fromisoformat(str(val).replace("Z", "+00:00"))
++        if dt.tzinfo is None:
++            dt = dt.replace(tzinfo=ZoneInfo("America/New_York"))
++        return dt.astimezone(ZoneInfo("America/New_York"))
++    except Exception:
++        return None
++
++
++def _leg_game_hours(lg: Dict[str, Any]) -> float:
++    try:
++        d = float(lg.get("duration_hrs") or 0.0)
++        if 0.5 <= d <= 8.0:
++            return d
++    except (TypeError, ValueError):
++        pass
++    tk = str(lg.get("ticker") or "").upper()
++    for pfx, hrs in _SPORT_GAME_HOURS:
++        if tk.startswith(pfx):
++            return hrs
++    if any(h in tk for h in _SOCCER_HINTS):
++        return 2.25
++    return 3.5
++
++
++def leg_expected_end_et(lg: Dict[str, Any]) -> Optional[datetime]:
++    """Best estimate of when a leg's game is over: stored estimate, else start + typical game length."""
++    for key in ("est_end_dt", "est_end_time"):
++        dt = _parse_et(lg.get(key))
++        if dt:
++            return dt
++    st = _parse_et(lg.get("start_time") or lg.get("start_time_iso") or lg.get("start_dt"))
++    if st:
++        return st + timedelta(hours=_leg_game_hours(lg))
++    return None
++
++
++def step_expected_settle_et(legs: List[Dict[str, Any]]) -> Optional[datetime]:
++    ends = [e for e in (leg_expected_end_et(l) for l in (legs or [])) if e]
++    return (max(ends) + STEP_SETTLE_BUFFER) if ends else None
++
++
++def step_earliest_start_et(legs: List[Dict[str, Any]]) -> Optional[datetime]:
++    starts = [s for s in (_parse_et(l.get("start_time") or l.get("start_time_iso") or l.get("start_dt")) for l in (legs or [])) if s]
++    return min(starts) if starts else None
++
++
++def _is_placeholder_legs(legs: Any) -> bool:
++    if not legs:
++        return True
++    return all(bool(l.get("placeholder")) or str(l.get("ticker") or "").upper().startswith("PLACEHOLDER-") for l in legs)
++
++
++def sequencing_conflict(prev_legs: List[Dict[str, Any]], next_legs: List[Dict[str, Any]]) -> Optional[str]:
++    """Returns a reason string if next_legs start before prev_legs can be settled, else None."""
++    if _is_placeholder_legs(prev_legs) or _is_placeholder_legs(next_legs):
++        return None
++    settle_at = step_expected_settle_et(prev_legs)
++    first_start = step_earliest_start_et(next_legs)
++    if settle_at and first_start and first_start < settle_at:
++        return (f"first game starts {first_start.strftime('%m/%d %I:%M %p')} but the previous step's games "
++                f"are expected to be settled only by {settle_at.strftime('%m/%d %I:%M %p')} ET")
++    return None
++
++
++_RESEARCH_KEYS = ("l10_hit_rate", "historical_hit_rate", "season_hit_rate")
++
++
++def leg_has_research(lg: Dict[str, Any], history_check: Optional[Dict[str, Any]] = None) -> bool:
++    """A leg needs real hit-rate research behind it. Dec 14 audit: legs with no L10/season data won
++    78% of the time while their prices implied 83.5%; every researched bucket beat its price."""
++    for k in _RESEARCH_KEYS:
++        v = lg.get(k)
++        if v is None or v == "":
++            continue
++        try:
++            float(v)
++            return True
++        except (TypeError, ValueError):
++            continue
++    return bool(history_check and history_check.get("verified"))
++
++
+ 
+ 
+ 
+@@ -355,7 +454,8 @@ class LadderExecutor:
+         # HARD PRE-GAME GUARD: Never execute a parlay step if any leg has already started or is live in-play (unless explicitly custom-staged)!
+         now_check = datetime.now(ZoneInfo("America/New_York"))
+         earliest_kick_dt: Optional[datetime] = None
+-        allow_live_custom = all(bool(_l.get("custom_override")) for _l in (legs_to_trade or [])) and bool(legs_to_trade)
++        # Dec 14: hand-picked (custom_override) legs no longer skip the pre-game guard.
++        allow_live_custom = False
+         for _lg in (legs_to_trade or []):
+             _st = _lg.get("start_time") or _lg.get("start_time_iso")
+             if _st:
+@@ -379,7 +479,10 @@ class LadderExecutor:
+         std_legs = int(std_cfg.get("legs_per_step") or 2)
+         r90_cfg = LadderPicker.get_rollover_90_custom_config(user_id=user_id)
+         r90_legs = int(r90_cfg.get("legs_per_step") or 5)
+-        is_custom_trade = bool(legs_to_trade and all(bool(_l.get("custom_override")) for _l in legs_to_trade))
++        # Dec 14 audit: hand-picked legs (custom_override) did worse than auto picks (+2.6 vs +5.2 pts over
++        # price) partly because they skipped the price band, combined-price cap and ESPN history check.
++        # They now go through exactly the same checks as auto-picked legs.
++        is_custom_trade = False
+         min_required_legs = len(legs_to_trade) if is_custom_trade else (r90_legs if ladder_type == "COMPOUNDER_100" else (1 if ladder_type == "SPEEDRUN_3H" else std_legs))
+ 
+         if not legs_to_trade or len(legs_to_trade) < min_required_legs:
+@@ -440,7 +543,7 @@ class LadderExecutor:
+             seen_gk_counts = {}
+             nhl_yes_cnt = 0
+             r90_floor = float(LadderPicker.get_rollover_90_custom_config(user_id=user_id).get("min_leg_floor") or 0.88) if ladder_type == "COMPOUNDER_100" else 0.0
+-            is_custom_trade = any(bool(_lg.get("custom_override")) for _lg in legs_to_trade)
++            is_custom_trade = False  # Dec 14: same audit for hand-picked and auto-picked legs
+             max_legs_per_game = (3 if len(legs_to_trade) >= 9 else 2) if ladder_type == "COMPOUNDER_100" else 1
+             _UEFA_1PICK_MVE = ("KXUCL", "KXUEL", "KXUECL")
+ 
+@@ -580,6 +683,7 @@ class LadderExecutor:
+                         live_comb_prob *= float(_lg.get("price") or 0.90)
+ 
+                 if ladder_type in ("COMPOUNDER_100", "STANDARD") and not is_custom_trade:
++                    _hv = None
+                     try:
+                         from backend.sports_engine.espn_history_verifier import verify_rollover_leg_history
+                         _hv = verify_rollover_leg_history(_lg, ladder_type=ladder_type)
+@@ -587,6 +691,8 @@ class LadderExecutor:
+                             audit_failures.append(f"{_tk}: failed ESPN L10/H2H ({_hv.get('note')})")
+                     except Exception:
+                         pass
++                    if not leg_has_research(_lg, _hv):
++                        audit_failures.append(f"{_tk}: no research data (no L10/season hit rate)")
+             _mconn.close()
+ 
+             if ladder_type == "COMPOUNDER_100" and nhl_yes_cnt > 1:
+@@ -1380,6 +1486,30 @@ class LadderExecutor:
+             return min(dts)
+         return cls._parse_iso_et(step_rec.get("start_time"))
+ 
++    @classmethod
++    def enforce_step_sequencing(cls, challenge_id: str) -> List[int]:
++        """Clears any unplaced step whose games start before the previous step can settle, so it
++        gets re-staged on later games. Returns the step numbers that were cleared."""
++        cleared: List[int] = []
++        try:
++            steps = sorted(LadderManager.get_ladder_steps(challenge_id), key=lambda r: int(r.get("step_number") or 0))
++        except Exception:
++            return cleared
++        prev = None
++        for rec in steps:
++            st_u = str(rec.get("status") or "").upper()
++            if st_u in ("SETTLED_WIN", "SETTLED_LOSS", "CANCELLED"):
++                prev = None  # already resolved: imposes no timing constraint on the next step
++                continue
++            legs = rec.get("legs") or []
++            if (prev is not None and st_u in ("PENDING", "STAGED") and not rec.get("executed_order_id")):
++                why = sequencing_conflict(prev.get("legs") or [], legs)
++                if why and LadderManager.clear_pending_step(challenge_id, int(rec["step_number"]), why):
++                    cleared.append(int(rec["step_number"]))
++                    legs = []
++            prev = rec if not _is_placeholder_legs(legs) else prev
++        return cleared
++
+     @classmethod
+     def ensure_upcoming_steps_populated(
+         cls,
+@@ -1422,6 +1552,11 @@ class LadderExecutor:
+                 for l in legs_arr
+             )
+ 
++        _seq_cleared = cls.enforce_step_sequencing(challenge_id)
++        if _seq_cleared:
++            logger.warning(f"[LadderExecutor] {challenge_id} ({norm_lt}): cleared step(s) {_seq_cleared} that started before the previous step could settle; re-staging.")
++            force = True
++
+         existing_steps = LadderManager.get_ladder_steps(challenge_id)
+         by_num = {int(s["step_number"]): s for s in existing_steps}
+         cur_rec = by_num.get(cur_step)
+@@ -1531,6 +1666,28 @@ class LadderExecutor:
+                                 rm_legs = _pf_std["legs"]
+                         except Exception as _pf_std_err:
+                             logger.debug(f"[LadderExecutor][STANDARD] MVE pre-flight warning: {_pf_std_err}")
++                if norm_lt in ("STANDARD", "COMPOUNDER_100") and not rm_is_ph and rm_legs:
++                    _no_research = []
++                    for _rlg in rm_legs:
++                        if leg_has_research(_rlg):
++                            continue
++                        _hv_r = None
++                        try:
++                            from backend.sports_engine.espn_history_verifier import verify_rollover_leg_history
++                            _hv_r = verify_rollover_leg_history(_rlg, ladder_type=norm_lt)
++                        except Exception:
++                            _hv_r = None
++                        if not leg_has_research(_rlg, _hv_r):
++                            _no_research.append(str(_rlg.get("ticker") or "?"))
++                    if _no_research:
++                        logger.info(f"[LadderExecutor][{norm_lt}] Skipping Step {s_num}: no research data for {', '.join(_no_research)}")
++                        continue
++                if not rm_is_ph and rm_legs and s_num > cur_step:
++                    _prev_rec = by_num.get(s_num - 1)
++                    _why_seq = sequencing_conflict((_prev_rec or {}).get("legs") or [], rm_legs)
++                    if _why_seq:
++                        logger.info(f"[LadderExecutor][{norm_lt}] Skipping Step {s_num}: {_why_seq}")
++                        continue
+                 earliest_dt = cls._earliest_step_start_et({"legs": rm_legs, "start_time": rm_step.get("start_time")})
+                 st_iso = earliest_dt.isoformat() if earliest_dt else rm_step.get("start_time")
+                 LadderManager.save_step(
+@@ -1543,6 +1700,7 @@ class LadderExecutor:
+                     status="PENDING",
+                     start_time=st_iso,
+                 )
++                by_num[s_num] = {**(by_num.get(s_num) or {}), "step_number": s_num, "legs": rm_legs, "status": "PENDING"}
+                 populated.append(s_num)
+ 
+             if upgraded_placeholders:
+diff --git a/backend/sports_engine/ladder_manager.py b/backend/sports_engine/ladder_manager.py
+index 5226ee9..c608131 100644
+--- a/backend/sports_engine/ladder_manager.py
++++ b/backend/sports_engine/ladder_manager.py
+@@ -689,6 +689,24 @@ class LadderManager:
+             "legs": legs,
+         }
+ 
++    @classmethod
++    def clear_pending_step(cls, challenge_id: str, step_number: int, reason: str = "") -> bool:
++        """Empties the legs of a PENDING/STAGED step that was never placed, even if its legs are
++        locked, so the auto-populator re-fills it. Used when a step can never execute (Dec 14 audit:
++        steps were staged on games that start before the previous step can settle)."""
++        step_id = f"{challenge_id}_step_{step_number}"
++        with _get_connection() as conn:
++            cur = conn.execute(
++                "UPDATE sports_ladder_steps SET legs_json = '[]', combined_odds = 0.0, potential_payout = 0.0, start_time = NULL "
++                "WHERE step_id = ? AND status IN ('PENDING', 'STAGED') AND executed_order_id IS NULL",
++                (step_id,),
++            )
++            conn.commit()
++            changed = cur.rowcount > 0
++        if changed:
++            logger.warning(f"[LadderManager] Cleared pending step {step_id} for re-staging: {reason}")
++        return changed
++
+     @classmethod
+     def record_step_execution(
+         cls,

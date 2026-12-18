@@ -5,7 +5,7 @@ from typing import Any, Dict, Optional
 _executors: Dict[str, Any] = {}
 _guest_executors: Dict[str, Any] = {}
 SUPPORTED_ASSETS = {
-    "BTC", "ETH", "GOLD", "NDQ", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "SOL", "DOGE",
+    "BTC", "ETH", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "DOGE",
     "NFL", "MLB", "NBA", "UFC", "NHL", "SOCCER", "SOC", "TENNIS", "TEN", "NPB", "KBO", "NPB_KBO", "NPB/KBO",
     "SPORTS", "SPORT", "ALL"
 }

@@ -1,335 +1,275 @@
 {
- "day": "2026-12-14",
+ "day": "2026-12-17",
  "keys": {
   "d82f5bbc5ab4": {
-   "gemini-3.5-flash-lite": {
-    "used": 36,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-3-flash-preview": {
-    "used": 14,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-flash-lite-latest": {
-    "used": 1,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
    "gemini-3.8-flash": {
     "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
+    "exhausted": false
+   }
+  },
+  "4995c5b50ff9": {
+   "gemini-3.5-flash-lite": {
+    "used": 5,
+    "exhausted": false
    },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
+   "gemini-flash-lite-latest": {
+    "used": 3,
+    "exhausted": false
    },
    "gemini-3.6-flash": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
+    "used": 1,
+    "exhausted": false
    },
    "gemini-3.5-flash": {
     "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-3.1-flash-lite": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   }
-  },
-  "ddd8693764ba": {
-   "gemini-3.5-flash-lite": {
-    "used": 1,
-    "exhausted": false
-   },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-flash-lite-latest": {
-    "used": 1,
-    "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
     "exhausted": false
    }
   },
-  "db9ae428fb76": {
+  "5c3bd532354e": {
    "gemini-3.5-flash-lite": {
-    "used": 1,
-    "exhausted": false
-   },
-   "gemini-3-flash-preview": {
-    "used": 0,
+    "used": 2,
     "exhausted": false
    },
    "gemini-flash-lite-latest": {
-    "used": 1,
+    "used": 3,
     "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": false
-   }
-  },
-  "32f8a0a11227": {
-   "gemini-3.5-flash-lite": {
-    "used": 1,
-    "exhausted": false
-   },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-flash-lite-latest": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": false
-   }
-  },
-  "f9f2abb38f3e": {
-   "gemini-3.5-flash-lite": {
-    "used": 1,
-    "exhausted": false
-   },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-flash-lite-latest": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": false
-   }
-  },
-  "5dab77a30116": {
-   "gemini-3.5-flash-lite": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-flash-lite-latest": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
    },
    "gemini-3.6-flash": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
+    "used": 1,
+    "exhausted": false
    },
    "gemini-3.5-flash": {
     "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
-   },
-   "gemini-3.1-flash-lite": {
-    "used": 0,
-    "exhausted": true,
-    "disabled_reason": "HTTP 401"
+    "exhausted": false
    }
   },
-  "2e34824a5bb4": {
+  "0a60a1bc0df1": {
+   "gemini-3.5-flash-lite": {
+    "used": 2,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 2,
+    "exhausted": false
+   },
+   "gemini-3.6-flash": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-3.5-flash": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "6c61ff7a0a6b": {
+   "gemini-3.5-flash-lite": {
+    "used": 5,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 5,
+    "exhausted": false
+   },
+   "gemini-3.6-flash": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-3.5-flash": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "42dab818e231": {
    "gemini-3.5-flash-lite": {
     "used": 1,
     "exhausted": false
    },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": false
-   },
    "gemini-flash-lite-latest": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
+    "used": 1,
     "exhausted": false
    }
   },
-  "353ed3e27a8e": {
+  "0755b9ff56a5": {
    "gemini-3.5-flash-lite": {
     "used": 1,
     "exhausted": false
    },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": false
-   },
    "gemini-flash-lite-latest": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": false
-   }
-  },
-  "500e67fcc059": {
-   "gemini-3.5-flash-lite": {
     "used": 1,
     "exhausted": false
-   },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-flash-lite-latest": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": false
    }
   },
-  "e72b6db17690": {
-   "gemini-3.5-flash-lite": {
-    "used": 1,
-    "exhausted": false
-   },
-   "gemini-3-flash-preview": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-flash-lite-latest": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-3.8-flash": {
-    "used": 0,
-    "exhausted": false
-   },
-   "gemini-4-hydrogen": {
-    "used": 0,
-    "exhausted": false
-   }
-  },
-  "147f20c58ba1": {
+  "2894ddbb68e6": {
    "gemini-3.5-flash-lite": {
     "used": 0,
     "exhausted": false
    },
-   "gemini-3-flash-preview": {
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "7dcbc86aa8de": {
+   "gemini-3.5-flash-lite": {
     "used": 0,
     "exhausted": false
    },
    "gemini-flash-lite-latest": {
     "used": 0,
     "exhausted": false
-   },
-   "gemini-3.8-flash": {
+   }
+  },
+  "c70b75b43fd7": {
+   "gemini-3.5-flash-lite": {
     "used": 0,
     "exhausted": false
    },
-   "gemini-4-hydrogen": {
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "9a0deb744b2e": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "e0c709b18ff9": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "a2f273faa8f9": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "56077d7eba26": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "3ac49fe714b0": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "f644219b3758": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "5a635a48b25c": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "b73c8cea3cd1": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "deffb6a772ad": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "6df441773fed": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "4f0483a0be1d": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "b71adbb19782": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "4fc4afa89dfb": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
+    "used": 0,
+    "exhausted": false
+   }
+  },
+  "90b41a99c1b6": {
+   "gemini-3.5-flash-lite": {
+    "used": 0,
+    "exhausted": false
+   },
+   "gemini-flash-lite-latest": {
     "used": 0,
     "exhausted": false
    }
   }
  },
- "disabled_keys": {
-  "d82f5bbc5ab4": "HTTP 401",
-  "5dab77a30116": "HTTP 401"
- },
- "premium_intervals": {
-  "BTC|KXBTC15M-26DEC140315-15": 1797235279.7654474,
-  "BTC|KXBTC15M-26DEC140330-30": 1797236179.386862,
-  "BTC|KXBTC15M-26DEC140400-00": 1797237979.2127805,
-  "BTC|KXBTC15M-26DEC140415-15": 1797238881.553672,
-  "BTC|KXBTC15M-26DEC140430-30": 1797239781.1394773,
-  "BTC|KXBTC15M-26DEC140445-45": 1797240679.8928282,
-  "BTC|KXBTC15M-26DEC140515-15": 1797242479.3569007,
-  "BTC|KXBTC15M-26DEC140530-30": 1797243382.10616,
-  "BTC|KXBTC15M-26DEC140545-45": 1797244279.2710283,
-  "BTC|KXBTC15M-26DEC140600-00": 1797245178.6214519,
-  "BTC|KXBTC15M-26DEC140615-15": 1797246082.0721812,
-  "BTC|KXBTC15M-26DEC140630-30": 1797246980.3687105,
-  "BTC|KXBTC15M-26DEC140700-00": 1797248779.6622467,
-  "BTC|KXBTC15M-26DEC140715-15": 1797249680.0936513,
-  "BTC|KXBTC15M-26DEC140730-30": 1797250581.8548288,
-  "BTC|KXBTC15M-26DEC140745-45": 1797251485.2785895,
-  "BTC|KXBTC15M-26DEC140800-00": 1797252379.58503,
-  "BTC|KXBTC15M-26DEC140830-30": 1797254180.0483701,
-  "BTC|KXBTC15M-26DEC140845-45": 1797255079.8093615,
-  "BTC|KXBTC15M-26DEC140930-30": 1797257778.8084874,
-  "BTC|KXBTC15M-26DEC140945-45": 1797258683.2950988,
-  "BTC|KXBTC15M-26DEC141000-00": 1797259578.7500813,
-  "BTC|KXBTC15M-26DEC141030-30": 1797261379.2249298,
-  "BTC|KXBTC15M-26DEC141100-00": 1797263181.8280022,
-  "BTC|KXBTC15M-26DEC141115-15": 1797264078.2746773,
-  "BTC|KXBTC15M-26DEC141130-30": 1797264980.6067035,
-  "BTC|KXBTC15M-26DEC141145-45": 1797265881.5085948,
-  "BTC|KXBTC15M-26DEC141200-00": 1797266780.8310807,
-  "BTC|KXBTC15M-26DEC141215-15": 1797267679.3044317,
-  "BTC|KXBTC15M-26DEC141230-30": 1797268578.5237315,
-  "BTC|KXBTC15M-26DEC141245-45": 1797269481.0189977,
-  "BTC|KXBTC15M-26DEC141300-00": 1797270381.852282,
-  "BTC|KXBTC15M-26DEC141330-30": 1797272178.8700862,
-  "BTC|KXBTC15M-26DEC141400-00": 1797273983.1079154,
-  "BTC|KXBTC15M-26DEC141415-15": 1797274881.444291,
-  "BTC|KXBTC15M-26DEC141430-30": 1797275778.7826414,
-  "BTC|KXBTC15M-26DEC141445-45": 1797276680.0074306,
-  "BTC|KXBTC15M-26DEC141500-00": 1797277578.8672256,
-  "BTC|KXBTC15M-26DEC141515-15": 1797278481.3801713,
-  "BTC|KXBTC15M-26DEC141545-45": 1797280278.563623,
-  "BTC|KXBTC15M-26DEC141600-00": 1797281182.781231,
-  "BTC|KXBTC15M-26DEC141615-15": 1797282081.4308176
- }
+ "disabled_keys": {},
+ "premium_intervals": {}
 }

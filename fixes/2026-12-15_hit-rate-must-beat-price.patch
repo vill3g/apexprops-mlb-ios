@@ -1,0 +1,103 @@
+diff --git a/backend/routes/engine_sports.py b/backend/routes/engine_sports.py
+index ddcf8f1..e93e078 100644
+--- a/backend/routes/engine_sports.py
++++ b/backend/routes/engine_sports.py
+@@ -5782,7 +5782,13 @@ async def api_sports_ladder_swap_leg(
+                 "price": float(new_leg.get("price") or 0.75),
+                 "odds_pct": int(new_leg.get("odds_pct") or round(float(new_leg.get("price") or 0.75) * 100)),
+                 "confidence": float(new_leg.get("confidence") or 75.0),
+-                "historical_hit_rate": float(new_leg.get("historical_hit_rate") or 75.0),
++                # Dec 15: no made-up 75% default; carry the real research fields so the hit-rate checks see them
++                "historical_hit_rate": (float(new_leg["historical_hit_rate"]) if new_leg.get("historical_hit_rate") not in (None, "") else None),
++                "l10_hit_rate": new_leg.get("l10_hit_rate"),
++                "season_hit_rate": new_leg.get("season_hit_rate"),
++                "history_note": new_leg.get("history_note") or new_leg.get("l10_note"),
++                "why": new_leg.get("why"),
++                "est_end_time": new_leg.get("est_end_time") or new_leg.get("est_end_dt"),
+                 "start_time": new_leg.get("start_time") or l.get("start_time"),
+                 "start_time_iso": new_leg.get("start_time") or l.get("start_time_iso"),
+                 "custom_override": True,
+diff --git a/backend/sports_engine/ladder_executor.py b/backend/sports_engine/ladder_executor.py
+index 67949d7..139ff0d 100644
+--- a/backend/sports_engine/ladder_executor.py
++++ b/backend/sports_engine/ladder_executor.py
+@@ -13,7 +13,7 @@ import logging
+ import re
+ import time
+ 
+-from typing import Dict, Any, List, Optional
++from typing import Dict, Any, List, Optional, Tuple
+ 
+ from datetime import datetime, timedelta
+ 
+@@ -122,6 +122,36 @@ def sequencing_conflict(prev_legs: List[Dict[str, Any]], next_legs: List[Dict[st
+ _RESEARCH_KEYS = ("l10_hit_rate", "historical_hit_rate", "season_hit_rate")
+ 
+ 
++def leg_research_rate(lg: Dict[str, Any], history_check: Optional[Dict[str, Any]] = None) -> Optional[float]:
++    """The leg's research hit rate in percent: L10 first, then historical, then season, then a fresh ESPN check."""
++    srcs = [lg.get(k) for k in _RESEARCH_KEYS] + [(history_check or {}).get("l10_hit_rate") if (history_check or {}).get("verified") else None]
++    for v in srcs:
++        if v is None or v == "":
++            continue
++        try:
++            x = float(v)
++        except (TypeError, ValueError):
++            continue
++        return x * 100.0 if 0.0 < x <= 1.0 else x
++    return None
++
++
++def hit_rate_beats_price(lg: Dict[str, Any], price: Optional[float] = None, history_check: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
++    """Dec 15 rule: a leg's research hit rate must be at least its price (a 70% leg can't cost more than 70c)."""
++    rate = leg_research_rate(lg, history_check)
++    try:
++        p = float(price if price is not None else (lg.get("price") or 0.0))
++    except (TypeError, ValueError):
++        p = 0.0
++    if p > 1.0:
++        p = p / 100.0
++    if rate is None or p <= 0.0:
++        return True, ""
++    if rate + 1e-9 < p * 100.0:
++        return False, f"hit rate {rate:.0f}% is below its {p * 100:.0f}c price"
++    return True, ""
++
++
+ def leg_has_research(lg: Dict[str, Any], history_check: Optional[Dict[str, Any]] = None) -> bool:
+     """A leg needs real hit-rate research behind it. Dec 14 audit: legs with no L10/season data won
+     78% of the time while their prices implied 83.5%; every researched bucket beat its price."""
+@@ -642,6 +672,7 @@ class LadderExecutor:
+                             }
+                     except Exception:
+                         _mrow = None
++                _live_ask = None  # Dec 15: reset per leg (used by the hit-rate-vs-price check)
+                 if not _mrow:
+                     audit_failures.append(f"{_tk}: market missing from live Kalshi cache")
+                     live_comb_prob *= float(_lg.get("price") or 0.90)
+@@ -697,6 +728,10 @@ class LadderExecutor:
+                         pass
+                     if not leg_has_research(_lg, _hv):
+                         audit_failures.append(f"{_tk}: no research data (no L10/season hit rate)")
++                    else:
++                        _ok_px, _why_px = hit_rate_beats_price(_lg, _live_ask if (_live_ask is not None and 0.0 < _live_ask < 1.0) else None, _hv)
++                        if not _ok_px:
++                            audit_failures.append(f"{_tk}: {_why_px}")
+             _mconn.close()
+ 
+             if ladder_type == "COMPOUNDER_100" and nhl_yes_cnt > 1:
+@@ -1688,6 +1723,14 @@ class LadderExecutor:
+                     if _no_research:
+                         logger.info(f"[LadderExecutor][{norm_lt}] Skipping Step {s_num}: no research data for {', '.join(_no_research)}")
+                         continue
++                    _below_px = []
++                    for _rlg in rm_legs:
++                        _ok_px, _why_px = hit_rate_beats_price(_rlg)
++                        if not _ok_px:
++                            _below_px.append(f"{_rlg.get('ticker')} ({_why_px})")
++                    if _below_px:
++                        logger.info(f"[LadderExecutor][{norm_lt}] Skipping Step {s_num}: {'; '.join(_below_px)}")
++                        continue
+                 if not rm_is_ph and rm_legs and s_num > cur_step:
+                     _prev_rec = by_num.get(s_num - 1)
+                     _why_seq = sequencing_conflict((_prev_rec or {}).get("legs") or [], rm_legs)

@@ -1,0 +1,868 @@
+diff --git a/backend/btc/analyzer/contract_eval.py b/backend/btc/analyzer/contract_eval.py
+index 48db71a..148bdb9 100644
+--- a/backend/btc/analyzer/contract_eval.py
++++ b/backend/btc/analyzer/contract_eval.py
+@@ -1091,56 +1091,7 @@ def evaluate_next_15m_contract(df_ind: pd.DataFrame, target_price: float = None,
+                 badge = ml_badge
+                 catalysts.append(ml_catalyst)
+ 
+-    # 3. Graduated Quant Lab Alpha Integration (Production Handoff)
+-    # Check if this asset has any strategies that survived walk-forward validation AND live forward incubation
+-    # P0-16: Define delta_target_pts BEFORE Quant Lab snapshot so L1108 never raises UnboundLocalError
+     delta_target_pts = c_close - target
+-    try:
+-        from backend.engine.quant_lab.incubator import get_paper_incubator
+-        _cur_p = 0.50
+-        if kalshi_m:
+-            _raw_yb_d = kalshi_m.get("yes_bid_dollars")
+-            _raw_yb = kalshi_m.get("yes_bid")
+-            if _raw_yb_d is not None and str(_raw_yb_d).strip() != "":
+-                _cur_p = float(_raw_yb_d)
+-            elif _raw_yb is not None:
+-                if isinstance(_raw_yb, int) and not isinstance(_raw_yb, bool):
+-                    _cur_p = round(_raw_yb / 100.0, 4)
+-                else:
+-                    _f_yb = float(_raw_yb)
+-                    _cur_p = round(_f_yb / 100.0, 4) if _f_yb > 1.0 else _f_yb
+-            if not (0.01 <= _cur_p <= 0.99):
+-                _cur_p = 0.50
+-        _ql_snap = {
+-            "raw_features": raw_feat if "raw_feat" in locals() and isinstance(raw_feat, dict) else {},
+-            "indicators": df_ind.iloc[-1].to_dict() if len(df_ind) > 0 else {},
+-            "cur_price": _cur_p,
+-            "yes_bid": _cur_p,
+-            "delta_to_target": delta_target_pts,
+-            "market_regime": locals().get("market_regime", "UNKNOWN")
+-        }
+-        grad_signals = get_paper_incubator().evaluate_graduated_signals(asset, _ql_snap)
+-        if grad_signals:
+-            best_grad = max(grad_signals, key=lambda s: s.get("confidence", 0.0))
+-            g_side = str(best_grad.get("side", "YES")).upper()
+-            g_conf = float(best_grad.get("confidence", 50.0))
+-            g_name = best_grad.get("strategy_name", "Quant Lab Alpha")
+-            g_wr = float(best_grad.get("live_win_rate", 0.60))
+-            catalysts.append(f"🌟 Graduated Quant Lab Model ({g_name}): Live forward-tested {g_wr*100:.0f}% win rate confirms {g_side} ({g_conf:.0f}% edge).")
+-
+-            if pred and ("PASS" not in str(pred)):
+-                # If existing setup aligns with graduated model, amplify conviction!
+-                if (g_side == "YES" and ("YES" in str(pred) or "ABOVE" in str(pred))) or \
+-                   (g_side == "NO" and ("NO" in str(pred) or "BELOW" in str(pred))):
+-                    prob = min(96, prob + 4)
+-            elif (not pred or "PASS" in str(pred)) and g_conf >= 56.0:
+-                # If no chart setup fired, graduated model provides verified statistical alpha
+-                pred = f"BID {g_side} ({'ABOVE' if g_side == 'YES' else 'BELOW'} TARGET)"
+-                prob = min(88, max(52, int(g_conf)))
+-                grade = "GRADE A SETUP (QUANT LAB)"
+-                badge = f"🌟 QUANT LAB ({g_conf:.0f}%)"
+-    except Exception as _ql_err:
+-        logger.debug(f"[Analyzer] Graduated Quant Lab eval exception: {_ql_err}")
+ 
+     # Calculate Target Settlement Zone based on ATR dispersion
+     if "PASS" in str(pred):
+diff --git a/backend/btc/auto_executor/saas_broadcaster.py b/backend/btc/auto_executor/saas_broadcaster.py
+index 9859cfc..a1c4fd1 100644
+--- a/backend/btc/auto_executor/saas_broadcaster.py
++++ b/backend/btc/auto_executor/saas_broadcaster.py
+@@ -442,12 +442,9 @@ def _deduplicate_live_kalshi_keys(users: list) -> list:
+ 
+     return deduped
+ 
+-# S5 & S9: module-level persistent broadcast pool + throttled incubator dispatch
++# S5 & S9: module-level persistent broadcast pool
+ from concurrent.futures import ThreadPoolExecutor as _SaaSThreadPoolExecutor
+ _SAAS_EXEC_POOL = _SaaSThreadPoolExecutor(max_workers=16, thread_name_prefix="SaaSBroadcast")
+-_LAST_INCUBATOR_EVAL_TS: Dict[str, float] = {}
+-_INCUBATOR_EVAL_INTERVAL_SEC = 20.0
+-_INCUBATOR_LOCK = threading.Lock()
+ 
+ def get_user_kalshi_trader(user: dict) -> Optional[Any]:
+ 
+@@ -1357,37 +1354,6 @@ class SaasBroadcasterMixin:
+ 
+                     logger.debug(f"[SignalSnapshot] {_snap_err}")
+ 
+-                # Forward live financial market snapshot into Quant Lab PaperIncubator
+-                # S5 fix: singleton + throttled every 20s per asset off the critical execution path
+-                try:
+-                    _now_inc = time.time()
+-                    _should_inc = False
+-                    with _INCUBATOR_LOCK:
+-                        if (_now_inc - _LAST_INCUBATOR_EVAL_TS.get(self.asset, 0.0)) >= _INCUBATOR_EVAL_INTERVAL_SEC:
+-                            _LAST_INCUBATOR_EVAL_TS[self.asset] = _now_inc
+-                            _should_inc = True
+-                    if _should_inc:
+-                        from backend.engine.quant_lab.incubator import get_paper_incubator
+-                        _first_fc = next((v[1] for v in eval_results.values() if isinstance(v[1], dict)), {})
+-                        _cur_p = (active_m.get("yes_bid") or 50) / 100.0 if (active_m.get("yes_bid") or 0) > 1 else (active_m.get("yes_bid") or 0.50)
+-                        _inc_snap = {
+-                            "ticker": current_interval_id,
+-                            "asset": self.asset.upper(),
+-                            "strike_price": strike,
+-                            "cur_price": _cur_p,
+-                            "yes_bid": _cur_p,
+-                            "yes_ask": (active_m.get("yes_ask") or 50) / 100.0 if (active_m.get("yes_ask") or 0) > 1 else (active_m.get("yes_ask") or 0.50),
+-                            "raw_features": _first_fc.get("raw_features") or {},
+-                            "indicators": df_ind_base.iloc[-1].to_dict() if df_ind_base is not None and not df_ind_base.empty else {},
+-                        }
+-                        def _bg_inc_eval(_a=self.asset, _s=_inc_snap):
+-                            try:
+-                                get_paper_incubator().evaluate_snapshot(_a, _s)
+-                            except Exception as _be:
+-                                logger.debug(f"[PaperIncubator] Async broadcast eval warning: {_be}")
+-                        threading.Thread(target=_bg_inc_eval, daemon=True, name=f"IncubatorEval_{self.asset}").start()
+-                except Exception as _inc_err:
+-                    logger.debug(f"[PaperIncubator] Broadcast eval warning: {_inc_err}")
+ 
+                 # S6: Cycle-scoped cache shared across all users in this broadcast pass
+                 _cycle_shared_cache: Dict[str, Any] = {}
+diff --git a/backend/main.py b/backend/main.py
+index 064bff1..9c65123 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -173,7 +173,6 @@ async def lifespan(app: FastAPI):
+                     "users.db",
+                     "kalshi_markets_cache.db",
+                     "sports_ladder.db",
+-                    "quant_lab.db",
+                     "sports_data.db",
+                 )
+                 while True:
+diff --git a/backend/saas_settler.py b/backend/saas_settler.py
+index 8319345..137ad6e 100644
+--- a/backend/saas_settler.py
++++ b/backend/saas_settler.py
+@@ -39,50 +39,6 @@ def clear_unresolved_settlement_cache():
+     with _unresolved_tickers_lock:
+         _unresolved_tickers_cache.clear()
+ 
+-_incubator_settle_lock = threading.Lock()
+-_last_incubator_settle_ts = 0.0
+-
+-
+-def reset_incubator_settle_throttle():
+-    """Resets the last incubator settlement timestamp for test isolation."""
+-    global _last_incubator_settle_ts
+-    with _incubator_settle_lock:
+-        _last_incubator_settle_ts = 0.0
+-
+-
+-def _run_incubator_settle():
+-    """Target function for detached daemon thread settling Quant Lab incubator contracts."""
+-    if not _incubator_settle_lock.acquire(blocking=False):
+-        logger.debug("[PaperIncubator] Another incubator settlement pass is already running; skipping.")
+-        return
+-    try:
+-        from backend.engine.quant_lab.incubator import PaperIncubator
+-        PaperIncubator().settle_all_open_contracts()
+-    except Exception as e:
+-        logger.debug(f"[PaperIncubator] Settle all open contracts error: {e}")
+-    finally:
+-        _incubator_settle_lock.release()
+-
+-
+-def settle_incubator_trades_async(interval_sec: float = 60.0) -> bool:
+-    """
+-    Decoupled asynchronous execution of Quant Lab incubator paper trade settlements.
+-    Throttled to run at most once per interval_sec (default 60s) in a detached daemon thread,
+-    so Kalshi API calls or rate limits never block the critical SaaS settlement path.
+-    """
+-    global _last_incubator_settle_ts
+-    now = time.time()
+-    with _incubator_settle_lock:
+-        if (now - _last_incubator_settle_ts) < interval_sec:
+-            return False
+-        _last_incubator_settle_ts = now
+-
+-    threading.Thread(
+-        target=_run_incubator_settle,
+-        daemon=True,
+-        name="IncubatorSettlerThread",
+-    ).start()
+-    return True
+ 
+ def _fresh_quote(ticker, cache):
+     """Fresh executable quote for one market (cached for the rest of this settlement pass).
+@@ -1245,11 +1201,6 @@ def _settle_saas_trades_pass():
+                                 dirty_trade_ids.add(t["id"])
+                             logger.info(f"[SaaSSettler] Settled trade {t.get('id')} for {user.get('username')}: {ticker} {side.upper()} -> {ans.upper()} (Exit: ${exit_price:.2f}, PnL: ${t['pnl']:.2f})")
+ 
+-                            try:
+-                                from backend.engine.quant_lab.incubator import get_paper_incubator
+-                                get_paper_incubator().settle_live_contract(ticker, ans.upper(), exit_price=exit_price)
+-                            except Exception as _inc_settle_err:
+-                                logger.debug(f"[PaperIncubator] Settle hook error for {ticker}: {_inc_settle_err}")
+                         
+                             trade_mode = str(t.get("mode", mode)).upper()
+                             if trade_mode == "PAPER":
+@@ -2158,7 +2109,7 @@ def _settle_saas_trades_pass():
+                 # One user's failure must not stop settlement for everyone else
+                 logger.error(f"[SaaSSettler] Error settling user {user.get('username', user.get('id'))}: {e}", exc_info=True)
+ 
+-        # Quant Lab IncubatorSettlerThread is phased out; do not spawn background settler threads.
++
+     except Exception as e:
+         logger.error(f"[SaaSSettler] Error: {e}")
+ 
+diff --git a/backend/sports_bridge/apex_bridge.py b/backend/sports_bridge/apex_bridge.py
+index b957452..b8f5f34 100644
+--- a/backend/sports_bridge/apex_bridge.py
++++ b/backend/sports_bridge/apex_bridge.py
+@@ -162,7 +162,6 @@ def _fetch_predictions_sync(http_fallback_url: str, http_timeout: float = 6.0, a
+                 with _MEM_LOCK:
+                     _MEM_CACHE[cache_key] = (now, list(picks))
+                 _save_disk_cache(picks)
+-                _record_predictions_async(picks)
+                 return list(picks)
+     except Exception as e:
+         logger.debug(f"[ApexBridge] HTTP fetch to {http_fallback_url} skipped: {e}")
+@@ -190,7 +189,6 @@ def _fetch_predictions_sync(http_fallback_url: str, http_timeout: float = 6.0, a
+                     with _MEM_LOCK:
+                         _MEM_CACHE[cache_key] = (time.time(), list(picks))
+                     _save_disk_cache(picks)
+-                    _record_predictions_async(picks)
+                     return list(picks)
+         except Exception as e:
+             logger.debug(f"[ApexBridge] Direct in-process execution failed: {e}")
+@@ -251,8 +249,6 @@ def get_sports_predictions(force_refresh: bool = False, http_fallback_url: str =
+                     _MEM_CACHE[cache_key] = (now if (now - mtime < _CACHE_TTL) else mtime, list(picks))
+                 if force_refresh or (now - mtime >= _CACHE_TTL):
+                     _trigger_bg_refresh(http_fallback_url)
+-                else:
+-                    _record_predictions_async(picks)
+                 return list(picks)
+         except Exception as e:
+             logger.debug(f"[ApexBridge] Disk cache read exception: {e}")
+@@ -270,36 +266,6 @@ def get_sports_predictions(force_refresh: bool = False, http_fallback_url: str =
+     return []
+ 
+ 
+-def _record_predictions_async(picks: List[Dict[str, Any]]) -> None:
+-    """Asynchronously archives model predictions into quant_lab.db sports_history."""
+-    def _worker():
+-        try:
+-            from backend.engine.quant_lab.history_builder import record_sports_ai_prediction
+-            for p in picks:
+-                meta = p.get("metadata") or {}
+-                ticker = meta.get("kalshi_ticker") or meta.get("ticker") or meta.get("game_id")
+-                if not ticker:
+-                    continue
+-                sport = p.get("sport") or meta.get("league") or "SPORTS"
+-                conf = float(p.get("confidence_pct") or meta.get("prob") or 50.0)
+-                edge = float(p.get("edge_pct") or meta.get("edge") or 0.0)
+-                score = float(meta.get("confidence_score") or conf)
+-                sim_score = float(meta.get("sim_score") or meta.get("sim_edge") or 0.0)
+-                name = p.get("predicted_team") or meta.get("name")
+-                record_sports_ai_prediction(
+-                    ticker=str(ticker),
+-                    sport=str(sport),
+-                    ai_win_prob=conf,
+-                    ai_edge=edge,
+-                    confidence_score=score,
+-                    sim_score=sim_score,
+-                    name=str(name) if name else None,
+-                )
+-        except Exception as e:
+-            logger.debug(f"[ApexBridge] Async prediction logging error: {e}")
+-
+-    t = threading.Thread(target=_worker, daemon=True)
+-    t.start()
+ 
+ 
+ # ---------------- Direct In-Process Engine Simulators ----------------
+diff --git a/backend/sports_bridge/executor.py b/backend/sports_bridge/executor.py
+index f74c83c..c94acc1 100644
+--- a/backend/sports_bridge/executor.py
++++ b/backend/sports_bridge/executor.py
+@@ -746,66 +746,6 @@ class SportsBridgeExecutor:
+         all_candidates = filtered_candidates
+         all_candidates.sort(key=_candidate_priority_key)
+         
+-        # Forward live sports candidates into Quant Lab PaperIncubator
+-        try:
+-            from backend.engine.quant_lab.incubator import PaperIncubator
+-            incubator = PaperIncubator()
+-            for cand in all_candidates[:30]:
+-                c_sport = (cand.get("sport") or "SPORTS").upper()
+-                c_norm = _normalize_sport(c_sport)
+-                c_price = float(cand.get("market_ask") or cand.get("price") or 0.50)
+-                ai_p = cand.get("ai_prediction")
+-                if not isinstance(ai_p, dict):
+-                    ai_p = {}
+-                raw_feats = {
+-                    "ai_win_prob": float(cand.get("confidence_pct") or ai_p.get("confidence_pct") or 50.0),
+-                    "ai_edge": float(cand.get("edge_pct") or ai_p.get("edge_pct") or 0.0),
+-                    "confidence_score": float(cand.get("confidence_pct") or ai_p.get("confidence_pct") or 50.0),
+-                    "market_bid": float(cand.get("market_bid") or (c_price - 0.02)),
+-                    "market_ask": c_price,
+-                }
+-                try:
+-                    _bid = raw_feats["market_bid"]
+-                    _mid = round((_bid + c_price) / 2, 4)
+-                    raw_feats["market_mid"] = _mid
+-                    raw_feats["spread"] = round(c_price - _bid, 4)
+-                    raw_feats["price_drift"] = _live_price_drift(cand.get("ticker") or cand.get("event_ticker"), _mid)
+-                except Exception:
+-                    pass
+-                snap = {
+-                    "ticker": cand.get("ticker") or cand.get("event_ticker") or cand.get("kalshi_market_ticker"),
+-                    "cur_price": c_price,
+-                    "raw_features": raw_feats
+-                }
+-                # Check both normalized sport key and global 'SPORTS'
+-                for sp_key in {c_norm, c_sport, "SPORTS"}:
+-                    incubator.evaluate_snapshot(sp_key, snap)
+-        except Exception as inc_err:
+-            logger.debug(f"[SportsBridge] Incubator forward evaluation warning: {inc_err}")
+-
+-        # Persistently log AI model predictions into Quant Lab sports_history
+-        try:
+-            from backend.engine.quant_lab.history_builder import record_sports_ai_prediction
+-            for cand in all_candidates[:50]:
+-                c_tk = cand.get("ticker") or cand.get("event_ticker") or cand.get("kalshi_market_ticker")
+-                if c_tk:
+-                    c_sp = (cand.get("sport") or "SPORTS").upper()
+-                    ai_p = cand.get("ai_prediction")
+-                    if not isinstance(ai_p, dict):
+-                        ai_p = {}
+-                    c_prob = float(cand.get("confidence_pct") or ai_p.get("confidence_pct") or 50.0)
+-                    c_edge = float(cand.get("edge_pct") or ai_p.get("edge_pct") or 0.0)
+-                    c_nm = cand.get("predicted_team") or cand.get("name")
+-                    record_sports_ai_prediction(
+-                        ticker=str(c_tk),
+-                        sport=str(c_sp),
+-                        ai_win_prob=c_prob,
+-                        ai_edge=c_edge,
+-                        confidence_score=c_prob,
+-                        name=str(c_nm) if c_nm else None,
+-                    )
+-        except Exception as _re_err:
+-            logger.debug(f"[SportsBridge] Failed to record candidate predictions to quant lab: {_re_err}")
+ 
+         # Legacy sports straight-bet auto-trading is disabled in production by default.
+         # All sports trade executions are routed through the Parlay Ladder tab (LadderExecutor)
+diff --git a/backend/worker.py b/backend/worker.py
+index 68a2414..b473c42 100644
+--- a/backend/worker.py
++++ b/backend/worker.py
+@@ -144,14 +144,6 @@ def run_worker():
+ 
+     threading.Thread(target=_fast_exit_loop, daemon=True, name="FastExitWatcher").start()
+ 
+-    # Quant Lab scheduler disabled per user request to free CPU.
+-    if False:
+-        try:
+-            from backend.engine.quant_lab.scheduler import start_quant_lab_scheduler
+-            start_quant_lab_scheduler()
+-        except Exception as e:
+-            logger.warning(f"[Worker] Quant Lab scheduler failed to start: {e}")
+-
+     # Sports Universe: Dedicated background execution thread so heavy network requests
+     # across sports series never block or delay the 15-minute Financial candle loop.
+     def _sports_cycle_loop():
+diff --git a/static/saas_dashboard.html b/static/saas_dashboard.html
+index 552493d..42c82d9 100644
+--- a/static/saas_dashboard.html
++++ b/static/saas_dashboard.html
+@@ -941,7 +941,7 @@
+       html.universe-sports #market-universe-anchor {
+         display: none !important;
+       }
+-      /* Phase out Stocks (Investments), Credit, and Quant Lab from Shadow AI UI */
++      /* Phase out Stocks (Investments) and Credit from Shadow AI UI */
+       #univ-card-investments,
+       #univ-card-credit,
+       [id="univ-card-investments"],
+@@ -949,9 +949,7 @@
+       #nav-investments-pnl-wrap,
+       #nav-investments-div-wrap,
+       #nav-investments-stats-wrap,
+-      #nav-credit-scores-wrap,
+-      #quant-lab-modal,
+-      button[onclick*="openQuantLabModal"] {
++      #nav-credit-scores-wrap {
+         display: none !important;
+       }
+       /* Modernized Compact Glassmorphism Theme + Guaranteed Scrolling for Equity & Leaderboard Modals */
+@@ -1183,29 +1181,6 @@ function closeProfileDropdown() {
+         window._profileDdCloseTimer = null;
+     }, 220);
+ }
+-window.openQuantLabModal = function(e) {
+-    if (e && e.stopPropagation) e.stopPropagation();
+-    document.getElementById('profileDropdown')?.classList.add('hidden');
+-    if (typeof window.closeUniverseDropdown === 'function') { window.closeUniverseDropdown(); }
+-    const modal = document.getElementById('quant-lab-modal');
+-    if (modal) {
+-        modal.classList.remove('hidden');
+-        modal.style.display = 'flex';
+-    }
+-    document.body.style.overflow = 'hidden';
+-    if (typeof fetchQuantLabData === 'function') {
+-        fetchQuantLabData();
+-    }
+-};
+-window.closeQuantLabModal = function(e) {
+-    if (e && e.stopPropagation) e.stopPropagation();
+-    const modal = document.getElementById('quant-lab-modal');
+-    if (modal) {
+-        modal.classList.add('hidden');
+-        modal.style.display = 'none';
+-    }
+-    document.body.style.overflow = 'auto';
+-};
+ function openSettings(universe) {
+     const targetUniv = (universe || window.currentUniverse || (window.lastDashboardStats && window.lastDashboardStats.trading_universe) || 'CRYPTO').toUpperCase();
+     const isInvestments = (targetUniv === 'INVESTMENTS');
+@@ -2678,15 +2653,6 @@ document.addEventListener('DOMContentLoaded', () => {
+     <div class="p-2.5 bg-black/20 select-none space-y-1">
+         <div class="text-[8.5px] font-mono font-bold uppercase tracking-wider text-gray-400 mb-1 px-1">Analytics & Tools</div>
+         
+-        <button onclick="event.stopPropagation(); openQuantLabModal(event);" class="w-full py-1.5 px-2.5 rounded-xl bg-white/[0.02] hover:bg-purple-950/40 border border-white/5 hover:border-purple-500/40 text-gray-300 hover:text-purple-300 transition-all flex items-center justify-between group active:scale-[0.98] cursor-pointer">
+-            <div class="flex items-center gap-2.5 min-w-0">
+-                <span class="w-5 h-5 rounded-md bg-purple-500/15 border border-purple-500/30 text-purple-300 flex items-center justify-center text-[10px] shrink-0 group-hover:scale-105 transition-transform">✦</span>
+-                <div class="text-left min-w-0">
+-                    <div class="text-[10.5px] font-bold text-white group-hover:text-purple-200 truncate">AI Quant Lab & Graveyard</div>
+-                </div>
+-            </div>
+-            <svg class="w-3 h-3 text-gray-400 group-hover:text-purple-300 group-hover:translate-x-0.5 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+-        </button>
+ 
+         <button onclick="openEquityModal()" class="w-full py-1.5 px-2.5 rounded-xl bg-white/[0.02] hover:bg-emerald-950/40 border border-white/5 hover:border-emerald-500/40 text-gray-300 hover:text-emerald-300 transition-all flex items-center justify-between group active:scale-[0.98] cursor-pointer">
+             <div class="flex items-center gap-2.5 min-w-0">
+@@ -17335,337 +17301,6 @@ function renderChartIntervalLines() {
+             document.getElementById('equityModal')?.classList.add('hidden');
+             document.body.style.overflow = 'auto';
+         };
+-        // -- Quant Lab & Strategy Graveyard Engine Script --
+-        window.currentQuantLabTab = 'graveyard';
+-        window.openQuantLabModal = function(e) {
+-            if (e && e.stopPropagation) e.stopPropagation();
+-            document.getElementById('profileDropdown')?.classList.add('hidden');
+-            if (typeof window.closeUniverseDropdown === 'function') { window.closeUniverseDropdown(); }
+-            const modal = document.getElementById('quant-lab-modal');
+-            if (modal) {
+-                modal.classList.remove('hidden');
+-                modal.style.display = 'flex';
+-            }
+-            document.body.style.overflow = 'hidden';
+-            window.fetchQuantLabData();
+-        };
+-        window.closeQuantLabModal = function(e) {
+-            if (e && e.stopPropagation) e.stopPropagation();
+-            const modal = document.getElementById('quant-lab-modal');
+-            if (modal) {
+-                modal.classList.add('hidden');
+-                modal.style.display = 'none';
+-            }
+-            document.body.style.overflow = 'auto';
+-        };
+-        window.switchQuantLabTab = function(tab) {
+-            window.currentQuantLabTab = tab;
+-            ['graveyard', 'incubator', 'registry'].forEach(t => {
+-                const btn = document.getElementById(`tab-btn-ql-${t}`);
+-                const panel = document.getElementById(`ql-panel-${t}`);
+-                if (t === tab) {
+-                    btn?.classList.add('border-purple-500', 'text-purple-300');
+-                    btn?.classList.remove('border-transparent', 'text-gray-400');
+-                    panel?.classList.remove('hidden');
+-                } else {
+-                    btn?.classList.remove('border-purple-500', 'text-purple-300');
+-                    btn?.classList.add('border-transparent', 'text-gray-400');
+-                    panel?.classList.add('hidden');
+-                }
+-            });
+-        };
+-        window.fetchQuantLabData = async function() {
+-            try {
+-                const res = await fetch((window.API_BASE_URL || '') + '/api/quant-lab/overview');
+-                if (!res.ok) throw new Error("Could not load Quant Lab data");
+-                const data = await res.json();
+-                const failEl = document.getElementById('ql-failures-count');
+-                if (failEl) failEl.innerText = data.stats?.total_failures || 0;
+-                const incEl = document.getElementById('ql-incubating-count');
+-                if (incEl) incEl.innerText = data.incubating_count || 0;
+-                const gradEl = document.getElementById('ql-graduated-count');
+-                if (gradEl) gradEl.innerText = data.graduated_count || 0;
+-                window.renderQuantLabGraveyard(data.recent_graveyard || []);
+-                window.renderQuantLabIncubator(data.incubating || []);
+-                window.renderQuantLabRegistry(data.recent_strategies || []);
+-            } catch (e) {
+-                console.error("[QuantLab] Error fetching data:", e);
+-            }
+-        };
+-        window.renderQuantLabGraveyard = function(entries) {
+-            const container = document.getElementById('ql-graveyard-list');
+-            if (!container) return;
+-            if (!entries || entries.length === 0) {
+-                container.innerHTML = '<div class="text-center py-8 text-xs text-gray-500 font-mono">Strategy Graveyard is clean. No failures logged yet.</div>';
+-                return;
+-            }
+-            container.innerHTML = entries.map(e => `
+-
+-                <div class="bg-[#121829] border border-rose-500/20 rounded-xl p-3.5 space-y-2 hover:border-rose-500/40 transition-all">
+-
+-                    <div class="flex items-center justify-between">
+-
+-                        <div class="flex items-center gap-2">
+-
+-                            <span class="text-xs font-black text-white">${e.name || 'Unnamed Strategy'}</span>
+-
+-                            <span class="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-400 border border-rose-500/30">
+-
+-                                ${e.failure_stage || 'FAILED'}
+-
+-                            </span>
+-
+-                            <span class="px-1.5 py-0.5 rounded text-[8px] font-mono text-gray-400 bg-white/5">
+-
+-                                ${e.asset || 'BTC'} ${e.target_interval || '15m'}
+-
+-                            </span>
+-
+-                        </div>
+-
+-                        <span class="text-[9px] font-mono text-gray-500">${e.created_at || ''}</span>
+-
+-                    </div>
+-
+-                    <div class="text-[11px] text-gray-300">
+-
+-                        <span class="text-gray-500 font-bold uppercase text-[9px] tracking-wider block mb-0.5">Post-Mortem Breakdown:</span>
+-
+-                        ${e.post_mortem_summary || 'No breakdown recorded'}
+-
+-                    </div>
+-
+-                    <div class="bg-black/40 border border-white/5 rounded-lg p-2.5 text-[11px] text-amber-300/90 font-mono">
+-
+-                        <span class="text-amber-500 font-bold uppercase text-[9px] tracking-wider block mb-0.5">• Synthesized Defensive Rule (AI Never Repeats):</span>
+-
+-                        ${e.negative_rule || 'No negative rule'}
+-
+-                    </div>
+-
+-                </div>
+-
+-            `).join('');
+-        };
+-        window.renderQuantLabIncubator = function(strategies) {
+-            const container = document.getElementById('ql-incubator-list');
+-            if (!container) return;
+-            if (!strategies || strategies.length === 0) {
+-                container.innerHTML = '<div class="text-center py-8 text-xs text-gray-500 font-mono">No strategies currently in forward incubation. Run a research cycle to discover and incubate new alphas.</div>';
+-                return;
+-            }
+-            container.innerHTML = strategies.map(s => {
+-                const tradesList = Array.isArray(s.trades) ? s.trades : [];
+-                const tradesRows = tradesList.length > 0 ? tradesList.map(t => {
+-                    const isWin = t.pnl > 0;
+-                    const pnlColor = isWin ? 'text-emerald-400' : (t.pnl < 0 ? 'text-rose-400' : 'text-gray-400');
+-                    const pnlStr = t.status === 'SETTLED' ? ((t.pnl >= 0 ? '+$' : '-$') + Math.abs(t.pnl).toFixed(2)) : 'OPEN';
+-                    return `
+-
+-                        <div class="flex items-center justify-between py-1.5 px-2 bg-black/40 rounded border border-white/5 font-mono text-[10px]">
+-
+-                            <div class="flex items-center gap-1.5 truncate min-w-0">
+-
+-                                <span class="px-1 py-0.5 rounded text-[8px] font-black ${t.side === 'YES' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${t.side}</span>
+-
+-                                <span class="text-gray-300 truncate font-semibold">${t.ticker}</span>
+-
+-                                <span class="text-gray-500">@ $${parseFloat(t.entry_price).toFixed(2)}</span>
+-
+-                            </div>
+-
+-                            <div class="flex items-center gap-2 shrink-0 ml-2">
+-
+-                                <span class="text-[9px] text-gray-500 hidden sm:inline">${t.created_at ? t.created_at.split(' ').slice(1, 3).join(' ') : ''}</span>
+-
+-                                <span class="font-bold tabular-nums ${pnlColor}">${pnlStr}</span>
+-
+-                            </div>
+-
+-                        </div>
+-
+-                    `;
+-                }).join('') : '<div class="text-[10px] text-gray-500 font-mono py-1 text-center">No trades recorded yet. Waiting for market setup.</div>';
+-                return `
+-
+-                <div class="bg-[#121829] border border-amber-500/20 rounded-xl p-3.5 space-y-2.5 hover:border-amber-500/40 transition-all">
+-
+-                    <div class="flex items-center justify-between">
+-
+-                        <div class="flex items-center gap-2">
+-
+-                            <span class="text-xs font-black text-white">${s.name}</span>
+-
+-                            <span class="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/30">
+-
+-                                FORWARD INCUBATING
+-
+-                            </span>
+-
+-                            <span class="px-1.5 py-0.5 rounded text-[8px] font-mono text-gray-400 bg-white/5">
+-
+-                                ${s.asset}
+-
+-                            </span>
+-
+-                        </div>
+-
+-                        <button onclick="promoteQuantLabStrategy('${s.strategy_id}')" class="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 rounded text-[9px] font-bold uppercase tracking-wider border border-emerald-500/40 transition-all cursor-pointer">
+-
+-                            Promote to Live
+-
+-                        </button>
+-
+-                    </div>
+-
+-                    <div class="grid grid-cols-4 gap-2 text-center bg-black/30 rounded-lg p-2 border border-white/5">
+-
+-                        <div>
+-
+-                            <span class="text-[8px] font-bold text-gray-500 uppercase tracking-wider block">Trades</span>
+-
+-                            <span class="text-xs font-black text-white tabular-nums">${s.trades_count || 0}</span>
+-
+-                        </div>
+-
+-                        <div>
+-
+-                            <span class="text-[8px] font-bold text-gray-500 uppercase tracking-wider block">Win Rate</span>
+-
+-                            <span class="text-xs font-black text-emerald-400 tabular-nums">${s.trades_count > 0 ? ((s.wins_count / s.trades_count) * 100).toFixed(1) + '%' : '--%'}</span>
+-
+-                        </div>
+-
+-                        <div>
+-
+-                            <span class="text-[8px] font-bold text-gray-500 uppercase tracking-wider block">Forward PnL</span>
+-
+-                            <span class="text-xs font-black ${s.total_pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'} tabular-nums">${(s.total_pnl >= 0 ? '+$' : '-$') + Math.abs(s.total_pnl || 0).toFixed(2)}</span>
+-
+-                        </div>
+-
+-                        <div>
+-
+-                            <span class="text-[8px] font-bold text-gray-500 uppercase tracking-wider block">Max DD</span>
+-
+-                            <span class="text-xs font-black text-amber-400 tabular-nums">${((s.max_drawdown || 0) * 100).toFixed(1)}%</span>
+-
+-                        </div>
+-
+-                    </div>
+-
+-                    <!-- Expandable Forward Execution Log -->
+-
+-                    <details class="group bg-black/20 rounded-lg border border-white/5 overflow-hidden">
+-
+-                        <summary class="flex items-center justify-between px-3 py-2 text-[10px] font-mono text-gray-400 cursor-pointer hover:text-white select-none transition-colors">
+-
+-                            <span class="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400/90">
+-
+-                                <span>⚡</span> Forward Paper Trades (${tradesList.length})
+-
+-                            </span>
+-
+-                            <span class="text-[9px] text-gray-500 group-open:rotate-180 transition-transform">▼</span>
+-
+-                        </summary>
+-
+-                        <div class="p-2 space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar border-t border-white/5">
+-
+-                            ${tradesRows}
+-
+-                        </div>
+-
+-                    </details>
+-
+-                </div>
+-
+-                `;
+-            }).join('');
+-        };
+-        window.renderQuantLabRegistry = function(strategies) {
+-            const container = document.getElementById('ql-registry-list');
+-            if (!container) return;
+-            if (!strategies || strategies.length === 0) {
+-                container.innerHTML = '<div class="text-center py-8 text-xs text-gray-500 font-mono">No strategies registered yet.</div>';
+-                return;
+-            }
+-            container.innerHTML = strategies.map(s => `
+-
+-                <div class="bg-[#121829] border border-white/10 rounded-xl p-3.5 space-y-2">
+-
+-                    <div class="flex items-center justify-between">
+-
+-                        <div class="flex items-center gap-2">
+-
+-                            <span class="text-xs font-black text-white">${s.name}</span>
+-
+-                            <span class="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-white/10 text-gray-300">
+-
+-                                ${s.status}
+-
+-                            </span>
+-
+-                            <span class="text-[9px] font-mono text-gray-500">${s.asset}</span>
+-
+-                        </div>
+-
+-                        <span class="text-[9px] font-mono text-gray-500">${s.created_at || ''}</span>
+-
+-                    </div>
+-
+-                    <p class="text-[11px] text-gray-300 italic">"${s.hypothesis}"</p>
+-
+-                    <div class="bg-black/50 border border-white/5 rounded-lg p-2.5 overflow-x-auto">
+-
+-                        <pre class="text-[10px] text-purple-300 font-mono leading-relaxed">${s.code ? s.code.replace(/</g, '&lt;').replace(/>/g, '&gt;') : 'No code'}</pre>
+-
+-                    </div>
+-
+-                </div>
+-
+-            `).join('');
+-        };
+-        window.runQuantLabCycle = async function() {
+-            const btn = document.getElementById('btn-run-quant-cycle');
+-            const spinner = document.getElementById('ql-cycle-spinner');
+-            if (btn) btn.disabled = true;
+-            if (spinner) spinner.classList.remove('hidden');
+-            try {
+-                const res = await fetch((window.API_BASE_URL || '') + '/api/quant-lab/cycle/run', {
+-                    method: 'POST',
+-                    headers: { 'Content-Type': 'application/json' },
+-                    body: JSON.stringify({ asset: 'BTC', target_interval: '15m' })
+-                });
+-                const data = await res.json();
+-                if (data.success && data.report) {
+-                    const r = data.report;
+-                    alert(`Research Cycle Complete!\nStrategy: ${r.name}\nOutcome: ${r.result}\n${r.validation?.passed ? 'Passed backtests and placed into Paper Incubation!' : 'Failed backtest hurdles and committed to Strategy Graveyard.'}`);
+-                }
+-                await window.fetchQuantLabData();
+-            } catch (e) {
+-                console.error("[QuantLab] Cycle execution error:", e);
+-                alert("Error executing research cycle: " + e.message);
+-            } finally {
+-                if (btn) btn.disabled = false;
+-                if (spinner) spinner.classList.add('hidden');
+-            }
+-        };
+-        window.promoteQuantLabStrategy = async function(strategyId) {
+-            if (!confirm("Promote this strategy to active production trading?")) return;
+-            try {
+-                const res = await fetch((window.API_BASE_URL || '') + `/api/quant-lab/strategy/${strategyId}/promote`, {
+-                    method: 'POST'
+-                });
+-                const data = await res.json();
+-                if (data.success) {
+-                    alert(data.message || "Strategy promoted!");
+-                    window.fetchQuantLabData();
+-                }
+-            } catch (e) {
+-                alert("Error promoting strategy: " + e.message);
+-            }
+-        };
+         window.switchEquityChart = function(filter) {
+             activeEquityFilter = filter;
+             ['all', 'crypto', 'sports'].forEach(k => {
+@@ -18348,98 +17983,6 @@ function renderChartIntervalLines() {
+         </div>
+     </div>
+ </div>
+-<!-- Quant Lab & Strategy Graveyard Modal -->
+-<div id="quant-lab-modal" class="fixed inset-0 z-[1000] hidden flex flex-col bg-[#0a0e17]">
+-    <!-- Top Modal Header Bar -->
+-    <div class="shrink-0 z-10 bg-black/90 backdrop-blur-md border-b border-kalshi-border px-3 sm:px-4 py-2.5 sm:py-3 flex justify-between items-center gap-2" style="padding-top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));">
+-        <div class="flex items-center gap-2 min-w-0 flex-1">
+-            <span class="text-base sm:text-lg shrink-0">✦</span>
+-            <div class="flex flex-col min-w-0 flex-1">
+-                <div class="flex items-center gap-1.5 flex-wrap">
+-                    <h2 class="text-white font-black tracking-wider uppercase text-xs sm:text-sm whitespace-normal leading-tight">AI Quant Lab &amp; Graveyard</h2>
+-                    <span class="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase bg-purple-500/20 text-purple-300 border border-purple-500/40 shrink-0">Auto-Reflexion</span>
+-                </div>
+-                <span class="text-[8px] sm:text-[9px] text-gray-500 font-bold tracking-wider uppercase truncate">Autonomous Multi-Agent Alpha Discovery &amp; Memory</span>
+-            </div>
+-        </div>
+-        <button onclick="closeQuantLabModal()" class="shrink-0 flex items-center gap-1 px-2.5 py-1.5 sm:px-3 bg-gray-800 text-gray-300 rounded-lg hover:bg-gray-700 active:scale-95 transition-all cursor-pointer z-[400]">
+-            <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+-            <span class="text-[11px] sm:text-xs font-bold uppercase tracking-wider">Back</span>
+-        </button>
+-    </div>
+-    <!-- Scrollable Body Content -->
+-    <div class="flex-1 overflow-y-auto p-4 custom-scrollbar max-w-5xl mx-auto w-full space-y-4">
+-        <!-- Metrics & Action Toolbar -->
+-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-stretch">
+-            <div class="bg-[#0c0c10] border border-kalshi-border rounded-xl p-3 text-center shadow-md flex flex-col justify-center">
+-                <span class="text-[8px] font-bold text-gray-500 uppercase tracking-widest block mb-1">Failures Learned</span>
+-                <span id="ql-failures-count" class="text-xl font-black text-rose-400 tabular-nums">0</span>
+-            </div>
+-            <div class="bg-[#0c0c10] border border-kalshi-border rounded-xl p-3 text-center shadow-md flex flex-col justify-center">
+-                <span class="text-[8px] font-bold text-gray-500 uppercase tracking-widest block mb-1">Incubating Alphas</span>
+-                <span id="ql-incubating-count" class="text-xl font-black text-amber-400 tabular-nums">0</span>
+-            </div>
+-            <div class="bg-[#0c0c10] border border-kalshi-border rounded-xl p-3 text-center shadow-md flex flex-col justify-center">
+-                <span class="text-[8px] font-bold text-gray-500 uppercase tracking-widest block mb-1">Graduated Alphas</span>
+-                <span id="ql-graduated-count" class="text-xl font-black text-emerald-400 tabular-nums">0</span>
+-            </div>
+-            <div>
+-                <button id="btn-run-quant-cycle" onclick="runQuantLabCycle()" class="w-full h-full min-h-[58px] py-2 px-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl active:scale-95 transition-all font-black uppercase tracking-wider text-[11px] flex flex-col items-center justify-center gap-1 cursor-pointer shadow-[0_0_20px_rgba(168,85,247,0.35)] border border-purple-400/40">
+-                    <span class="flex items-center gap-1.5">
+-                        <span id="ql-cycle-spinner" class="hidden animate-spin">⏳</span>
+-                        <span>⚡ Run Research Cycle</span>
+-                    </span>
+-                    <span class="text-[8px] opacity-80 font-normal">Discovers &amp; Tests New Alpha</span>
+-                </button>
+-            </div>
+-        </div>
+-        <!-- Tabs Navigation -->
+-        <div class="flex items-center gap-2 border-b border-kalshi-border/40 pb-2 overflow-x-auto hide-scrollbar">
+-            <button onclick="switchQuantLabTab('graveyard')" id="tab-btn-ql-graveyard" class="px-3 py-2 text-xs font-bold uppercase tracking-wider border-b-2 border-purple-500 text-purple-300 transition-all flex items-center gap-1.5 cursor-pointer shrink-0">
+-                <span>✦</span> Strategy Graveyard (Failure Memory)
+-            </button>
+-            <button onclick="switchQuantLabTab('incubator')" id="tab-btn-ql-incubator" class="px-3 py-2 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-gray-400 hover:text-gray-200 transition-all flex items-center gap-1.5 cursor-pointer shrink-0">
+-                <span>✦</span> Paper Incubator (Live Forward Testing)
+-            </button>
+-            <button onclick="switchQuantLabTab('registry')" id="tab-btn-ql-registry" class="px-3 py-2 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-gray-400 hover:text-gray-200 transition-all flex items-center gap-1.5 cursor-pointer shrink-0">
+-                <span>✦</span> Strategy Registry &amp; Code
+-            </button>
+-        </div>
+-        <!-- Panels Container -->
+-        <div>
+-            <!-- Panel 1: Strategy Graveyard -->
+-            <div id="ql-panel-graveyard" class="space-y-3">
+-                <div class="flex items-center justify-between">
+-                    <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Lessons Learned &amp; Negative Constraints</span>
+-                    <span class="text-[10px] text-gray-500 font-mono">AI injects these lessons so it never repeats errors</span>
+-                </div>
+-                <div id="ql-graveyard-list" class="space-y-2.5">
+-                    <div class="text-center py-8 text-xs text-gray-500 font-mono">Loading Strategy Graveyard...</div>
+-                </div>
+-            </div>
+-            <!-- Panel 2: Paper Incubator -->
+-            <div id="ql-panel-incubator" class="hidden space-y-3">
+-                <div class="flex items-center justify-between">
+-                    <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Active Forward-Testing Alphas (Zero Risk)</span>
+-                    <span class="text-[10px] text-gray-500 font-mono">Graduates to Live upon 20+ trades with &ge;60% win rate</span>
+-                </div>
+-                <div id="ql-incubator-list" class="space-y-2.5">
+-                    <div class="text-center py-8 text-xs text-gray-500 font-mono">Loading Incubator...</div>
+-                </div>
+-            </div>
+-            <!-- Panel 3: Strategy Registry -->
+-            <div id="ql-panel-registry" class="hidden space-y-3">
+-                <div class="flex items-center justify-between">
+-                    <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">All Formulated Strategy Models</span>
+-                    <span class="text-[10px] text-gray-500 font-mono">AST-Verified Sandboxed Python Implementations</span>
+-                </div>
+-                <div id="ql-registry-list" class="space-y-2.5">
+-                    <div class="text-center py-8 text-xs text-gray-500 font-mono">Loading Strategy Registry...</div>
+-                </div>
+-            </div>
+-        </div>
+-    </div>
+-</div>
+ <!-- Support Ticket Modal -->
+ <div id="supportModal" class="fixed inset-0 z-[1000] hidden flex flex-col bg-[#0a0e17]">
+     <div class="shrink-0 z-10 bg-black/80 border-b border-kalshi-border px-4 py-3 flex justify-between items-center gap-2" style="padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));">

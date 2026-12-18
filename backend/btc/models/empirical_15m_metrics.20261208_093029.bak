@@ -1,0 +1,65 @@
+{
+  "version": "2.1.0-10feat",
+  "sklearn_version": "1.9.1",
+  "trained_at": "2026-12-02T12:55:30.131867+00:00",
+  "days": 14,
+  "feature_names": [
+    "sec_elapsed",
+    "sec_left",
+    "delta_pct",
+    "abs_delta_pct",
+    "ema9_signed_pct",
+    "vwap_signed_pct",
+    "trend_1m_3m_5m_align",
+    "rvol_20",
+    "p15_breakout",
+    "sigma_cushion"
+  ],
+  "weights": {
+    "hgb": 0.65,
+    "lr": 0.35
+  },
+  "oos_auc": 0.7316,
+  "oos_brier": 0.1687,
+  "oos_logloss": 0.4972,
+  "baseline_v1_auc": 0.7316,
+  "baseline_v1_brier": 0.1687,
+  "candidate_v2_auc": 0.7308,
+  "candidate_v2_brier": 0.1688,
+  "btc_oos_auc": 0.7358,
+  "btc_oos_brier": 0.1706,
+  "btc_m67_v1_auc": 0.6886,
+  "btc_m67_v2_auc": 0.6763,
+  "prime_metrics": {
+    "ALL M06-M07 (All Assets)": {
+      "win_rate_pct": 73.56,
+      "avg_pred_pct": 72.7,
+      "samples": 2016
+    },
+    "BTC M06-M07 All": {
+      "win_rate_pct": 73.07,
+      "avg_pred_pct": 72.74,
+      "samples": 672
+    },
+    "BTC M06-M07 + P_true >= 70%": {
+      "win_rate_pct": 82.87,
+      "avg_pred_pct": 84.16,
+      "samples": 362
+    },
+    "BTC M06-M07 + P_true >= 78%": {
+      "win_rate_pct": 87.12,
+      "avg_pred_pct": 88.05,
+      "samples": 264
+    },
+    "M06-M09 + P_true >= 75%": {
+      "win_rate_pct": 86.61,
+      "avg_pred_pct": 87.76,
+      "samples": 2016
+    },
+    "M06-M09 + Full Conf + |d|>=0.08%": {
+      "win_rate_pct": 84.17,
+      "avg_pred_pct": 84.64,
+      "samples": 1554
+    }
+  }
+}

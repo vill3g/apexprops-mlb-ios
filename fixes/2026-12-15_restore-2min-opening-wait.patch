@@ -1,0 +1,31 @@
+diff --git a/backend/btc/auto_executor/saas_broadcaster.py b/backend/btc/auto_executor/saas_broadcaster.py
+index 16b7cb6..9ec0ac3 100644
+--- a/backend/btc/auto_executor/saas_broadcaster.py
++++ b/backend/btc/auto_executor/saas_broadcaster.py
+@@ -1836,7 +1836,7 @@ class SaasBroadcasterMixin:
+ 
+                                 )
+ 
+-                                if not _nb_bypass("L1834 User  holding for opening confirmation"): return
++                                return  # Dec 15: 2-minute opening wait kept in no-blocks mode
+ 
+                             # Late-Entry Cutoff: Block new entries when seconds_left < 240s (sec_elapsed > 660s) across all modes
+                             if _is_initial_entry and (sec_elapsed > 660 or (900 - sec_elapsed) < 240):
+@@ -2808,7 +2808,7 @@ class SaasBroadcasterMixin:
+ 
+                                 logger.debug(f"[SaaS Broadcast] User {user.get('username')} PREDICTION waiting for 1m 30s open (sec_elapsed={sec_elapsed:.0f}s < 90s)")
+ 
+-                                if not _nb_bypass("L2799 User  PREDICTION waiting for 1m 30s op"): return
++                                return  # Dec 15: 2-minute opening wait kept in no-blocks mode
+ 
+                             if sec_left < 15:
+ 
+@@ -5112,7 +5112,7 @@ class SaasBroadcasterMixin:
+                                     f"[SaaS Multitenant] 🛡️ FINAL M02+ ENTRY GUARD: Blocked {user.get('username')} on {self.asset} {side.upper()} @ ${_fin_ask:.2f} "
+                                     f"({int(sec_elapsed or 0)}s elapsed < 120s; waiting for M02+ candle confirmation)."
+                                 )
+-                                if not _nb_bypass("L5058 FINAL M02+ ENTRY GUARD: Blocked  on"): return
++                                return  # Dec 15: 2-minute opening wait kept in no-blocks mode
+                             _fin_unanimous = is_unanimous
+                             if _fin_unanimous is None and isinstance(forecast, dict):
+                                 _fin_unanimous = forecast.get("is_unanimous")

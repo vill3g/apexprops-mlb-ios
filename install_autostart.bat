@@ -2,7 +2,7 @@
 title Kalshi AI Trader - Start at Login
 cd /d "%~dp0"
 echo Adding "Kalshi AI Trader" to your Windows Startup folder. At every login it runs
-echo start_btc_server.vbs, which starts the watchdog (server + worker + ngrok) with no window.
+echo start_btc_server.vbs, which starts the watchdog (server + worker) with no window.
 echo.
 powershell -NoProfile -Command "$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Kalshi AI Trader.lnk'; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = '%~dp0start_btc_server.vbs'; $s.WorkingDirectory = '%~dp0'; $s.Save(); Write-Host ('Created ' + $lnk)"
 echo.

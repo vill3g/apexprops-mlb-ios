@@ -1,0 +1,65 @@
+--- a/backend/engine/kalshi_market_cache.py
++++ b/backend/engine/kalshi_market_cache.py
+@@ -218,6 +218,9 @@
+                         paused INTEGER DEFAULT 0
+                     )
+                 """)
++                _cols = {r[1] for r in conn.execute("PRAGMA table_info(kalshi_markets)")}
++                if "market_updated_time" not in _cols:
++                    conn.execute("ALTER TABLE kalshi_markets ADD COLUMN market_updated_time TEXT")
+                 conn.execute("CREATE INDEX IF NOT EXISTS idx_mkt_event ON kalshi_markets(event_ticker)")
+                 conn.execute("CREATE INDEX IF NOT EXISTS idx_mkt_series ON kalshi_markets(series_ticker)")
+                 conn.execute("CREATE INDEX IF NOT EXISTS idx_mkt_close ON kalshi_markets(close_time)")
+@@ -284,14 +287,14 @@
+                         ticker, event_ticker, series_ticker, title, yes_sub_title, no_sub_title,
+                         floor_strike, strike_type, custom_strike, status, open_time, close_time,
+                         expected_expiration_time, yes_bid, yes_ask, no_bid, no_ask, last_price,
+-                        volume, volume_24h, open_interest, updated_ts, paused
++                        volume, volume_24h, open_interest, updated_ts, market_updated_time, paused
+                     ) VALUES (
+                         :ticker, :event_ticker, :series_ticker, :title, :yes_sub_title, :no_sub_title,
+                         :floor_strike, :strike_type, :custom_strike, :status, :open_time, :close_time,
+                         :expected_expiration_time, :yes_bid, :yes_ask, :no_bid, :no_ask, :last_price,
+-                        :volume, :volume_24h, :open_interest, :updated_ts, :paused
++                        :volume, :volume_24h, :open_interest, :updated_ts, :market_updated_time, :paused
+                     )
+-                """, filtered_list)
++                """, [dict(m, market_updated_time=m.get("market_updated_time")) for m in filtered_list])
+                 conn.commit()
+             logger.debug(f"[MarketCache] Persisted {len(filtered_list)} markets to SQLite.")
+         except Exception as e:
+@@ -355,16 +358,19 @@
+         else:
+             custom_strike = str(custom_strike_val) if custom_strike_val is not None else None
+ 
++        # updated_ts = when THESE PRICES were received (quote freshness; used to pick the
++        # freshest quote between REST, WebSocket and cache). Kalshi's own "updated_time" is
++        # when the market's settings last changed (often its creation date) and is kept
++        # separately in market_updated_time. Before Dec 14 2026 updated_ts held Kalshi's
++        # updated_time, so fresh REST prices looked days old.
+         now_ts = time.time()
+         updated_ts = now_ts
+-        if m.get("updated_time"):
++        if m.get("ts_ms"):
+             try:
+-                dt = datetime.fromisoformat(m["updated_time"].replace("Z", "+00:00"))
+-                updated_ts = dt.timestamp()
+-            except:
+-                pass
+-        elif m.get("ts_ms"):
+-            updated_ts = float(m["ts_ms"]) / 1000.0
++                updated_ts = float(m["ts_ms"]) / 1000.0
++            except (TypeError, ValueError):
++                updated_ts = now_ts
++        market_updated_time = str(m.get("updated_time") or "") or None
+ 
+         status = str(m.get("status") or "active").lower()
+         result = str(m.get("result") or "").lower().strip()
+@@ -395,6 +401,7 @@
+             "volume_24h": volume_24h,
+             "open_interest": open_interest,
+             "updated_ts": updated_ts,
++            "market_updated_time": market_updated_time,
+             "paused": False
+         }
+ 

@@ -1,0 +1,92 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chart previews</title>
+<style>
+:root{--bg:#070b14;--panel:#0a0e17;--g:#10e0a0;--r:#ff3d6e;--c:#38bdf8;--p:#c084fc;--t:#94a3b8}
+*{box-sizing:border-box}body{margin:0;background:#03060c;color:#e2e8f0;font:13px system-ui,sans-serif;padding:16px}
+h1{font-size:16px;margin:0 0 4px}p.s{color:var(--t);margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:20px}
+.card{background:#05080f;border:1px solid #1e293b;border-radius:16px;padding:12px}
+.card h2{font-size:13px;margin:0 0 2px;color:#fff}.card .d{color:var(--t);font-size:11.5px;margin-bottom:8px;line-height:1.4}
+.ph{width:100%;max-width:390px;margin:auto;background:var(--panel);border-radius:10px;overflow:hidden;border:1px solid #1e293b}
+.hd{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:linear-gradient(#0c1424,#070b14);border-bottom:1px solid rgba(56,189,248,.18);font:700 14px system-ui}
+.chip{font:600 10px monospace;padding:3px 7px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);margin-left:4px}
+.bear{color:var(--r);border-color:rgba(255,61,110,.4);background:rgba(255,61,110,.15)}
+svg{display:block;width:100%}
+.row{display:flex;gap:4px;padding:6px 8px;background:#070b14;font:600 10px monospace;color:var(--t);justify-content:space-between}
+.tf b{padding:2px 6px;border-radius:5px;margin-left:3px}
+.u{background:rgba(16,224,160,.15);color:var(--g)}.dn{background:rgba(255,61,110,.15);color:var(--r)}
+</style></head><body>
+<h1>Advanced chart concepts (phone view)</h1><p class="s">Same fake BTC data in all four. Tell me which pieces you want (mix and match) and I'll build them into the live chart.</p>
+<div class="grid" id="g"></div>
+<script>
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const N=34;let p=44450;const C=[];
+for(let i=0;i<N;i++){const o=p;const c=o+(rnd()-.58)*70;const h=Math.max(o,c)+rnd()*30,l=Math.min(o,c)-rnd()*30;C.push({o,c,h,l,v:rnd()*100+20,d:(c-o)*(rnd()+.3)});p=c}
+const W=390,H=300,PL=0,PR=0;
+function scale(top,h,lo,hi){return v=>top+(hi-v)/(hi-lo)*h}
+function candles(y,x0,x1,sz){const st=(x1-x0)/(N+8);let s='';C.forEach((k,i)=>{const x=x0+i*st+st/2,col=k.c>=k.o?'#10e0a0':'#ff3d6e';s+=`<line x1="${x}" x2="${x}" y1="${y(k.h)}" y2="${y(k.l)}" stroke="${col}" stroke-width="1"/><rect x="${x-st*.32}" y="${y(Math.max(k.o,k.c))}" width="${st*.64}" height="${Math.max(1.5,Math.abs(y(k.o)-y(k.c)))}" fill="${col}" rx="1"/>`});return s}
+const lo=Math.min(...C.map(k=>k.l))-40,hi=Math.max(...C.map(k=>k.h))+60,last=C[N-1].c,strike=44583;
+function ema(n){let e=C[0].c,out=[];const a=2/(n+1);C.forEach(k=>{e=k.c*a+e*(1-a);out.push(e)});return out}
+function line(vals,y,x0,x1,col,w=1.5,dash=''){const st=(x1-x0)/(N+8);return `<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${dash}" points="${vals.map((v,i)=>`${x0+i*st+st/2},${y(v)}`).join(' ')}"/>`}
+function head(){return `<div class="hd"><span>₿ Bitcoin</span><span><span class="chip">E9 $${ema(9)[N-1].toFixed(0)}</span><span class="chip">VW $44,472</span><span class="chip bear">BEARISH ▼</span></span></div>`}
+const cards=[];
+
+// A: pro stack with CVD + RSI panes, bollinger
+(()=>{const y=scale(10,170,lo,hi),x0=0,x1=W;const e=ema(20);const sd=C.map((k,i)=>40+i*.3);
+let s=`<svg viewBox="0 0 ${W} 330">`;
+s+=`<path d="M${[...e.map((v,i)=>`${(i+.5)*(W/(N+8))},${y(v+sd[i]*1.6)}`),...e.map((v,i)=>`${(N-1-i+.5)*(W/(N+8))},${y(e[N-1-i]-sd[N-1-i]*1.6)}`)].join(' L')}Z" fill="rgba(56,189,248,.07)" stroke="rgba(56,189,248,.35)" stroke-width=".8"/>`;
+s+=candles(y,0,W)+line(ema(9),y,0,W,'#c084fc')+line(e,y,0,W,'#38bdf8');
+s+=`<line x1="0" x2="${W}" y1="${y(strike)}" y2="${y(strike)}" stroke="#ff3d6e" stroke-dasharray="4 3"/><text x="4" y="${y(strike)-3}" fill="#ff3d6e" font-size="9" font-family="monospace">STRIKE 44,583</text>`;
+// CVD pane
+s+=`<text x="4" y="198" fill="#94a3b8" font-size="9" font-family="monospace">VOLUME DELTA · buyers vs sellers</text>`;
+const st=W/(N+8);C.forEach((k,i)=>{const h=Math.abs(k.d)*.55;s+=`<rect x="${i*st+st*.18}" y="${k.d>=0?220-h:220}" width="${st*.64}" height="${h}" fill="${k.d>=0?'#10e0a0':'#ff3d6e'}" opacity=".85"/>`});s+=`<line x1="0" x2="${W}" y1="220" y2="220" stroke="#1e293b"/>`;
+// RSI
+s+=`<text x="4" y="256" fill="#94a3b8" font-size="9" font-family="monospace">RSI 14 · 38</text><rect x="0" y="262" width="${W}" height="14" fill="rgba(255,255,255,.03)"/>`;
+let r=50,rv=C.map(k=>(r=Math.max(15,Math.min(85,r+(k.c-k.o)*.35)),r));s+=`<polyline fill="none" stroke="#f59e0b" stroke-width="1.4" points="${rv.map((v,i)=>`${(i+.5)*st},${300-v*.5}`).join(' ')}"/>`;
+s+=`</svg>`;
+cards.push(['A · Pro stack','Bollinger band, strike line, buyer/seller volume-delta bars and RSI under the candles. Shows who is actually pushing price.',head()+s])})();
+
+// B: forecast cone to expiry
+(()=>{const y=scale(10,250,lo-80,hi+40),x0=0,x1=W,st=W/(N+8);
+let s=`<svg viewBox="0 0 ${W} 300">`;
+const sx=(N-1+.5)*st,ex=(N+7.5)*st,yl=y(last);
+s+=`<path d="M${sx},${yl} L${ex},${y(last+170)} L${ex},${y(last-170)}Z" fill="rgba(192,132,252,.12)"/><path d="M${sx},${yl} L${ex},${y(last+80)} L${ex},${y(last-80)}Z" fill="rgba(192,132,252,.2)"/>`;
+s+=`<line x1="${sx}" y1="${yl}" x2="${ex}" y2="${y(last-35)}" stroke="#c084fc" stroke-dasharray="4 3"/>`;
+s+=candles(y,0,W);
+s+=`<rect x="0" y="${y(strike)-1}" width="${W}" height="2" fill="#ff3d6e" opacity=".8"/><text x="${ex-4}" y="${y(strike)-5}" text-anchor="end" fill="#ff3d6e" font-size="9" font-family="monospace">STRIKE</text>`;
+s+=`<rect x="${sx}" y="${y(strike)}" width="${ex-sx}" height="${yl-y(strike)}" fill="rgba(255,61,110,.1)"/>`;
+s+=`<line x1="${ex}" x2="${ex}" y1="0" y2="300" stroke="#38bdf8" stroke-dasharray="3 3"/><text x="${ex-3}" y="12" text-anchor="end" fill="#38bdf8" font-size="9" font-family="monospace">EXPIRY</text>`;
+s+=`<g transform="translate(${W-120},215)"><rect width="112" height="52" rx="8" fill="#0c1424" stroke="#c084fc" stroke-opacity=".5"/><text x="8" y="16" fill="#c084fc" font-size="9" font-family="monospace">PROB. FINISH ABOVE STRIKE</text><text x="8" y="40" fill="#fff" font-size="22" font-weight="800">23%</text></g>`;
+s+=`</svg>`;
+cards.push(['B · Forecast cone + win probability','Cone fans out from the live price to expiry (1σ/2σ), shaded zone shows the gap to strike, and a live probability box.',head()+s])})();
+
+// C: trade markers + zones + volume on the bottom
+(()=>{const y=scale(10,205,lo,hi),st=(W-46)/(N+8);
+let s=`<svg viewBox="0 0 ${W} 300">`;
+s+=`<rect x="0" y="${y(44690)}" width="${W-46}" height="${y(44640)-y(44690)}" fill="rgba(255,61,110,.1)"/><text x="4" y="${y(44690)+10}" fill="#ff3d6e" font-size="8" font-family="monospace" opacity=".8">SUPPLY</text>`;
+s+=`<rect x="0" y="${y(44390)}" width="${W-46}" height="${y(44340)-y(44390)}" fill="rgba(16,224,160,.1)"/><text x="4" y="${y(44390)+10}" fill="#10e0a0" font-size="8" font-family="monospace" opacity=".8">DEMAND</text>`;
+const mk=(i,pr,up,t)=>{const x=(i+.5)*st,yy=y(pr);return `<g><path d="M${x},${yy+(up?2:-2)} l-5,${up?9:-9} h10z" fill="${up?'#10e0a0':'#ff3d6e'}"/><text x="${x}" y="${yy+(up?22:-14)}" text-anchor="middle" fill="${up?'#10e0a0':'#ff3d6e'}" font-size="8" font-family="monospace">${t}</text></g>`};
+s+=C.map((k,i)=>{const x=(i+.5)*st,col=k.c>=k.o?'#10e0a0':'#ff3d6e';return `<line x1="${x}" x2="${x}" y1="${y(k.h)}" y2="${y(k.l)}" stroke="${col}"/><rect x="${x-st*.32}" y="${y(Math.max(k.o,k.c))}" width="${st*.64}" height="${Math.max(1.5,Math.abs(y(k.o)-y(k.c)))}" fill="${col}" rx="1"/>`}).join('');
+s+=mk(12,C[12].l,true,'BUY NO')+mk(22,C[22].h,false,'EXIT +$14');
+s+=`<line x1="0" x2="${W-46}" y1="${y(last)}" y2="${y(last)}" stroke="#ff3d6e" stroke-dasharray="2 2"/><rect x="${W-80}" y="${y(last)-9}" width="80" height="18" rx="4" fill="#ff3d6e"/><text x="${W-40}" y="${y(last)+4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700" font-family="monospace">${last.toFixed(0)}</text>`;
+s+=`<circle cx="${(N-.5)*st}" cy="${y(last)}" r="4" fill="#fff"><animate attributeName="r" values="3;7;3" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.2;1" dur="1.6s" repeatCount="indefinite"/></circle>`;
+// volume pane (bottom)
+s+=`<line x1="0" x2="${W}" y1="226" y2="226" stroke="#1e293b"/><text x="4" y="238" fill="#94a3b8" font-size="9" font-family="monospace">VOLUME</text><text x="${W-4}" y="238" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">avg ${Math.round(C.reduce((a,k)=>a+k.v,0)/N)}</text>`;
+const mv=Math.max(...C.map(k=>k.v));
+C.forEach((k,i)=>{const h=k.v/mv*46;s+=`<rect x="${i*st+st*.18}" y="${296-h}" width="${st*.64}" height="${h}" rx="1" fill="${k.c>=k.o?'#10e0a0':'#ff3d6e'}" opacity=".7"/>`});
+const avy=296-(C.reduce((a,k)=>a+k.v,0)/N)/mv*46;s+=`<line x1="0" x2="${W-46}" y1="${avy}" y2="${avy}" stroke="#38bdf8" stroke-dasharray="3 3" opacity=".7"/>`;
+s+=`</svg>`;
+cards.push(['C · Trade markers, zones, volume on the bottom','Your bot\'s entries/exits on the candles, supply/demand zones, a pulsing live price tag, and a volume pane along the bottom (green/red by candle, dashed line = average).',head()+s])})();
+
+// D: multi-timeframe + heat strip
+(()=>{const y=scale(10,190,lo,hi);
+let s=`<svg viewBox="0 0 ${W} 300">`;
+s+=candles(y,0,W)+line(ema(9),y,0,W,'#c084fc');
+s+=`<defs><linearGradient id="hg" x1="0" x2="1"><stop offset="0" stop-color="#ff3d6e"/><stop offset=".5" stop-color="#334155"/><stop offset="1" stop-color="#10e0a0"/></linearGradient></defs>`;
+s+=`<text x="8" y="222" fill="#94a3b8" font-size="9" font-family="monospace">MOMENTUM METER</text><rect x="8" y="228" width="${W-16}" height="8" rx="4" fill="url(#hg)" opacity=".85"/><circle cx="${8+(W-16)*.27}" cy="232" r="7" fill="#fff" stroke="#070b14" stroke-width="2"/>`;
+s+=`<text x="8" y="258" fill="#94a3b8" font-size="9" font-family="monospace">TREND BY TIMEFRAME</text>`;
+['1m','5m','15m','1h'].forEach((t,i)=>{const dn=i!==3,x=8+i*94;s+=`<rect x="${x}" y="264" width="86" height="26" rx="7" fill="${dn?'rgba(255,61,110,.14)':'rgba(16,224,160,.14)'}" stroke="${dn?'#ff3d6e':'#10e0a0'}" stroke-opacity=".4"/><text x="${x+10}" y="281" fill="#e2e8f0" font-size="11" font-weight="700" font-family="monospace">${t}</text><text x="${x+76}" y="281" text-anchor="end" fill="${dn?'#ff3d6e':'#10e0a0'}" font-size="12">${dn?'▼':'▲'}</text>`});
+s+=`</svg>`;
+cards.push(['D · Momentum meter + multi-timeframe','No extra clutter on the candles. Adds a bearish-to-bullish gauge and a 1m/5m/15m/1h trend row so you see agreement at a glance.',head()+s])})();
+
+document.getElementById('g').innerHTML=cards.map(c=>`<div class="card"><h2>${c[0]}</h2><div class="d">${c[1]}</div><div class="ph">${c[2]}</div></div>`).join('');
+</script></body></html>

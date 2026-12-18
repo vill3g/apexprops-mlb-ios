@@ -180,13 +180,35 @@ def reconcile_expired_open_trades() -> int:
 
                     if resolved:
                         from backend.btc.fees import net_pnl
+                        from backend.btc.market_results import market_close_epoch
+                        from backend.database.trade_store import TradeStore
+                        m_epoch = market_close_epoch(ticker)
+                        _exit_reason = "VOID_PLACEHOLDER_MARKET" if void else "SETTLEMENT"
+                        _settled_at = m_epoch if m_epoch is not None else now
+                        _pnl = 0.0 if void else net_pnl(entry, exit_price, count)
+                        _close_payload = {
+                            "exit_reason": _exit_reason,
+                            "exit_price": exit_price,
+                            "settled_at": _settled_at,
+                            "reconciled_at_startup": True,
+                            "pnl": _pnl,
+                        }
+                        # P0-2 fix: Atomically close in SQLite BEFORE crediting paper_balance.
+                        # If another process (e.g. saas_settler) already closed it, skip crediting.
+                        _closed_by_us = True
+                        if t.get("id"):
+                            _closed_by_us = TradeStore.close_if_open(int(uid), t, _close_payload)
+
                         t["status"] = "CLOSED"
-                        t["exit_reason"] = "VOID_PLACEHOLDER_MARKET" if void else "SETTLEMENT"
+                        t["exit_reason"] = _exit_reason
                         t["exit_price"] = exit_price
-                        t["settled_at"] = now
+                        t["settled_at"] = _settled_at
                         t["reconciled_at_startup"] = True
-                        t["pnl"] = 0.0 if void else net_pnl(entry, exit_price, count)
+                        t["pnl"] = _pnl
                         modified = True
+                        if not _closed_by_us:
+                            logger.info(f"[StartupReconciler] Trade {t.get('id')} ({ticker}) was already closed in SQLite; synced JSON without re-crediting.")
+                            continue
                         reconciled_count += 1
 
                         if mode == "PAPER" and exit_price > 0:

@@ -11,7 +11,7 @@ $wsh = New-Object -ComObject WScript.Shell
 $sc = $wsh.CreateShortcut($lnkPath)
 $sc.TargetPath = $target
 $sc.WorkingDirectory = $appDir
-$sc.Description = 'Reboot the Kalshi AI Trader server, worker and ngrok tunnel, and verify moneyprinter.ngrok.app is live'
+$sc.Description = 'Reboot the Kalshi AI Trader server and worker, and verify shadowtradeai.com is live'
 if (Test-Path $icon) {
     $sc.IconLocation = "$icon,0"
 }

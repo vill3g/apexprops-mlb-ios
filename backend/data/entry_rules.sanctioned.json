@@ -1,0 +1,16 @@
+{
+  "rev": 1,
+  "updated_at": 1797600931.080305,
+  "updated_by": "audit-deploy-2026-12-18",
+  "bless_token": "audit-2026-12-18-baseline",
+  "rules": {
+    "enabled": true,
+    "allowed_assets": [
+      "ETH"
+    ],
+    "min_entry_price": 0.45,
+    "max_entry_price": 0.68,
+    "no_blocks": true,
+    "shadow_only": true
+  }
+}

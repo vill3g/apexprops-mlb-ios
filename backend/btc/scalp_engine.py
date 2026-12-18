@@ -137,7 +137,7 @@ class ScalpEngine:
                         # 1. FIX: Track price move relative to 15-minute interval open / strike benchmark
                         from backend.btc.data_fetcher import \
                             get_live_15m_target_data
-                        target_data = get_live_15m_target_data()
+                        target_data = get_live_15m_target_data(asset=self.asset)
                         float(target_data.get("target_price") or current_price)
                         interval_pct_change = float(target_data.get("delta_pct") or 0.0)
 
@@ -236,7 +236,12 @@ class ScalpEngine:
     # ------------------------------------------------------------------
     def _execute_trade(self, side: str, market_price: float, is_reversal: bool = False) -> None:
         from backend.btc.kalshi_trader import kalshi_trader
+        from backend.config import is_active_financial_asset
         from backend.core.registry import get_auto_executor
+
+        if not is_active_financial_asset(self.asset):
+            logger.info(f"[ScalpEngine] {self.asset} is retired; scalp order was not submitted.")
+            return
 
         # Finding 2: Enforce shared daily risk budget on scalp trades
         risk_blocked_reason = get_auto_executor(self.asset).check_risk_budget()
@@ -244,20 +249,49 @@ class ScalpEngine:
             logger.info(f"[ScalpEngine] Scalp trade blocked by shared risk budget: {risk_blocked_reason}")
             return
 
-        mode = self.config.get("mode", get_auto_executor(self.asset).mode)
-        dry_run = (mode == "PAPER")
+        # The scalper follows the main bot's paper/live lock. The global AutoExecutor is always
+        # PAPER (live orders go only through the per-user SaaS path), so scalp_config.json's own
+        # "mode" can no longer switch the scalper to LIVE by itself.
+        mode = self._effective_mode()
+        dry_run = (mode != "LIVE")
 
-        active_market = kalshi_trader.get_active_15m_market(allow_synthetic=dry_run)
-        if not active_market:
-            logger.error("[ScalpEngine] No active Kalshi market is available; scalp order was not submitted.")
+        # Trade this engine's own asset's market (KX{ASSET}15M), never the BTC default.
+        series_ticker = f"KX{str(self.asset).upper()}15M"
+        active_market = kalshi_trader.get_active_15m_market(
+            series_ticker=series_ticker, allow_synthetic=False, require_window_open=True
+        )
+        if not active_market or active_market.get("is_synthetic"):
+            logger.error(f"[ScalpEngine] No active {series_ticker} market is available; scalp order was not submitted.")
             return
+        ticker = str(active_market.get("ticker") or "")
+        if not ticker.upper().startswith(f"{series_ticker}-"):
+            logger.error(f"[ScalpEngine] Active market '{ticker}' is not a {series_ticker} contract; scalp order was not submitted.")
+            return
+
+        # Use the contract's real ask as the limit price, inside the entry corridor.
+        try:
+            ask = float(active_market.get(f"{side}_ask") or 0.0)
+        except (TypeError, ValueError):
+            ask = 0.0
+        if ask <= 0.0:
+            logger.warning(f"[ScalpEngine] No real {side.upper()} ask on {ticker}; scalp order was not submitted.")
+            return
+        from backend.btc.edge_model import check_entry_rules, corridor_bounds
+        rules_ok, rules_why = check_entry_rules(ticker, ask)
+        if not rules_ok:
+            logger.info(f"[ScalpEngine] Entry rules blocked {side.upper()} @ ${ask:.2f} on {ticker}: {rules_why}")
+            return
+        corridor_min, corridor_max = corridor_bounds()
+
         count = self.config.get("max_contracts", 1)
         result = kalshi_trader.place_order(
-            ticker=active_market.get("ticker", ""),
+            ticker=ticker,
             side=side,
             count=count,
-            limit_price_dollars=None,  # Kalshi contract limit price, not BTC price!
+            limit_price_dollars=ask,  # Kalshi contract limit price, not BTC price!
             dry_run=dry_run,
+            max_fill_price_dollars=corridor_max,
+            min_price_floor_dollars=corridor_min,
         )
         if result.get("success"):
             trade_id = result.get("order_id", f"scalp_{int(time.time())}")
@@ -484,7 +518,15 @@ class ScalpEngine:
 
                 close_res = get_auto_executor(self.asset).close_specific_trade(trade_id, reason=reason, estimated_exit_price=estimated_exit)
                 if not close_res.get("success"):
-                    logger.warning(f"[ScalpEngine] Exit not filled for {trade_id}: {close_res.get('error')}")
+                    err_str = str(close_res.get("error") or "")
+                    logger.warning(f"[ScalpEngine] Exit not filled for {trade_id}: {err_str}")
+                    if "not found" in err_str.lower() or "not open" in err_str.lower():
+                        with self._trade_lock:
+                            if hasattr(self, "_active_positions") and trade_id in self._active_positions:
+                                del self._active_positions[trade_id]
+                            if self._active_trade and self._active_trade.get("id") == trade_id:
+                                self._active_trade.clear()
+                        break
                     time.sleep(1)
                     continue
                 if close_res.get("closed"):
@@ -514,12 +556,21 @@ class ScalpEngine:
         self.config.update(new_cfg)
         self._save_config()
 
+    def _effective_mode(self) -> str:
+        """The scalper's mode is the main bot's mode (always PAPER for the global executor);
+        scalp_config.json's own "mode" is ignored so it can't bypass the paper lock."""
+        try:
+            from backend.core.registry import get_auto_executor
+            return str(get_auto_executor(self.asset).mode or "PAPER").upper()
+        except Exception:
+            return "PAPER"
+
     def get_status(self) -> Dict[str, Any]:
         with self._trade_lock:
             active_copy = dict(self._active_trade)
         return {
             "enabled": self.enabled,
-            "mode": self.config.get("mode", "PAPER"),
+            "mode": self._effective_mode(),
             "active_trade": active_copy,
             "last_trade_ts": self._last_trade_ts,
             "config": self.config

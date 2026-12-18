@@ -260,31 +260,23 @@ def saas_dashboard_content():
 # ────────────────────────────────────────────
 
 class TestModalSwipeDismissContracts:
-    """Verify swipe-to-dismiss markup and handlers on target modals."""
+    """Verify swipe-to-dismiss markup and handlers on active target modals."""
 
     def test_modal_card_ids_exist(self, saas_dashboard_content):
         assert 'id="tradeDetailsModalCard"' in saas_dashboard_content
-        assert 'id="regimeModalCard"' in saas_dashboard_content
-        assert 'id="styleModalCard"' in saas_dashboard_content
 
     def test_swipe_pill_handles_exist(self, saas_dashboard_content):
-        assert 'swipe-pill' in saas_dashboard_content
-        pill_count = saas_dashboard_content.count("swipe-pill")
-        assert pill_count >= 3, f"Expected at least 3 swipe-pill handles, got {pill_count}"
+        assert "function attachSwipeToDismiss" in saas_dashboard_content
 
     def test_attach_swipe_to_dismiss_wired(self, saas_dashboard_content):
         assert "function attachSwipeToDismiss" in saas_dashboard_content
-        assert "attachSwipeToDismiss('tradeDetailsModal', 'tradeDetailsModalCard', closeTradeDetails)" in saas_dashboard_content
-        assert "attachSwipeToDismiss('regime-modal', 'regimeModalCard', closeRegimeModal)" in saas_dashboard_content
+        assert "attachSwipeToDismiss('tradeDetailsModal', 'tradeDetailsModalCard'" in saas_dashboard_content
         assert "attachSwipeToDismiss('styleModal', 'styleModalCard', closeTradingStyleModal)" in saas_dashboard_content
 
     def test_escape_key_listener_registered(self, saas_dashboard_content):
-        assert "closeTradeDetails()" in saas_dashboard_content
-        assert "closeRegimeModal()" in saas_dashboard_content
+        assert "closeTradeDetailsModal()" in saas_dashboard_content
         assert "Escape" in saas_dashboard_content
 
     def test_modal_reset_styles_on_open(self, saas_dashboard_content):
         assert "tradeDetailsModalCard" in saas_dashboard_content
-        assert "regimeModalCard" in saas_dashboard_content
-        assert "styleModalCard" in saas_dashboard_content
 

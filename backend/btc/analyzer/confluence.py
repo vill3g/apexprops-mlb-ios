@@ -4,7 +4,9 @@ import logging
 logger = logging.getLogger(__name__)
 import json
 import math
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -52,6 +54,19 @@ from .config import THRESHOLDS
 from .contract_eval import evaluate_next_15m_contract
 
 _ANALYZER_EXECUTOR = None
+_ANALYZER_EXEC_LOCK = threading.Lock()
+_ML_TRAIN_LOCK = threading.Lock()
+_ML_TRAIN_INFLIGHT = set()
+
+
+def _get_analyzer_executor() -> ThreadPoolExecutor:
+    global _ANALYZER_EXECUTOR
+    if _ANALYZER_EXECUTOR is None:
+        with _ANALYZER_EXEC_LOCK:
+            if _ANALYZER_EXECUTOR is None:
+                _ANALYZER_EXECUTOR = ThreadPoolExecutor(max_workers=7, thread_name_prefix="analyzer-io")
+    return _ANALYZER_EXECUTOR
+
 
 def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") -> dict:
     """
@@ -59,22 +74,17 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
     Takes clean OHLCV DataFrame, calculates indicators, detects patterns,
     evaluates confluence score, and produces trade setup.
     """
-    # 0. MTF Macro Alignment Fetching
-    macro_trend_1h = "NEUTRAL"
-    macro_trend_4h = "NEUTRAL"
-    try:
-        df_1h = fetch_candles(asset, "1h", limit=50)
-        df_4h = fetch_candles(asset, "4h", limit=50)
-        if df_1h is not None and not df_1h.empty:
-            ema50_1h = compute_ema(df_1h["close"], 50).iloc[-1]
-            macro_trend_1h = "BULLISH" if float(df_1h.iloc[-1]["close"]) > float(ema50_1h) else "BEARISH"
-        if df_4h is not None and not df_4h.empty:
-            ema50_4h = compute_ema(df_4h["close"], 50).iloc[-1]
-            macro_trend_4h = "BULLISH" if float(df_4h.iloc[-1]["close"]) > float(ema50_4h) else "BEARISH"
-    except Exception as e:
-        logger.warning(f"MTF Macro Alignment Fetching failed: {e}")
+    # 0. Dispatch ALL independent I/O fetches concurrently so they overlap with local indicator/pattern math
+    _pool = _get_analyzer_executor()
+    _fut_1h = _pool.submit(fetch_candles, asset, "1h", limit=50)
+    _fut_4h = _pool.submit(fetch_candles, asset, "4h", limit=50)
+    _fut_cb_ob = _pool.submit(get_coinbase_orderbook_imbalance, asset=asset)
+    _fut_kalshi = _pool.submit(get_kalshi_15m_market, series_ticker=f"KX{asset}15M", allow_synthetic=True)
+    _fut_futures = _pool.submit(get_binance_futures_data, asset=asset)
+    _fut_fng = _pool.submit(get_fear_and_greed_index)
+    _fut_news = _pool.submit(get_news_sentiment_summary)
 
-    # 1. Calculate indicators
+    # 1. Calculate indicators (runs in parallel with I/O above)
     df_ind = add_all_indicators(df)
     if df_ind is None or df_ind.empty:
         logger.warning(f"[Analyzer] Empty DataFrame after adding indicators for {asset} {timeframe}. Returning neutral fallback.")
@@ -87,6 +97,21 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
             "trade_setup": {"action": "WAIT", "reason": "Insufficient data"}
         }
     ind_summary = extract_indicator_summary(df_ind)
+
+    # Collect MTF Macro Alignment results
+    macro_trend_1h = "NEUTRAL"
+    macro_trend_4h = "NEUTRAL"
+    try:
+        df_1h = _fut_1h.result(timeout=4.0)
+        df_4h = _fut_4h.result(timeout=4.0)
+        if df_1h is not None and not df_1h.empty:
+            ema50_1h = compute_ema(df_1h["close"], 50).iloc[-1]
+            macro_trend_1h = "BULLISH" if float(df_1h.iloc[-1]["close"]) > float(ema50_1h) else "BEARISH"
+        if df_4h is not None and not df_4h.empty:
+            ema50_4h = compute_ema(df_4h["close"], 50).iloc[-1]
+            macro_trend_4h = "BULLISH" if float(df_4h.iloc[-1]["close"]) > float(ema50_4h) else "BEARISH"
+    except Exception as e:
+        logger.warning(f"MTF Macro Alignment Fetching failed: {e}")
 
     # 2. Detect candlestick patterns, market structure, sweeps, FVGs, & wicks
     patterns = detect_candlestick_patterns(df_ind)
@@ -316,8 +341,11 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
     # --- F. Derivatives & Market Microstructure (Weight: up to +-40) ---
     cb_ob = {}
     try:
-        cb_ob = get_coinbase_orderbook_imbalance() or {}
-        imb = cb_ob.get('imbalance', 0.0)
+        cb_ob = _fut_cb_ob.result(timeout=4.0) or {}
+        imb = float(cb_ob.get('imbalance', 0.0) or 0.0)
+        # P0-16: Normalize fraction [-1, 1] -> percent [-100, 100] if caller/mock returns ratio
+        if -1.0 <= imb <= 1.0 and imb != 0.0:
+            imb *= 100.0
         
         # Check resting liquidity walls
         largest_bid = cb_ob.get('largest_bid_wall')
@@ -332,27 +360,28 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
 
         if imb >= 25.0:
             score += 15
-            bullish_reasons.append(f"Massive Spot Buy Wall (+{imb}% Bid Imbalance) (+15)")
+            bullish_reasons.append(f"Massive Spot Buy Wall (+{imb:.1f}% Bid Imbalance) (+15)")
         elif imb <= -25.0:
             score -= 15
-            bearish_reasons.append(f"Massive Spot Sell Wall ({imb}% Ask Imbalance) (-15)")
+            bearish_reasons.append(f"Massive Spot Sell Wall ({imb:.1f}% Ask Imbalance) (-15)")
         elif imb >= 10.0:
             score += 5
-            bullish_reasons.append(f"Spot Bid Skew (+{imb}%) (+5)")
+            bullish_reasons.append(f"Spot Bid Skew (+{imb:.1f}%) (+5)")
         elif imb <= -10.0:
             score -= 5
-            bearish_reasons.append(f"Spot Ask Skew ({imb}%) (-5)")
-    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as _e:
+            bearish_reasons.append(f"Spot Ask Skew ({imb:.1f}%) (-5)")
+    except Exception as _e:
         logger.warning(f"[Analyzer] Orderbook imbalance fetch failed: {_e}")
 
+    kalshi_market = None
     try:
-        kalshi_market = get_kalshi_15m_market(allow_synthetic=True)
+        kalshi_market = _fut_kalshi.result(timeout=4.0)
         if kalshi_market:
             yes_prob = kalshi_market.get('yes_prob', 50.0)
             if yes_prob >= 75.0:
                 score += 10
                 bullish_reasons.append(f"Kalshi Whales Heavily Bullish ({yes_prob}% YES) (+10)")
-            elif yes_prob <=25.0:
+            elif yes_prob <= 25.0:
                 score -= 10
                 bearish_reasons.append(f"Kalshi Whales Heavily Bearish ({yes_prob}% YES) (-10)")
             elif yes_prob >= 60.0:
@@ -361,24 +390,26 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
             elif yes_prob <= 40.0:
                 score -= 5
                 bearish_reasons.append(f"Kalshi Sentiment Bearish ({yes_prob}% YES) (-5)")
-    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as _e:
+    except Exception as _e:
         logger.warning(f"[Analyzer] Kalshi market fetch failed: {_e}")
 
+    futures = None
     try:
-        futures = get_binance_futures_data()
+        futures = _fut_futures.result(timeout=4.0)
         if futures:
-            fr = futures.get('funding_rate', 0.0)
-            if fr > 0.015:
+            fr = float(futures.get('funding_rate', 0.0) or 0.0)
+            # P0-16: Funding rate from OKX/Binance is a decimal (e.g. 0.0001 = 0.01%, 0.00015 = 0.015%)
+            if fr > 0.00015:
                 score -= 10
-                bearish_reasons.append(f"Retail Over-leveraged Long (High Funding {fr:.4f}%) - Liquidation risk (-10)")
-            elif fr < -0.015:
+                bearish_reasons.append(f"Retail Over-leveraged Long (High Funding {fr*100:.4f}%) - Liquidation risk (-10)")
+            elif fr < -0.00015:
                 score += 10
-                bullish_reasons.append(f"Retail Heavily Short (Negative Funding {fr:.4f}%) - Short squeeze risk (+10)")
-    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as _e:
+                bullish_reasons.append(f"Retail Heavily Short (Negative Funding {fr*100:.4f}%) - Short squeeze risk (+10)")
+    except Exception as _e:
         logger.warning(f"[Analyzer] Binance futures fetch failed: {_e}")
 
     try:
-        news_summary = get_news_sentiment_summary()
+        news_summary = _fut_news.result(timeout=4.0) or {}
         n_score = news_summary.get("sentiment_score", 0.0)
         
         if n_score >= 0.15:
@@ -387,7 +418,7 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
         elif n_score <= -0.15:
             score -= int(abs(n_score) * 15)
             bearish_reasons.append(f"📰 Breaking News: Bearish sentiment ({n_score:.2f}) (-{int(abs(n_score) * 15)})")
-    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as _e:
+    except Exception as _e:
         logger.warning(f"[Analyzer] News sentiment fetch failed: {_e}")
 
     score = max(-100, min(100, score))
@@ -514,30 +545,17 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
         active_target = float(curr_price)
         target_source = "15M Start Price"
 
-    # Fetch auxiliary external datasets concurrently (Kalshi, Binance Futures, Fear & Greed)
-    kalshi_m = None
-    futures_data = None
+    # Reuse concurrently fetched Kalshi, Futures & Fear & Greed results (no duplicate round-trips)
+    kalshi_m = kalshi_market
+    futures_data = futures
     fng_data = None
-
-    from concurrent.futures import ThreadPoolExecutor
     try:
-        global _ANALYZER_EXECUTOR
-        if _ANALYZER_EXECUTOR is None:
-            _ANALYZER_EXECUTOR = ThreadPoolExecutor(max_workers=3)
-
-        fut_kalshi = _ANALYZER_EXECUTOR.submit(get_kalshi_15m_market, series_ticker=f"KX{asset}15M")
-        fut_futures = _ANALYZER_EXECUTOR.submit(get_binance_futures_data)
-        fut_fng = _ANALYZER_EXECUTOR.submit(get_fear_and_greed_index)
-
-        kalshi_m = fut_kalshi.result()
-        futures_data = fut_futures.result()
-        fng_data = fut_fng.result()
-
-        if kalshi_m and kalshi_m.get("target_price"):
-            active_target = float(kalshi_m["target_price"])
-            target_source = "Kalshi Official Strike"
-    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
-        logger.error(f"Error fetching auxiliary datasets in analyzer: {e}")
+        fng_data = _fut_fng.result(timeout=3.0)
+    except Exception as e:
+        logger.debug(f"Fear & Greed fetch unavailable in analyzer: {e}")
+    if kalshi_m and kalshi_m.get("target_price"):
+        active_target = float(kalshi_m["target_price"])
+        target_source = "Kalshi Official Strike"
 
     last_5_targets = compute_last_5_targets(df_ind)
     try:
@@ -565,9 +583,11 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
     seconds_remaining = max(10, 900 - seconds_in_15m)
     minutes_remaining = max(0.15, seconds_remaining / 60.0)
 
-    atr_1m = max(4.0, atr / math.sqrt(15.0))
+    # P0-16: Scale ATR floor proportionally to asset price (~$4 at $80k BTC)
+    atr_floor = max(0.01, curr_price * 0.00005)
+    atr_1m = max(atr_floor, atr / math.sqrt(15.0))
     expected_stddev = atr_1m * math.sqrt(minutes_remaining)
-    z_score = target_delta / max(1.0, expected_stddev)
+    z_score = target_delta / max(1e-6, expected_stddev)
 
     # Base mathematical probability of closing above target
     p_decay_raw = 1.0 / (1.0 + math.exp(-1.702 * z_score))
@@ -760,7 +780,7 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
             pred_factors.append(f"🚀 Funding Rate: Negative ({fr*100:.3f}%). Bullish squeeze potential.")
             
         if oi > 0:
-            pred_factors.append(f"🧮 Futures Open Interest: {oi:,.0f} BTC")
+            pred_factors.append(f"🧮 Futures Open Interest: {oi:,.0f} {asset}")
 
     atr_pct = ind_summary.get("atr_percentile", 50.0)
     if atr_pct < 20.0:
@@ -783,18 +803,20 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
         else:
             pred_factors.append(f"🧭 Macro Sentiment: {fng_data.get('classification', 'Neutral')} ({fng_val}).")
 
-    # Phase 3: Major Psychological Levels ($5k increments)
-    nearest_5k = round(curr_price / 5000.0) * 5000.0
-    dist_to_5k = curr_price - nearest_5k
-    if abs(dist_to_5k) < 150: # Within $150 of a major $5k level (e.g. $70,000, $75,000)
-        if dist_to_5k < 0:
+    # Phase 3: Major Psychological Levels (P0-16: asset-scaled step, not hardcoded BTC $5k)
+    _psych_step = 5000.0 if curr_price >= 20000.0 else (250.0 if curr_price >= 1000.0 else (50.0 if curr_price >= 100.0 else 10.0))
+    _psych_tol = _psych_step * 0.03
+    nearest_level = round(curr_price / _psych_step) * _psych_step
+    dist_to_level = curr_price - nearest_level
+    if nearest_level > 0 and abs(dist_to_level) < _psych_tol:
+        if dist_to_level < 0:
             # Approaching from below, acts as heavy resistance
             pred_weight -= 10
-            pred_factors.append(f"🧱 Psychological Level: Heavy resistance approaching ${nearest_5k:,.0f} wall.")
+            pred_factors.append(f"🧱 Psychological Level: Heavy resistance approaching ${nearest_level:,.0f} wall.")
         else:
             # Sitting just above, acts as heavy support
             pred_weight += 10
-            pred_factors.append(f"🛡️ Psychological Level: Heavy support resting on ${nearest_5k:,.0f} floor.")
+            pred_factors.append(f"🛡️ Psychological Level: Heavy support resting on ${nearest_level:,.0f} floor.")
 
     # -------------------------------------------------------------------------
     # Calibrated Probability Blending
@@ -815,8 +837,24 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
         ml_engine = get_ml_engine(data_dir, trading_style="SNIPER", asset=asset)
         model_age = time.time() - getattr(ml_engine, "last_trained_mtime", 0.0)
         if not ml_engine.is_trained or model_age > 7 * 86400:
-            logger.info(f"[Analyzer] ML Engine untrained or rolling retrain due ({model_age/86400:.1f}d old). Auto-training on historical market data...")
-            ml_engine.self_train_on_historical_market(df_ind)
+            _train_key = f"{asset}:SNIPER"
+            _should_train = False
+            with _ML_TRAIN_LOCK:
+                if _train_key not in _ML_TRAIN_INFLIGHT:
+                    _ML_TRAIN_INFLIGHT.add(_train_key)
+                    _should_train = True
+            if _should_train:
+                _df_train_copy = df_ind.copy()
+                def _bg_train(_eng=ml_engine, _df=_df_train_copy, _k=_train_key):
+                    try:
+                        logger.info(f"[Analyzer] Background ML auto-train starting for {_k}...")
+                        _eng.self_train_on_historical_market(_df)
+                    except Exception as _te:
+                        logger.debug(f"[Analyzer] Background ML train error ({_k}): {_te}")
+                    finally:
+                        with _ML_TRAIN_LOCK:
+                            _ML_TRAIN_INFLIGHT.discard(_k)
+                threading.Thread(target=_bg_train, name=f"ml-train-{asset}", daemon=True).start()
         
         # Build live features to pass to ML via unified builder
         c_last = df_ind.iloc[-1] if len(df_ind) > 0 else None
@@ -885,6 +923,30 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
     # Autonomous Next 15M Contract Rollover Forecast Engine
     next_contract_forecast = evaluate_next_15m_contract(df_ind, target_price=active_target, patterns=patterns, structure=structure, kalshi_m=kalshi_m, fvgs=fvgs, obs=obs, sweeps=sweeps, wicks=wicks)
 
+    # Center forecast around Shadow AI Tri-Core model when SHADOW_AI_MODE is active
+    if os.getenv("SHADOW_AI_MODE", "").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            from backend.btc.shadow_ai_engine import evaluate_shadow_ai
+            sh_res = evaluate_shadow_ai(asset)
+            if sh_res:
+                sh_dir = sh_res.get("direction", "PASS")
+                sh_conf = float(sh_res.get("confidence", 50.0))
+                sh_reason = str(sh_res.get("reason", ""))
+                is_trade = sh_dir in ("YES", "NO")
+                next_contract_forecast["direction"] = sh_dir
+                next_contract_forecast["action_type"] = "BUY" if is_trade else "PASS"
+                next_contract_forecast["recommendation"] = f"Shadow AI Tri-Core ({sh_dir})" if is_trade else "Shadow AI Stand Down (PASS)"
+                next_contract_forecast["probability_percent"] = sh_conf
+                next_contract_forecast["predicted_probability"] = (sh_conf / 100.0) if sh_dir == "YES" else ((100.0 - sh_conf) / 100.0 if sh_dir == "NO" else 0.50)
+                next_contract_forecast["conviction_badge"] = "⚡ SHADOW AI (TRI-CORE)" if is_trade else "🛡️ SHADOW AI (PASS)"
+                next_contract_forecast["conviction_grade"] = "GRADE A+ (SHADOW AI)" if is_trade else "PASS / CHOP"
+                next_contract_forecast["primary_edge"] = "Tri-Core Engine: Delta Cushion (>=0.06%) + 15m ROC In Sync + Pricing Corridor ($0.40-$0.68)"
+                next_contract_forecast["catalysts"] = [sh_reason]
+                next_contract_forecast["model"] = "Shadow_AI"
+                next_contract_forecast["is_prime_setup"] = is_trade
+        except Exception as _sh_ui_err:
+            logger.debug(f"[Confluence] Shadow AI UI enrichment error: {_sh_ui_err}")
+
     # Extract Raw Features for ML Pipeline
     raw_features = {
         "rsi": ind_summary.get("rsi", 50),
@@ -920,7 +982,7 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
     return {
         "timestamp": str(df_ind.iloc[-1]["datetime"]),
         "timeframe": timeframe.upper(),
-        "price": round(curr_price, 2),
+        "price": round(curr_price, 5 if str(asset).upper() == "DOGE" else 2),
         "direction": direction,
         "primary_bias": primary_bias,
         "confluence_score": score,
@@ -944,6 +1006,404 @@ def analyze_btc(df: pd.DataFrame, asset: str = "BTC", timeframe: str = "15m") ->
 def analyze_btc_15m(df: pd.DataFrame, asset: str = "BTC") -> dict:
     """Backwards-compatibility alias."""
     return analyze_btc(df, asset=asset, timeframe="15m")
+
+
+def evaluate_multi_confluence(
+    df: pd.DataFrame | None = None,
+    orderbook_snapshot: dict | None = None,
+    contract_price: float = 0.50,
+    spot_price: float = 0.0,
+    strike_price: float = 0.0,
+    direction: str = "YES",
+    asset: str = "BTC",
+    is_grade_a: bool = False,
+    **kwargs,
+) -> dict:
+    """
+    Evaluates multi-confluence leading indicators for binary contract entry.
+    Contract defined in PROJECT.md § Interface Contracts.
+    
+    Parameters:
+        df: Optional pandas DataFrame with 1m OHLCV candles, RSI, Bollinger Bands, and CVD proxy.
+        orderbook_snapshot: dict with bid_vol_top, ask_vol_top, imbalance_ratio, wall_side, wall_price.
+        contract_price: float in [0.01, 0.99].
+        spot_price: float current asset spot price.
+        strike_price: float target binary contract strike price.
+        direction: str ("YES" / "NO" or "ABOVE" / "BELOW").
+        asset: str ("BTC").
+        is_grade_a: bool, True if signal has Grade A+ institutional confirmation.
+        
+    Returns:
+        dict with keys:
+            passed: bool
+            veto_reason: Optional[str]
+            cvd_slope: float
+            orderbook_skew: float
+            exhaustion_flag: bool
+            pin_risk_flag: bool
+            corridor_flag: bool
+    """
+    dir_upper = str(direction or "").upper().strip()
+    asset_upper = str(asset or "BTC").upper().strip()
+    orderbook_snapshot = orderbook_snapshot or {}
+    passed = True
+    veto_reason = None
+
+    # 1. Strike Pin Dead-Zone Buffer (primary spatial filter)
+    # BTC required buffer: $35.00
+    delta_to_strike = abs(spot_price - strike_price)
+    pin_threshold = 35.00
+    pin_risk_flag = delta_to_strike < pin_threshold
+
+    if pin_risk_flag:
+        passed = False
+        if not veto_reason:
+            veto_reason = f"STRIKE_PIN_DEADZONE: |Spot - Strike| (${delta_to_strike:.2f}) < required buffer (${pin_threshold:.2f}) for {asset_upper}"
+
+    # 2. Fair-Value Pricing Corridor Enforcement (0.40 <= P <= 0.58)
+    corridor_flag = 0.40 <= contract_price <= 0.58
+    if not corridor_flag:
+        passed = False
+        if not veto_reason:
+            veto_reason = f"CORRIDOR_PRICING_VIOLATION: Contract price ${contract_price:.2f} outside positive EV band ($0.40-$0.58)"
+    elif 0.44 <= contract_price <= 0.56 and not is_grade_a:
+        # Near-the-money 50c binary chop gate requires Grade A+ confirmation
+        passed = False
+        if not veto_reason:
+            veto_reason = f"BINARY_50C_CHOP_GATE: Contract price ${contract_price:.2f} requires Grade A+ confluence to enter"
+
+    # 3. CVD 3-Candle Slope Tracking
+    # Formula: sum of volume * (close - open) / (high - low + eps) over last 3 candles
+    cvd_slope = 0.0
+    if df is not None and not df.empty and len(df) >= 3:
+        if "cvd_acceleration" in df.columns and not pd.isna(df["cvd_acceleration"].iloc[-1]):
+            cvd_slope = float(df["cvd_acceleration"].iloc[-1])
+        else:
+            try:
+                from backend.btc.indicators import compute_cvd_acceleration
+                cvd_series = compute_cvd_acceleration(df)
+                cvd_slope = float(cvd_series.iloc[-1]) if not pd.isna(cvd_series.iloc[-1]) else 0.0
+            except Exception:
+                range_hl = (df["high"] - df["low"]).replace(0, 1e-9)
+                delta_proxy = df["volume"] * ((df["close"] - df["open"]) / range_hl)
+                cvd_series = delta_proxy.rolling(3).sum()
+                cvd_slope = float(cvd_series.iloc[-1]) if not pd.isna(cvd_series.iloc[-1]) else 0.0
+    elif "cvd_slope" in kwargs:
+        cvd_slope = float(kwargs["cvd_slope"])
+    elif "cvd_acceleration" in orderbook_snapshot:
+        cvd_slope = float(orderbook_snapshot["cvd_acceleration"])
+
+    if dir_upper in ["YES", "ABOVE", "BUY"] and (cvd_slope < -150.0 or (cvd_slope < 0 and abs(cvd_slope) > 50.0)):
+        passed = False
+        if not veto_reason:
+            veto_reason = f"CVD_SLOPE_DIVERGENCE: Negative CVD slope ({cvd_slope:.1f}) indicates hostile seller absorption"
+    elif dir_upper in ["NO", "BELOW", "SELL"] and (cvd_slope > 150.0 or (cvd_slope > 0 and abs(cvd_slope) > 50.0)):
+        passed = False
+        if not veto_reason:
+            veto_reason = f"CVD_SLOPE_DIVERGENCE: Positive CVD slope ({cvd_slope:.1f}) indicates hostile buyer absorption"
+
+    # 4. Hostile Orderbook Wall Absorption Skew (V_bid / V_ask >= 1.5 for YES, <= 0.65 for NO)
+    bid_vol = float(orderbook_snapshot.get("bid_vol_top", 0.0) or 0.0)
+    ask_vol = float(orderbook_snapshot.get("ask_vol_top", 0.0) or 0.0)
+    imbalance = float(orderbook_snapshot.get("imbalance_ratio", 0.0) or 0.0)
+    # P0-16: Normalize percentage imbalance (-100..+100) to ratio (-1.0..+1.0) so callers cannot 100x-trip wall gate
+    if abs(imbalance) > 1.0:
+        imbalance = imbalance / 100.0
+    wall_side = str(orderbook_snapshot.get("wall_side", "")).upper()
+    wall_price = float(orderbook_snapshot.get("wall_price", 0.0) or 0.0)
+    spread = orderbook_snapshot.get("spread", None)
+
+    if spread is not None and float(spread) < 0:
+        passed = False
+        if not veto_reason:
+            veto_reason = f"ORDERBOOK_CROSSED_SPREAD: Inverted spread ({spread})"
+
+    if ask_vol > 0:
+        book_skew = bid_vol / ask_vol
+    elif bid_vol > 0:
+        book_skew = 99.0
+    else:
+        book_skew = 1.0
+
+    if dir_upper in ["YES", "ABOVE", "BUY"]:
+        # Hostile ask wall overhead
+        is_hostile_wall = (wall_side == "ASK_WALL" and wall_price > 0 and spot_price <= wall_price <= spot_price * 1.0015)
+        if book_skew <= 0.65 or imbalance <= -0.25 or is_hostile_wall:
+            passed = False
+            if not veto_reason:
+                veto_reason = f"HOSTILE_ORDERBOOK_WALL: Ask dominance (skew {book_skew:.2f}, imb {imbalance:.2f}) absorbs upward momentum"
+    elif dir_upper in ["NO", "BELOW", "SELL"]:
+        # Hostile bid wall underneath
+        is_hostile_wall = (wall_side == "BID_WALL" and wall_price > 0 and spot_price >= wall_price >= spot_price * 0.9985)
+        if book_skew >= 1.50 or imbalance >= 0.25 or is_hostile_wall:
+            passed = False
+            if not veto_reason:
+                veto_reason = f"HOSTILE_ORDERBOOK_WALL: Bid dominance (skew {book_skew:.2f}, imb {imbalance:.2f}) blocks downward progress"
+
+    # 5. Anti-Exhaustion Filters (RSI & Bollinger Bands %b)
+    rsi_val = 50.0
+    bb_upper = None
+    bb_lower = None
+    exhaustion_flag = False
+
+    if df is not None and not df.empty:
+        if "rsi" in df.columns and not pd.isna(df["rsi"].iloc[-1]):
+            rsi_val = float(df["rsi"].iloc[-1])
+        if "bb_upper" in df.columns and not pd.isna(df["bb_upper"].iloc[-1]):
+            bb_upper = float(df["bb_upper"].iloc[-1])
+        if "bb_lower" in df.columns and not pd.isna(df["bb_lower"].iloc[-1]):
+            bb_lower = float(df["bb_lower"].iloc[-1])
+    elif "rsi" in kwargs:
+        rsi_val = float(kwargs["rsi"])
+    elif "raw_features" in kwargs and isinstance(kwargs["raw_features"], dict) and "rsi" in kwargs["raw_features"]:
+        rsi_val = float(kwargs["raw_features"]["rsi"])
+        bb_upper = kwargs.get("bb_upper")
+        bb_lower = kwargs.get("bb_lower")
+    elif "rsi" in orderbook_snapshot:
+        rsi_val = float(orderbook_snapshot["rsi"])
+        bb_upper = orderbook_snapshot.get("bb_upper")
+        bb_lower = orderbook_snapshot.get("bb_lower")
+
+    if bb_upper is not None and bb_lower is not None:
+        bb_span = max(1e-9, bb_upper - bb_lower)
+        pct_b = (spot_price - bb_lower) / bb_span
+    else:
+        pct_b = 0.50
+
+    if dir_upper in ["YES", "ABOVE", "BUY"]:
+        is_bb_extended = pct_b >= 0.85 or (bb_upper is not None and spot_price >= bb_upper)
+        if rsi_val >= 68.0 and is_bb_extended:
+            exhaustion_flag = True
+            passed = False
+            if not veto_reason:
+                veto_reason = f"ANTI_EXHAUSTION_VETO: Overbought RSI ({rsi_val:.1f}) and extended Bollinger Band (%b {pct_b:.2f})"
+    elif dir_upper in ["NO", "BELOW", "SELL"]:
+        is_bb_extended = pct_b <= 0.15 or (bb_lower is not None and spot_price <= bb_lower)
+        if rsi_val <= 32.0 and is_bb_extended:
+            exhaustion_flag = True
+            passed = False
+            if not veto_reason:
+                veto_reason = f"ANTI_EXHAUSTION_VETO: Oversold RSI ({rsi_val:.1f}) and extended Bollinger Band (%b {pct_b:.2f})"
+
+    # 6. P15 Range Support / Resistance Barrier Vetoes (P15 Structural Geometry Rule)
+    p15h_val = float(kwargs.get("p15h", 0.0) or (orderbook_snapshot.get("p15h", 0.0) if isinstance(orderbook_snapshot, dict) else 0.0) or 0.0)
+    p15l_val = float(kwargs.get("p15l", 0.0) or (orderbook_snapshot.get("p15l", 0.0) if isinstance(orderbook_snapshot, dict) else 0.0) or 0.0)
+    if p15h_val <= 0 and df is not None and len(df) >= 2 and "high" in df.columns:
+        p15h_val = float(df.iloc[-2]["high"])
+    if p15l_val <= 0 and df is not None and len(df) >= 2 and "low" in df.columns:
+        p15l_val = float(df.iloc[-2]["low"])
+
+    if p15h_val > p15l_val and p15l_val > 0 and spot_price > 0:
+        p15_pos = (spot_price - p15l_val) / (p15h_val - p15l_val)
+        # Suppress NO when spot is at P15L floor and oversold (prevent selling into support)
+        if dir_upper in ["NO", "BELOW", "SELL"] and (p15_pos <= 0.20 or spot_price <= p15l_val * 1.0005) and rsi_val <= 36.0:
+            exhaustion_flag = True
+            passed = False
+            if not veto_reason:
+                veto_reason = f"P15L_SUPPORT_VETO: Spot (${spot_price:.2f}) at P15L support floor (${p15l_val:.2f}, pos {p15_pos:.2f}) with oversold RSI ({rsi_val:.1f}). Selling into support is prohibited."
+        # Suppress YES when spot is at P15H ceiling and overbought (prevent buying into resistance)
+        elif dir_upper in ["YES", "ABOVE", "BUY"] and (p15_pos >= 0.80 or spot_price >= p15h_val * 0.9995) and rsi_val >= 64.0:
+            exhaustion_flag = True
+            passed = False
+            if not veto_reason:
+                veto_reason = f"P15H_RESISTANCE_VETO: Spot (${spot_price:.2f}) at P15H resistance ceiling (${p15h_val:.2f}, pos {p15_pos:.2f}) with overbought RSI ({rsi_val:.1f}). Buying into resistance is prohibited."
+
+    return {
+        "passed": bool(passed),
+        "veto_reason": veto_reason,
+        "cvd_slope": float(cvd_slope),
+        "orderbook_skew": float(book_skew),
+        "exhaustion_flag": bool(exhaustion_flag),
+        "pin_risk_flag": bool(pin_risk_flag),
+        "corridor_flag": bool(corridor_flag),
+    }
+
+
+
+def compute_directional_confluence_score(
+    spot_price: float,
+    strike_price: float,
+    atr: float = 0.0,
+    kalshi_yes_prob: float = 50.0,
+    bb_percent_b: float = 0.50,
+    bb_percent_b_lag_2: float = 0.50,
+    ema_9: float = 0.0,
+    ema_21: float = 0.0,
+    roc_15m: float = 0.0,
+    roc_1h: float = 0.0,
+    orderbook_imbalance: float = 0.0,
+    raw_features: dict | None = None,
+) -> dict:
+    """
+    Computes the empirically validated 7-factor Multi-Confluence Directional Score
+    discovered across 2,522 historical trades (and 539 live GEMINI_REASONING trades).
+
+    Positive score (+1.5 to +9.5) -> Bullish (YES) directional confluence.
+    Negative score (-1.5 to -9.5) -> Bearish (NO) directional confluence.
+
+    Empirical accuracy on GEMINI_REASONING trades:
+      |score| >= 0.0: 57.5% WR
+      |score| >= 1.5: 59.6% WR
+      |score| >= 2.5: 60.5% WR
+      |score| >= 3.5: 62.7% WR
+      |score| >= 4.5: 64.4% WR
+    Flipping contrarian Every-Interval calls when |score| >= 2.0 opposes the chosen side
+    turns 41.8% WR contrarian entries into 58.2% WR winners.
+    """
+    rf = raw_features if isinstance(raw_features, dict) else {}
+
+    spot = float(rf.get("current_price") or spot_price or 0.0)
+    strike = float(rf.get("target_price") or strike_price or 0.0)
+    eff_atr = float(rf.get("atr") or atr or max(abs(spot) * 0.0015, 1e-4))
+    if eff_atr <= 0:
+        eff_atr = max(abs(spot) * 0.0015, 1e-4)
+
+    dist_atr = (spot - strike) / eff_atr if strike > 0 else 0.0
+    k_yes = float(rf.get("kalshi_yes_prob", kalshi_yes_prob) or 50.0)
+    if 0.0 < k_yes <= 1.0:
+        k_yes *= 100.0
+    raw_kalshi = k_yes - 50.0
+
+    bbb_0 = float(rf.get("bb_percent_b_lag_0", rf.get("bb_percent_b", bb_percent_b)) or 0.50)
+    bbb_2 = float(rf.get("bb_percent_b_lag_2", bb_percent_b_lag_2) or bbb_0)
+    bbb_slope = bbb_0 - bbb_2
+
+    e9 = float(rf.get("ema_9", ema_9) or spot)
+    e21 = float(rf.get("ema_21", ema_21) or spot)
+    ema_diff = e9 - e21
+
+    r15 = float(rf.get("roc_15m", roc_15m) or 0.0)
+    r1h = float(rf.get("roc_1h", roc_1h) or 0.0)
+    ob_imb = float(rf.get("orderbook_imbalance", orderbook_imbalance) or 0.0)
+    if -1.0 <= ob_imb <= 1.0 and ob_imb != 0.0:
+        ob_imb *= 100.0
+
+    score = 0.0
+    factors = []
+
+    # 1. Spot vs Strike in ATR units (+/- 2.0)
+    if dist_atr > 0.10:
+        score += 2.0
+        factors.append(f"Spot +{dist_atr:.2f} ATR > Strike (+2.0)")
+    elif dist_atr > 0:
+        score += 1.0
+        factors.append(f"Spot +{dist_atr:.2f} ATR > Strike (+1.0)")
+    elif dist_atr < -0.10:
+        score -= 2.0
+        factors.append(f"Spot {dist_atr:.2f} ATR < Strike (-2.0)")
+    elif dist_atr < 0:
+        score -= 1.0
+        factors.append(f"Spot {dist_atr:.2f} ATR < Strike (-1.0)")
+
+    # 2. Kalshi Market Implied Odds (+/- 2.0)
+    if raw_kalshi > 4.0:
+        score += 2.0
+        factors.append(f"Kalshi YES {k_yes:.0f}c (+2.0)")
+    elif raw_kalshi > 0:
+        score += 1.0
+        factors.append(f"Kalshi YES {k_yes:.0f}c (+1.0)")
+    elif raw_kalshi < -4.0:
+        score -= 2.0
+        factors.append(f"Kalshi YES {k_yes:.0f}c (-2.0)")
+    elif raw_kalshi < 0:
+        score -= 1.0
+        factors.append(f"Kalshi YES {k_yes:.0f}c (-1.0)")
+
+    # 3. Bollinger %b 2-Candle Slope (0.0 weight — 7d empirical accuracy 48.6%, telemetry only)
+    if bbb_slope > 0.03:
+        factors.append(f"BB %b slope +{bbb_slope:.2f} (0.0)")
+    elif bbb_slope < -0.03:
+        factors.append(f"BB %b slope {bbb_slope:.2f} (0.0)")
+
+    # 4. EMA 9 vs EMA 21 Alignment (0.0 weight — 7d empirical accuracy 47.9%, telemetry only)
+    if ema_diff > 0:
+        factors.append("EMA9 > EMA21 (0.0)")
+    elif ema_diff < 0:
+        factors.append("EMA9 < EMA21 (0.0)")
+
+    # 5. 15m Rate of Change (Empirical 28k Kalshi calibration: mild trend continues, >=0.25% mean-reverts)
+    if r15 >= 0.25:
+        score -= 1.5
+        factors.append(f"15m ROC +{r15:.3f}% (Exhaustion Fade -1.5)")
+    elif r15 <= -0.25:
+        score += 1.5
+        factors.append(f"15m ROC {r15:.3f}% (Exhaustion Bounce +1.5)")
+    elif r15 > 0:
+        score += 1.5
+        factors.append(f"15m ROC +{r15:.3f}% (+1.5)")
+    elif r15 < 0:
+        score -= 1.5
+        factors.append(f"15m ROC {r15:.3f}% (-1.5)")
+
+    # 6. 1h Rate of Change (Empirical 28k Kalshi calibration: |1H|>=0.25% mean-reverts +3.1c to +4.8c EV; mild drift follows)
+    if r1h >= 0.25:
+        score -= 1.0
+        factors.append(f"1h ROC +{r1h:.3f}% (Stretched Mean-Reversion -1.0)")
+    elif r1h <= -0.25:
+        score += 1.0
+        factors.append(f"1h ROC {r1h:.3f}% (Stretched Bounce +1.0)")
+    elif r1h > 0:
+        score += 0.5
+        factors.append(f"1h ROC +{r1h:.3f}% (+0.5)")
+    elif r1h < 0:
+        score -= 0.5
+        factors.append(f"1h ROC {r1h:.3f}% (-0.5)")
+
+    # 7. Orderbook Imbalance (0.0 weight — 7d empirical accuracy 48.4%, telemetry only)
+    if ob_imb >= 10.0:
+        factors.append(f"OB Imb +{ob_imb:.0f}% (0.0)")
+    elif ob_imb <= -10.0:
+        factors.append(f"OB Imb {ob_imb:.0f}% (0.0)")
+
+    # 8. P15 Structural Geometry & Range Positioning (+/- 1.5)
+    p15h = float(rf.get("p15h", 0.0) or 0.0)
+    p15l = float(rf.get("p15l", 0.0) or 0.0)
+    if p15h > p15l and p15l > 0 and spot > 0:
+        p15_range = p15h - p15l
+        p15_pos = (spot - p15l) / p15_range
+        # Lower 25% of P15 Range or below P15L (Support Zone / Spring Reversion)
+        if p15_pos <= 0.25:
+            score += 1.5
+            factors.append(f"P15 Support Zone (pos {p15_pos:.2f} <= 0.25, Spring Reversal +1.5)")
+        # Upper 25% of P15 Range or above P15H (Resistance Zone / Sweep Reversion)
+        elif p15_pos >= 0.75:
+            score -= 1.5
+            factors.append(f"P15 Resistance Zone (pos {p15_pos:.2f} >= 0.75, Sweep Reversal -1.5)")
+        # Inside Range Harmonic (Lower half vs Upper half)
+        elif 0.25 < p15_pos < 0.50:
+            score += 0.5
+            factors.append(f"P15 Lower-Half Compression (pos {p15_pos:.2f}, Bullish Bias +0.5)")
+        elif 0.50 <= p15_pos < 0.75:
+            score -= 0.5
+            factors.append(f"P15 Upper-Half Compression (pos {p15_pos:.2f}, Bearish Bias -0.5)")
+
+    # Pure Chart-Only Score (0% Kalshi price contamination + upper/lower BB ceiling dampener)
+    kalshi_component = (
+        2.0 if raw_kalshi > 4.0
+        else (1.0 if raw_kalshi > 0 else (-2.0 if raw_kalshi < -4.0 else (-1.0 if raw_kalshi < 0 else 0.0)))
+    )
+    pure_chart_score = score - kalshi_component
+    pure_chart_factors = [f for f in factors if not f.startswith("Kalshi YES")]
+    if bbb_0 >= 0.98 and pure_chart_score > 0:
+        pure_chart_score -= 1.5
+        pure_chart_factors.append(f"Upper BB ceiling %b={bbb_0:.2f} (-1.5)")
+    elif bbb_0 <= 0.02 and pure_chart_score < 0:
+        pure_chart_score += 1.5
+        pure_chart_factors.append(f"Lower BB floor %b={bbb_0:.2f} (+1.5)")
+
+    recommended_side = "yes" if score >= 0 else "no"
+    pure_recommended_side = "yes" if pure_chart_score >= 0 else "no"
+    return {
+        "score": round(score, 2),
+        "pure_chart_score": round(pure_chart_score, 2),
+        "recommended_side": recommended_side,
+        "pure_chart_recommended_side": pure_recommended_side,
+        "dist_atr": round(dist_atr, 3),
+        "kalshi_yes_prob": round(k_yes, 1),
+        "bbb_slope": round(bbb_slope, 4),
+        "factors": factors,
+        "pure_chart_factors": pure_chart_factors,
+    }
 
 
 if __name__ == "__main__":

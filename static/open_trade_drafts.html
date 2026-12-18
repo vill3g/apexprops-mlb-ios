@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Open Trade Panel - Design Drafts</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body {
+    background: #030712;
+    color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "SF Pro Display", sans-serif;
+  }
+  .glass-card {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .subtle-glow {
+    box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.15);
+  }
+</style>
+</head>
+<body class="p-4 sm:p-8 max-w-4xl mx-auto space-y-12">
+
+  <div class="text-center space-y-2">
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-mono font-bold tracking-widest uppercase">
+      Crypto Universe • UI Concept Preview
+    </div>
+    <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">Open Trade Panel Drafts</h1>
+    <p class="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto">
+      Below are 4 distinct design directions for the active trade panel. Each removes the redundant BTC badge & text, clearly displays Trade Size ($), and presents a unique visual hierarchy.
+    </p>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- OPTION 1: ULTRA-SLEEK HUD STRIP (Bloomberg Terminal / Pro Trader) -->
+  <!-- ======================================================== -->
+  <div class="space-y-2">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 font-mono font-black text-xs flex items-center justify-center border border-cyan-500/40">1</span>
+        <h2 class="text-sm font-bold uppercase tracking-wider text-white">Draft 1: "Compact Cyber HUD Strip"</h2>
+      </div>
+      <span class="text-[10px] font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-500/30 px-2 py-0.5 rounded">High Density • Minimal Vertical Space</span>
+    </div>
+    <p class="text-xs text-slate-400">Streamlined 2-tier layout that keeps the chart in full view. Direction and Trade Size are anchored on the left; live PnL and instant quick-actions are flush on the right.</p>
+
+    <!-- UI Component 1 -->
+    <div class="w-full bg-[#070b14] border border-cyan-500/30 overflow-hidden font-mono shadow-[0_4px_24px_rgba(0,0,0,0.8)]">
+      <!-- Header Bar -->
+      <div class="bg-black/60 px-3 py-1.5 border-b border-white/5 flex items-center justify-between text-[10px]">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
+          <span class="text-white font-black tracking-wider text-[10px]">ACTIVE POSITION</span>
+          <span class="text-slate-500">|</span>
+          <span class="text-slate-400">KXBTC15M-26NOV03-77713</span>
+        </div>
+        <div class="flex items-center gap-3 text-[10px]">
+          <span class="text-slate-400">Time Left: <span class="text-amber-400 font-bold">01:59</span></span>
+        </div>
+      </div>
+
+      <!-- Main Body -->
+      <div class="p-3 bg-gradient-to-r from-emerald-950/20 via-[#0a0f1d] to-[#070b14] flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+        <!-- Left: Side & Size -->
+        <div class="flex items-center gap-3">
+          <div class="px-2.5 py-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-black text-xs tracking-wider flex items-center gap-1 shadow-[0_0_12px_rgba(16,185,129,0.25)]">
+            <span>YES</span>
+            <span>▲</span>
+          </div>
+          <div>
+            <div class="text-[9px] uppercase font-bold text-slate-400">Trade Size</div>
+            <div class="text-base font-black text-white tracking-tight">$83.00 <span class="text-xs font-normal text-slate-400">· 10x</span></div>
+          </div>
+        </div>
+
+        <!-- Center: Key Metrics Strip -->
+        <div class="flex items-center gap-4 text-xs border-y sm:border-y-0 sm:border-x border-white/10 py-1 sm:py-0 px-0 sm:px-4 flex-wrap">
+          <div>
+            <div class="text-[8px] uppercase font-bold text-slate-500">Mark / Bid</div>
+            <div class="text-white font-bold">83¢ <span class="text-slate-500">→</span> <span class="text-emerald-400 font-black">88¢</span></div>
+          </div>
+          <div>
+            <div class="text-[8px] uppercase font-bold text-slate-500">Cur Value</div>
+            <div class="text-cyan-300 font-bold">$88.00</div>
+          </div>
+          <div>
+            <div class="text-[8px] uppercase font-bold text-slate-500">Target Strike</div>
+            <div class="text-slate-200 font-bold">$77,713 <span class="text-[9px] text-emerald-400 font-normal">+$60 ITM</span></div>
+          </div>
+          <div>
+            <div class="text-[8px] uppercase font-bold text-slate-500">AI Conf</div>
+            <div class="text-amber-400 font-bold">62%</div>
+          </div>
+        </div>
+
+        <!-- Right: Live PnL & Action Buttons -->
+        <div class="flex items-center gap-3 ml-auto sm:ml-0">
+          <div class="text-right">
+            <div class="text-[8px] uppercase font-bold text-slate-500">Net Return</div>
+            <div class="text-sm sm:text-base font-black text-emerald-400 tabular-nums">+$5.00 <span class="text-[10px] text-emerald-400/80 font-normal">(+6.0%)</span></div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button class="px-2.5 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded text-[10px] font-bold transition-all active:scale-95 cursor-pointer">Take Profit</button>
+            <button class="px-2.5 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded text-[10px] font-bold transition-all active:scale-95 cursor-pointer">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- OPTION 2: FROSTED GLASS TICKET (Apple / Linear Glassmorphism) -->
+  <!-- ======================================================== -->
+  <div class="space-y-2">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 font-mono font-black text-xs flex items-center justify-center border border-purple-500/40">2</span>
+        <h2 class="text-sm font-bold uppercase tracking-wider text-white">Draft 2: "Frosted Glass Ticket"</h2>
+      </div>
+      <span class="text-[10px] font-mono text-purple-400 bg-purple-950/60 border border-purple-500/30 px-2 py-0.5 rounded">Modern • Polished Layers • High Contrast</span>
+    </div>
+    <p class="text-xs text-slate-400">Soft translucent layered backdrop with glowing neon side accent, prominent oversized Trade Size and PnL badges, and clean rounded pill chips.</p>
+
+    <!-- UI Component 2 -->
+    <div class="relative rounded-2xl bg-gradient-to-b from-slate-900/80 to-slate-950/90 border border-white/10 p-4 shadow-2xl backdrop-blur-xl overflow-hidden ring-1 ring-white/5">
+      <!-- Ambient side glow bar -->
+      <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-emerald-500 shadow-[0_0_15px_#10b981]"></div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pl-2">
+        <!-- Left: Side Pill & Trade Size -->
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col items-center justify-center shadow-inner">
+            <span class="text-xs font-black text-emerald-400 leading-none">YES</span>
+            <span class="text-[10px] text-emerald-300/80">▲ 83¢</span>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Position Size</span>
+              <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-white/5 text-slate-300 border border-white/10">10 Contracts</span>
+            </div>
+            <div class="text-xl font-black text-white font-mono tracking-tight">$83.00</div>
+          </div>
+        </div>
+
+        <!-- Center: Floating Glass Metrics -->
+        <div class="grid grid-cols-3 gap-2 bg-black/40 rounded-xl p-2 border border-white/5 font-mono text-center">
+          <div class="px-2">
+            <div class="text-[8px] font-bold uppercase text-slate-400">Current Val</div>
+            <div class="text-xs font-black text-white">$88.00</div>
+          </div>
+          <div class="px-2 border-x border-white/10">
+            <div class="text-[8px] font-bold uppercase text-slate-400">Strike / Diff</div>
+            <div class="text-xs font-bold text-emerald-400">+$60.83</div>
+          </div>
+          <div class="px-2">
+            <div class="text-[8px] font-bold uppercase text-slate-400">Time Left</div>
+            <div class="text-xs font-bold text-cyan-300">01:59</div>
+          </div>
+        </div>
+
+        <!-- Right: PnL & Pill Buttons -->
+        <div class="flex items-center justify-between sm:justify-end gap-3">
+          <div class="text-left sm:text-right">
+            <div class="text-[9px] font-bold uppercase text-slate-400">Unrealized PnL</div>
+            <div class="text-lg font-black font-mono text-emerald-400 leading-none">+$5.00 <span class="text-xs font-medium text-emerald-400/80">(+6.0%)</span></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)] cursor-pointer active:scale-95">Take $5</button>
+            <button class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-bold text-xs transition-all cursor-pointer active:scale-95">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- OPTION 3: COMPACT FLOATING PILL BAR (Zero Clutter / Edge-to-Edge) -->
+  <!-- ======================================================== -->
+  <div class="space-y-2">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-black text-xs flex items-center justify-center border border-emerald-500/40">3</span>
+        <h2 class="text-sm font-bold uppercase tracking-wider text-white">Draft 3: "Ultra-Clean Pill Bar"</h2>
+      </div>
+      <span class="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded">Single-Line • Sleek • Seamless Full-Bleed</span>
+    </div>
+    <p class="text-xs text-slate-400">Fits into the exact height of the current "POSITION SCANNER: READY" bar. Expands cleanly into a single unified row when an order is open.</p>
+
+    <!-- UI Component 3 -->
+    <div class="w-full bg-[#0a0f1d] border-y border-cyan-500/25 px-4 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 font-mono">
+      <!-- Left side: Live status + Direction + Size -->
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
+          <span class="text-[10px] font-black uppercase text-white tracking-wider">OPEN:</span>
+        </div>
+        <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">YES</span>
+        <div class="flex items-baseline gap-1 text-xs">
+          <span class="text-slate-400 text-[10px]">SIZE:</span>
+          <span class="font-black text-white">$83.00</span>
+          <span class="text-slate-500 text-[10px]">(10x @ 83¢)</span>
+        </div>
+      </div>
+
+      <!-- Center: Price & Cushion -->
+      <div class="flex items-center gap-3 text-xs">
+        <div class="text-slate-300">
+          Bid: <span class="font-bold text-emerald-400">88¢</span>
+        </div>
+        <span class="text-slate-600">•</span>
+        <div class="text-slate-300">
+          Strike: <span class="font-bold text-white">$77,713</span> <span class="text-emerald-400 text-[10px] font-bold">+$60.83</span>
+        </div>
+      </div>
+
+      <!-- Right: PnL badge + One-click close -->
+      <div class="flex items-center gap-3 ml-auto sm:ml-0">
+        <div class="px-2.5 py-1 rounded bg-black/60 border border-emerald-500/30 text-emerald-400 font-black text-xs tracking-tight shadow-inner">
+          +$5.00 (+6.0%)
+        </div>
+        <button class="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded text-[10px] font-bold cursor-pointer transition-all active:scale-95">Take Profit</button>
+        <button class="px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded text-[10px] font-bold cursor-pointer transition-all active:scale-95">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- OPTION 4: VISUAL PROGRESS / ROI GAUGE CARD -->
+  <!-- ======================================================== -->
+  <div class="space-y-2">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-mono font-black text-xs flex items-center justify-center border border-amber-500/40">4</span>
+        <h2 class="text-sm font-bold uppercase tracking-wider text-white">Draft 4: "ROI Progress & Cushion Bar"</h2>
+      </div>
+      <span class="text-[10px] font-mono text-amber-400 bg-amber-950/60 border border-amber-500/30 px-2 py-0.5 rounded">Visual • Strike Cushion Meter • Dynamic Progress</span>
+    </div>
+    <p class="text-xs text-slate-400">Features a visual safety bar displaying exactly how far the current Bitcoin spot price is above/below the strike, paired with quick profit lock.</p>
+
+    <!-- UI Component 4 -->
+    <div class="w-full bg-[#090d16] border-y border-white/10 p-3.5 space-y-2.5 font-mono">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/50">YES</span>
+          <span class="text-sm font-black text-white">$83.00 Trade Size</span>
+          <span class="text-xs text-slate-500">• 10 Contracts</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400">Return:</span>
+          <span class="text-base font-black text-emerald-400">+$5.00 (+6.0%)</span>
+        </div>
+      </div>
+
+      <!-- Strike Safety Cushion Gauge -->
+      <div class="space-y-1 bg-black/40 p-2 rounded-lg border border-white/5">
+        <div class="flex justify-between text-[10px] text-slate-400">
+          <span>Strike: <strong class="text-white font-bold">$77,713.02</strong></span>
+          <span class="text-emerald-400 font-bold">Safety Cushion: +$60.83 (Above Strike)</span>
+          <span>Expiry: <strong class="text-cyan-300">01:59</strong></span>
+        </div>
+        <!-- Progress bar -->
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden flex">
+          <div class="h-full bg-emerald-400 shadow-[0_0_8px_#34d399]" style="width: 72%;"></div>
+        </div>
+      </div>
+
+      <!-- Footer Action Row -->
+      <div class="flex items-center justify-between text-xs pt-1">
+        <div class="text-[10px] text-slate-400">
+          Entry: <span class="text-white font-bold">83¢</span> &rarr; Mark: <span class="text-emerald-400 font-bold">88¢</span> (Value: $88.00)
+        </div>
+        <div class="flex items-center gap-2">
+          <button class="px-3 py-1 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 rounded text-[10px] font-bold cursor-pointer">+ Size</button>
+          <button class="px-3 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded text-[10px] font-bold cursor-pointer">Take Profit</button>
+          <button class="px-3 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded text-[10px] font-bold cursor-pointer">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

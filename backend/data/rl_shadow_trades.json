@@ -47912,7 +47912,7 @@
     "entry_price": 0.24,
     "entry_time": 1791330730.6933985,
     "close_time": "2026-10-07T00:00:00Z",
-    "status": "OPEN",
+    "status": "EXPIRED",
     "pnl": 0.0,
     "rl_epsilon": 0.095,
     "state_vector": [

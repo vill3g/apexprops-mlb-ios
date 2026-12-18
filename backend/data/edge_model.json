@@ -1,0 +1,32 @@
+{
+  "fitted_at": "2026-12-18T06:47:17.111966-05:00",
+  "settings": {
+    "half_life_days": 7.0,
+    "shrink_k": 60.0,
+    "window_days": 30
+  },
+  "n_signals": 87,
+  "n_by_asset": {
+    "ETH": 87
+  },
+  "asset_effect": {
+    "ETH": 0.01476
+  },
+  "band_effect": {
+    "50-70": -0.01208,
+    "30-50": 0.02444,
+    "70-85": 0.00241
+  },
+  "scorecard": {
+    "days": 7,
+    "would_allow": {
+      "n": 0,
+      "avg_edge_cents": null
+    },
+    "would_block": {
+      "n": 50,
+      "avg_edge_cents": 0.1
+    },
+    "model_adds_value": null
+  }
+}
